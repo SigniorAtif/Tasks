@@ -10,22 +10,27 @@ export function ReportWrong({ occurrence, offline }: { occurrence: Occurrence; o
   const [step, setStep] = useState<'closed' | 'open' | 'sending' | 'noted'>('closed');
   const [text, setText] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
-  // Kept while the box is open, so Send again after a lost answer is the same report.
-  const [id] = useState(newId);
+  // Send again after a lost answer is the same report, unless its text was corrected: the
+  // server never changes an event, so that's a new one.
+  const report = useRef({ id: newId(), text: '' });
   const input = useRef<HTMLInputElement>(null);
+  const noted = useRef<HTMLParagraphElement>(null);
   const inputId = useId();
-  const isOpen = step === 'open' || step === 'sending';
+  const offlineId = `${inputId}-offline`;
+  // The focus goes to the box, and to "Noted" once the box is gone.
   useEffect(() => {
-    if (isOpen) input.current?.focus();
-  }, [isOpen]);
+    if (step === 'open') input.current?.focus();
+    if (step === 'noted') noted.current?.focus();
+  }, [step]);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step !== 'open' || offline) return;
     setStep('sending');
     setFailure(null);
+    if (report.current.text !== text) report.current = { id: newId(), text };
     try {
-      await reportWrong(id, occurrence, text);
+      await reportWrong(report.current.id, occurrence, text);
       setStep('noted');
     } catch (error) {
       setFailure(describeError(error).message);
@@ -44,9 +49,9 @@ export function ReportWrong({ occurrence, offline }: { occurrence: Occurrence; o
       </button>
     );
   }
-  if (!isOpen) {
+  if (step === 'noted') {
     return (
-      <p role="status" className="text-sm font-medium">
+      <p ref={noted} tabIndex={-1} className="text-sm font-medium outline-none">
         Noted
       </p>
     );
@@ -69,14 +74,20 @@ export function ReportWrong({ occurrence, offline }: { occurrence: Occurrence; o
         <button
           type="submit"
           disabled={step === 'sending' || offline}
+          aria-describedby={offline ? offlineId : undefined}
           className={`${quietButton} ${neutralTone} shrink-0`}
         >
           Send
         </button>
       </div>
-      {(offline || failure !== null) && (
-        <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">
-          {offline ? "You're offline. Sending needs a connection." : `Couldn't send it. ${failure}`}
+      {offline && (
+        <p id={offlineId} className="text-sm text-amber-800 dark:text-amber-300">
+          You're offline. Sending needs a connection.
+        </p>
+      )}
+      {failure !== null && (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          Couldn't send it. {failure}
         </p>
       )}
     </form>

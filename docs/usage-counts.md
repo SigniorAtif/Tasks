@@ -6,7 +6,7 @@ The app counts a few things about itself, to answer one question: does the calen
 - **Where:** the `app_events` table in the app's own database. Nothing is sent to anyone else.
 - **Never in it:** a note's text or a class's title. A report holds the text typed into it.
 
-An open is one launch of the app. One made offline is counted when the connection returns, if the app is still open then.
+An open is one launch of the app. Without a connection, the app keeps trying while it's open, and the open is dated when it arrives. One that starts and ends offline isn't counted. After an update the app reloads itself, which adds an open; `days_opened` doesn't change.
 
 ## Counts per week
 

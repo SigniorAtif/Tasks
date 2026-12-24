@@ -3,6 +3,7 @@ import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { appEvents } from '../db/schema.ts';
 import { withUser } from '../db/user-scope.ts';
+import { recordEvent } from '../events/events.ts';
 import {
   alice,
   bob,
@@ -88,6 +89,38 @@ describe('what the server counts by itself', () => {
     ]);
   });
 
+  it('is one cancel when two arrive at the same moment', async () => {
+    const { client, ds } = await withClass();
+    const extra = { id: newId(), seriesId: ds.id, date: '2026-10-17', startTime: '11:00' };
+    await client.post('/api/v1/extras', { ...extra, durationMin: 60 });
+    const paths = [`/api/v1/occurrences/${ds.id}/2026-10-14`, `/api/v1/extras/${extra.id}`];
+    for (const path of paths) {
+      await Promise.all([client.patch(path, SKIP), client.patch(path, SKIP)]);
+    }
+    expect((await recorded()).map(([name]) => name)).toEqual(['cancel', 'cancel']);
+  });
+
+  it('is a restore of what a day off cancelled', async () => {
+    const { client, ds } = await withClass();
+    const day = '2026-10-14';
+    const holiday = { batchId: newId(), from: day, to: day, effect: 'not_held', label: 'Fest' };
+    await client.post('/api/v1/days-off', holiday);
+    for (const change of [RESTORE, RESTORE]) {
+      await client.patch(`/api/v1/occurrences/${ds.id}/${day}`, change);
+    }
+    expect((await recorded()).map(([name]) => name)).toEqual(['days_off', 'restore']);
+  });
+
+  it('is undone with the change it belongs to', async () => {
+    const { client } = await withClass();
+    const failed = withUser(testDb, client.userId, async (scope) => {
+      await recordEvent(scope, 'cancel');
+      throw new Error('the change failed');
+    });
+    await expect(failed).rejects.toThrow('the change failed');
+    expect(await recorded()).toEqual([]);
+  });
+
   it('is nothing when the change is refused', async () => {
     const { client, ds } = await withClass();
     await client.patch(`/api/v1/occurrences/${ds.id}/2026-10-15`, SKIP);
@@ -137,4 +170,7 @@ it("one person's events are out of another's reach, and nobody's can be changed"
     ),
   ).rejects.toThrow();
   await expect(withUser(testDb, a.userId, (scope) => scope.tx.delete(appEvents))).rejects.toThrow();
+  await expect(
+    withUser(testDb, a.userId, (scope) => scope.tx.update(appEvents).set({ name: 'report' })),
+  ).rejects.toThrow();
 });
