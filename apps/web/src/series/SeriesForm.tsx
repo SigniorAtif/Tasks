@@ -18,6 +18,7 @@ import {
   FormBanner,
   inputClass,
   SaveRow,
+  warningId,
 } from '../components/form-controls.tsx';
 import { ApiError, describeSaveError } from '../lib/api.ts';
 import { hasProblems, mergeProblems, NO_PROBLEMS } from '../lib/form-problems.ts';
@@ -352,6 +353,7 @@ export function SeriesForm({
         days={values.days}
         onChange={(days) => set('days', days)}
         error={errors.days}
+        describedById={warnings.timing === undefined ? undefined : warningId('series-interval')}
         firstRef={register('days')}
       />
 

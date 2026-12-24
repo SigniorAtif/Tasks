@@ -26,7 +26,8 @@ export const inputClass =
 
 const hintId = (id: string) => `${id}-hint`;
 const errorId = (id: string) => `${id}-error`;
-const warningId = (id: string) => `${id}-warning`;
+/** The id of a field's warning line, for another control the same warning is about. */
+export const warningId = (id: string) => `${id}-warning`;
 
 /** What can be said under an input. `warning: ''` keeps its live region, empty, for one to come. */
 interface Notes {
@@ -412,6 +413,10 @@ export function DeleteSection({
           />
           <p id="delete-name-hint" className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Capitals, spaces and symbols don't matter.
+          </p>
+          {/* The button turning on is silent. Always in the page, so the change is read out. */}
+          <p aria-live="polite" className="sr-only">
+            {allowed ? 'The name matches. Delete is available.' : ''}
           </p>
         </div>
       )}
