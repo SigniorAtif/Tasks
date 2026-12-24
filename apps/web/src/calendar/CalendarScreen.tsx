@@ -37,6 +37,7 @@ import {
   todayIn,
   weekDays,
 } from './model/dates.ts';
+import { emptyNotice } from './model/empty.ts';
 import { dayHeader, dayLabel, longDayLabel, statusLabel, weekLabel } from './model/format.ts';
 import { applyChange, droppedNotice, withQueuedChanges } from './model/queued.ts';
 import { RESTORE } from './model/sheet.ts';
@@ -170,6 +171,7 @@ export function CalendarScreen({
   const next = stepAnchor(anchor, view, 1, today);
   const unit = view === 'week' ? 'week' : 'day';
 
+  const empty = emptyNotice(shown.occurrences, { days, view, today, zone });
   let overlay: ReactNode = null;
   if (calendar.isPending) {
     overlay = (
@@ -192,9 +194,7 @@ export function CalendarScreen({
         </button>
       </Notice>
     );
-  } else if (!calendar.isPlaceholderData && !shown.occurrences.some((o) => days.includes(o.date))) {
-    let empty = 'No classes this week';
-    if (view === 'day') empty = anchor === today ? 'No classes today' : 'No classes this day';
+  } else if (!calendar.isPlaceholderData && empty !== null) {
     overlay = (
       <Notice role="status">
         <span className="block font-medium">{empty}</span>
