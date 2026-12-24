@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query';
-import type { CalendarResponse, CancelChange } from '@tasks/core';
+import type { CalendarResponse, CancelChange, NoteChange } from '@tasks/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { occurrence } from '../calendar/model/test-builders.ts';
 import { ApiError, NetworkError } from './api.ts';
@@ -13,6 +13,7 @@ import {
   shouldRetryChange,
   signOutWarning,
 } from './occurrence-queue.ts';
+import { noteQuery } from './queries.ts';
 import { createQueryClient } from './query-client.ts';
 
 const WEEK = ['calendar', '2026-10-05', '2026-10-11'];
@@ -32,8 +33,8 @@ const toDS = (change: CancelChange): QueuedChange => ({
 });
 
 /** DS as the server computes it after `change`. */
-const answerTo = (change: CancelChange) =>
-  change.status === 'cancelled'
+const answerTo = (change: CancelChange | NoteChange) =>
+  'status' in change && change.status === 'cancelled'
     ? occurrence({ status: 'cancelled', cancelReason: change.cancelReason, cancelOrigin: 'user' })
     : occurrence();
 
@@ -54,14 +55,18 @@ const CODES: Record<number, string> = {
  * is each body that reached it, in order.
  */
 function fakeServer(...replies: Reply[]) {
-  const server = { sent: [] as CancelChange[], paths: [] as string[], otherwise: 200 as Reply };
+  const server = {
+    sent: [] as (CancelChange | NoteChange)[],
+    paths: [] as string[],
+    otherwise: 200 as Reply,
+  };
   const { sent } = server;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (path: string, init: RequestInit) => {
       const reply = replies.shift() ?? server.otherwise;
       if (reply === 'no answer') throw new TypeError('Failed to fetch');
-      const body = JSON.parse(String(init.body)) as CancelChange;
+      const body = JSON.parse(String(init.body)) as CancelChange | NoteChange;
       sent.push(body);
       server.paths.push(path);
       if (reply === 'no reply yet') return new Promise<Response>(() => {});
@@ -134,6 +139,50 @@ describe('a queued change to an extra class', () => {
       '/api/v1/extras/e1',
       `/api/v1/occurrences/${DS.seriesId}/2026-10-06`,
     ]);
+  });
+});
+
+describe('a queued note', () => {
+  const noted = (note: string | null): QueuedChange => ({ ...toDS(SKIP), change: { note } });
+
+  it('waits as its newest version only, next to a cancel of the same class', async () => {
+    const server = fakeServer();
+    const { client } = setup();
+    onlineManager.setOnline(false);
+    queueOccurrenceChange(client, noted('Bring'));
+    queueOccurrenceChange(client, toDS(SKIP));
+    queueOccurrenceChange(client, { ...noted('Another day'), originalDate: '2026-10-07' });
+    queueOccurrenceChange(client, noted('Bring the lab manual'));
+    expect(queuedChanges(client)).toHaveLength(3);
+
+    onlineManager.setOnline(true);
+    await wait(0);
+    expect(server.sent).toEqual([SKIP, { note: 'Another day' }, { note: 'Bring the lab manual' }]);
+    expect(queuedChanges(client)).toEqual([]);
+  });
+
+  it('arrives last when an older version was already between two tries', async () => {
+    const server = fakeServer(503);
+    const { client } = setup();
+    queueOccurrenceChange(client, noted('Bring'));
+    await wait(0);
+    queueOccurrenceChange(client, noted('Bring the'));
+    queueOccurrenceChange(client, noted('Bring the lab manual'));
+    await wait(60_000);
+    expect(server.sent).toEqual([
+      { note: 'Bring' },
+      { note: 'Bring' },
+      { note: 'Bring the lab manual' },
+    ]);
+  });
+
+  it("is kept as the whole note once it's saved, for the next time the sheet opens", async () => {
+    fakeServer();
+    const { client } = setup();
+    const { queryKey } = noteQuery({ seriesId: DS.seriesId, originalDate: '2026-10-06' });
+    queueOccurrenceChange(client, noted('Bring the lab manual'));
+    await wait(0);
+    expect(client.getQueryData(queryKey)).toEqual({ note: 'Bring the lab manual' });
   });
 });
 

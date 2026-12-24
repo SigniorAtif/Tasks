@@ -192,7 +192,7 @@ export function blockDescription(occ: Occurrence, zone: IanaZone, groupName?: st
   } else if (occ.extra) {
     parts.push('extra class');
   }
-  if (occ.note) parts.push(`note: ${occ.note}`);
+  if (occ.notePreview) parts.push(`note: ${occ.notePreview}`);
   return parts.join(', ');
 }
 

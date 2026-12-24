@@ -1,6 +1,7 @@
 import type {
   CalendarResponse,
   Occurrence,
+  OccurrenceNote,
   Problem,
   ScheduleGroup,
   Series,
@@ -121,22 +122,15 @@ describe('PATCH /api/v1/occurrences/:seriesId/:originalDate', () => {
 
   it('keeps the note when restoring an occurrence that has one', async () => {
     const { client, ds } = await withTimetable();
-    // Nothing writes notes until v0.3b, so the test writes this one directly.
-    await testDb.insert(occurrenceOverride).values({
-      userId: client.userId,
-      seriesId: ds.id,
-      kind: 'modified',
-      originalDate: WEDNESDAY,
-      status: 'cancelled',
-      cancelReason: 'not_held',
-      note: 'Bring the lab manual',
-    });
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    await client.patch(path, { status: 'cancelled', cancelReason: 'not_held' });
+    await client.patch(path, { note: 'Bring the lab manual' });
 
     const response = await client.patch(occurrencePath(ds.id, WEDNESDAY), RESTORE);
 
     expect(await json<Occurrence>(response)).toMatchObject({
       status: 'scheduled',
-      note: 'Bring the lab manual',
+      notePreview: 'Bring the lab manual',
     });
     expect(await overrideRows()).toHaveLength(1);
   });
@@ -477,5 +471,76 @@ describe('moving one occurrence', () => {
     const { ds } = await withTimetable();
     const client = await signIn(calendarTestApp(), bob);
     expect((await client.patch(occurrencePath(ds.id, WEDNESDAY), move())).status).toBe(404);
+  });
+});
+
+describe('the note of one occurrence', () => {
+  const noteOf = async (client: Client, path: string) =>
+    json<OccurrenceNote>(await client.get(`${path}/note`));
+
+  it('is saved whole, and the calendar carries only its start', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    expect(await noteOf(client, path)).toEqual({ note: null });
+
+    const note = `Bring:\n${'the lab manual '.repeat(50)}`;
+    const saved = await json<Occurrence>(await client.patch(path, { note }));
+    expect(saved.notePreview).toHaveLength(101);
+    expect(saved.notePreview).toMatch(/^Bring: the lab manual .*…$/);
+    expect(await noteOf(client, path)).toEqual({ note });
+    // The same occurrence in the calendar: the start, and no more.
+    expect(await onCalendar(client, ds.id, WEDNESDAY)).toEqual(saved);
+  });
+
+  it('emptied is no note, and leaves no row behind', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    await client.patch(path, { note: 'Bring the lab manual' });
+    const emptied = await client.patch(path, { note: '  \n' });
+    expect(await json<Occurrence>(emptied)).toMatchObject({ notePreview: null });
+    expect(await overrideRows()).toEqual([]);
+  });
+
+  it('stays through a cancel, a restore, a move, putting it back and a split', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    await client.patch(path, { note: 'Bring the lab manual' });
+    const changes = [
+      { status: 'cancelled', cancelReason: 'skipped' },
+      RESTORE,
+      { move: { date: '2026-10-17', startTime: '14:00', durationMin: 60 } },
+      { move: null },
+    ];
+    for (const change of changes) {
+      const now = await json<Occurrence>(await client.patch(path, change));
+      expect(now.notePreview).toBe('Bring the lab manual');
+    }
+    const split = await client.patch(`/api/v1/series/${ds.id}`, {
+      startTime: '09:00',
+      split: { from: WEDNESDAY, id: newId() },
+    });
+    expect(split.status).toBe(200);
+    // Named by the old piece, as a phone that hasn't heard of the split would.
+    expect(await noteOf(client, path)).toEqual({ note: 'Bring the lab manual' });
+  });
+
+  it('refuses more than 3,000 words, on the note', async () => {
+    const { client, ds } = await withTimetable();
+    const response = await client.patch(occurrencePath(ds.id, WEDNESDAY), {
+      note: 'word '.repeat(3001),
+    });
+    expect(response.status).toBe(422);
+    expect((await json<Problem>(response)).errors).toEqual([
+      { path: 'note', message: 'must be 3,000 words or fewer' },
+    ]);
+  });
+
+  it("is a 404 for a day without the class, and for someone else's", async () => {
+    const { client, ds } = await withTimetable();
+    await client.patch(occurrencePath(ds.id, WEDNESDAY), { note: 'Bring the lab manual' });
+    expect((await client.get(`${occurrencePath(ds.id, '2026-10-15')}/note`)).status).toBe(404);
+    const other = await signIn(calendarTestApp(), bob);
+    expect((await other.get(`${occurrencePath(ds.id, WEDNESDAY)}/note`)).status).toBe(404);
+    expect((await other.patch(occurrencePath(ds.id, WEDNESDAY), { note: 'x' })).status).toBe(404);
   });
 });

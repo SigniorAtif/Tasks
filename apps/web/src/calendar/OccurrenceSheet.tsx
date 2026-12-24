@@ -5,6 +5,7 @@
 //
 // A button hands its change to the screen, which queues it (it works offline,
 // #9), and the sheet closes at once: the calendar already shows the change.
+// The note saves itself the same way while you type (NoteBox.tsx).
 // Move… is different: it needs a connection, so its form waits for the answer.
 
 import { Link } from '@tanstack/react-router';
@@ -18,6 +19,7 @@ import { MoveForm } from './MoveForm.tsx';
 import { dayTimeLabel, longDayLabel, timeRangeLabel } from './model/format.ts';
 import type { Placement } from './model/placement.ts';
 import { type CancelButton, sheetActions } from './model/sheet.ts';
+import { NoteBox } from './NoteBox.tsx';
 
 export function OccurrenceSheet({
   occurrence,
@@ -186,6 +188,8 @@ export function OccurrenceSheet({
                 </div>
               </div>
             )}
+
+            <NoteBox occurrence={occurrence} offline={offline} />
 
             {occurrence.extra && (
               <RemoveExtra

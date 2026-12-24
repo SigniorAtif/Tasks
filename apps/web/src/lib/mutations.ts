@@ -2,13 +2,13 @@
 // request that changes something on the server: it isn't cached like a read,
 // but TanStack Query tracks whether it's running or failed, and what to do
 // once it worked. Usually that's marking the cached reads the change makes out
-// of date ("invalidating" them), so they're fetched again. A cancel or
-// restore of one occurrence instead gets the occurrence back and puts it
+// of date ("invalidating" them), so they're fetched again. A cancel,
+// restore or note of one occurrence instead gets the occurrence back and puts it
 // straight into the cached calendar weeks, with no refetch.
 //
 // Writes are online-only (D-048): nothing is queued while offline, and the
-// screens disable their buttons instead. The one exception is the cancel or
-// restore of one occurrence, which is queued (occurrence-queue.ts) so it works with no signal.
+// screens disable their buttons instead. The exceptions are the cancel, restore
+// and note of one occurrence, which are queued (occurrence-queue.ts) so they work with no signal.
 
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -18,7 +18,6 @@ import {
   type CreateGroup,
   type CreateSeries,
   type DaysOffList,
-  extraIdOf,
   type ISODate,
   type Occurrence,
   paths,
@@ -32,6 +31,7 @@ import {
 import { v7 as uuidv7 } from 'uuid';
 import type { Placement } from '../calendar/model/placement.ts';
 import { ApiError, apiSend } from './api.ts';
+import { type OccurrenceName, occurrenceName, occurrencePath } from './occurrence-name.ts';
 import { daysOffQuery, groupsQuery, seriesListQuery } from './queries.ts';
 
 /**
@@ -124,21 +124,6 @@ export interface DaysOffToRemove {
 export const deleteDaysOff = ({ batchId, day }: DaysOffToRemove) =>
   deleteRow(`${paths.daysOff}/${batchId}${day === undefined ? '' : `/${day}`}`);
 
-/** Which occurrence: its series and the date the rule generated (D-022), or an extra's id. */
-export interface OccurrenceName {
-  seriesId: string;
-  /** `null` for an extra. */
-  originalDate: ISODate | null;
-  extraId?: string | undefined;
-}
-
-/** What to call `occ` in a change to it. */
-export const occurrenceName = (occ: Occurrence): OccurrenceName => ({
-  seriesId: occ.seriesId,
-  originalDate: occ.originalDate,
-  ...(occ.extra && { extraId: extraIdOf(occ) }),
-});
-
 /** A change to one occurrence. */
 export interface OccurrenceChange extends OccurrenceName {
   change: UpdateOccurrence;
@@ -146,20 +131,11 @@ export interface OccurrenceChange extends OccurrenceName {
 
 /**
  * `PATCH /api/v1/occurrences/:seriesId/:originalDate`: cancel, restore, change the
- * reason, move or put back. An extra has an address of its own, `/api/v1/extras/:id`. Answers with the occurrence as the server now computes it. Sending the
+ * reason, write its note, move or put back. An extra has an address of its own, `/api/v1/extras/:id`. Answers with the occurrence as the server now computes it. Sending the
  * same change twice is harmless.
  */
-export function changeOccurrence({
-  seriesId,
-  originalDate,
-  extraId,
-  change,
-}: OccurrenceChange): Promise<Occurrence> {
-  const path =
-    extraId === undefined
-      ? `${paths.occurrences}/${seriesId}/${originalDate}`
-      : `${paths.extras}/${extraId}`;
-  return apiSend<Occurrence>('PATCH', path, change);
+export function changeOccurrence({ change, ...name }: OccurrenceChange): Promise<Occurrence> {
+  return apiSend<Occurrence>('PATCH', occurrencePath(name), change);
 }
 
 /**

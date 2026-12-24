@@ -77,7 +77,7 @@ export async function listOverridesOn(
   return rows.map(toOverride).filter((o): o is ModifiedOverride => o.kind === 'modified');
 }
 
-/** A validated occurrence `PATCH` body: a cancel or restore, or a move. */
+/** A validated occurrence `PATCH` body: a cancel or restore, a move, or a note. */
 export type OccurrenceChanges = z.output<typeof updateOccurrenceSchema>;
 
 // Columns that only identify the row or keep its history. Every other column is
@@ -121,7 +121,10 @@ export async function setOverride(
   seriesId: string,
   originalDate: ISODate,
   change: Partial<
-    Pick<ModifiedOverride, 'status' | 'cancelReason' | 'newDate' | 'newStartTime' | 'durationMin'>
+    Pick<
+      ModifiedOverride,
+      'status' | 'cancelReason' | 'newDate' | 'newStartTime' | 'durationMin' | 'note'
+    >
   >,
 ): Promise<ModifiedOverride | undefined> {
   const [row] = await scope.tx

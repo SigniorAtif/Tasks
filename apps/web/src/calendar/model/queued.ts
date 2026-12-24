@@ -12,6 +12,8 @@ import {
   type CancelChange,
   extraIdOf,
   type ISODate,
+  type NoteChange,
+  notePreview,
   type Occurrence,
   type OccurrenceKey,
 } from '@tasks/core';
@@ -23,7 +25,7 @@ export interface ShownChange {
   /** `null` for an extra, which `extraId` names. */
   originalDate: ISODate | null;
   extraId?: string | undefined;
-  change: CancelChange;
+  change: CancelChange | NoteChange;
   /** Waiting for the server (`isWaiting` in lib/occurrence-queue.ts): the block gets a mark. */
   waiting: boolean;
 }
@@ -32,7 +34,8 @@ export interface ShownChange {
  * One occurrence as it will be after `change`. A local guess: the server's
  * answer replaces it once the change arrives.
  */
-export function applyChange(occ: Occurrence, change: CancelChange): Occurrence {
+export function applyChange(occ: Occurrence, change: CancelChange | NoteChange): Occurrence {
+  if ('note' in change) return { ...occ, notePreview: notePreview(change.note) };
   // `holidayLabel: null` as the engine does for a cancel the user made: their
   // reason shows, not a holiday's.
   if (change.status === 'cancelled') {
@@ -54,7 +57,10 @@ export function applyChange(occ: Occurrence, change: CancelChange): Occurrence {
 }
 
 /** Whether the queued change is about this occurrence. */
-const names = (q: ShownChange, occ: Occurrence): boolean =>
+export const names = (
+  q: Omit<ShownChange, 'change' | 'waiting'>,
+  occ: Pick<Occurrence, 'key' | 'seriesId' | 'originalDate' | 'extra'>,
+): boolean =>
   q.extraId === undefined
     ? q.originalDate !== null && q.seriesId === occ.seriesId && q.originalDate === occ.originalDate
     : q.extraId === extraIdOf(occ);

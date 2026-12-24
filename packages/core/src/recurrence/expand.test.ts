@@ -48,7 +48,7 @@ describe('plain expansion', () => {
       extra: false,
       dstShifted: false,
       confirmedAt: null,
-      note: null,
+      notePreview: null,
     } satisfies Occurrence);
   });
 
@@ -231,9 +231,9 @@ describe('overrides', () => {
   it('carries a note through, and the note changes nothing else', () => {
     const noted = modified('s', '2026-10-07', { note: 'Bring the lab manual' });
     const occs = run({ overrides: [noted], window: firstWeek });
-    expect(byKey(occs, 's:2026-10-07')?.note).toBe('Bring the lab manual');
+    expect(byKey(occs, 's:2026-10-07')?.notePreview).toBe('Bring the lab manual');
     const plain = run({ window: firstWeek });
-    expect(occs.map((o) => ({ ...o, note: null }))).toEqual(plain);
+    expect(occs.map((o) => ({ ...o, notePreview: null }))).toEqual(plain);
   });
 
   it('keeps the note on a class moved in from outside the window', () => {
@@ -243,7 +243,7 @@ describe('overrides', () => {
       note: 'Make-up for Friday',
     });
     const occ = byKey(run({ overrides: [movedIn], window: firstWeek }), 's:2026-10-16');
-    expect(occ).toMatchObject({ date: '2026-10-10', note: 'Make-up for Friday' });
+    expect(occ).toMatchObject({ date: '2026-10-10', notePreview: 'Make-up for Friday' });
   });
 
   it("ignores overrides for series that weren't passed in", () => {
@@ -285,7 +285,7 @@ describe('extras', () => {
       cancelReason: 'not_held',
       cancelOrigin: 'user',
       end: '2026-10-10T05:30:00Z',
-      note: 'Room changed to C-105',
+      notePreview: 'Room changed to C-105',
     });
   });
 
@@ -401,7 +401,7 @@ describe('day exceptions (holidays and days off)', () => {
     expect(byKey(runWeek({ overrides: [noted] }), 's:2026-10-20')).toMatchObject({
       status: 'cancelled',
       cancelOrigin: 'holiday',
-      note: 'Submit the assignment anyway',
+      notePreview: 'Submit the assignment anyway',
     });
   });
 

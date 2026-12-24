@@ -6,6 +6,7 @@
 // beats the series rule. In code: override > day exception > series rule.
 
 import { Temporal } from 'temporal-polyfill';
+import { notePreview } from '../note.ts';
 import type {
   CancelOrigin,
   CancelReason,
@@ -326,7 +327,7 @@ function resolve(
       slot: ov && isMoved(ov) ? slotOf(s, g, original) : null,
       extra: false,
       confirmedAt: ov?.confirmedAt ?? null,
-      note: ov?.note ?? null,
+      notePreview: notePreview(ov?.note),
     },
     s.tzid,
     date,
@@ -371,7 +372,7 @@ function resolveExtra(s: Series, ov: ExtraOverride): Resolved {
       slot: null,
       extra: true,
       confirmedAt: ov.confirmedAt,
-      note: ov.note,
+      notePreview: notePreview(ov.note),
     },
     s.tzid,
     Temporal.PlainDate.from(ov.newDate),

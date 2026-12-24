@@ -8,6 +8,7 @@ export {
   type Healthz,
   type Impact,
   type Me,
+  type OccurrenceNote,
   type Problem,
   type Profile,
   paths,
@@ -16,6 +17,7 @@ export {
   type SwapPreview,
 } from './api.ts';
 export { archiveDay, dayBefore, isArchived, localDateOf } from './days.ts';
+export { countWords, MAX_NOTE_CHARS, MAX_NOTE_WORDS, notePreview } from './note.ts';
 export { COLOR_TOKENS, type ColorToken, DEFAULT_COLOR_TOKEN } from './palette.ts';
 export { chainOf, chainsOf, lastPiece } from './recurrence/chain.ts';
 export { type Clash, clashWindow, findClashes } from './recurrence/clash.ts';
@@ -68,6 +70,7 @@ export {
   isoDateSchema,
   MAX_CALENDAR_DAYS,
   MAX_DAYS_OFF,
+  type NoteChange,
   ruleSchema,
   type SeriesImpactQuery,
   type SwapGroup,
