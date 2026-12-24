@@ -110,6 +110,8 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `ensureQueryData` | Return a query's cached answer, or fetch it if there is none; used in a route's `beforeLoad` and loader | [[Offline reads]], [[Web app]] |
 | end-to-end test | A test where a real browser drives the real built app, through the API to the database and back; ours: `pnpm e2e` | [[End-to-end tests and Playwright]], [[End-to-end test]] |
 | entity | A kind of thing the app stores as its own row with its own id, in its own table: group, series, override. A series in no group is still a series, not a new entity | [[Swap, days off and series choices]], [[Database and migrations]] |
+| discriminated union | A type that is one of several shapes, told apart by one field: a rule is `once`, `daily` or `weekly` by its `freq` | [[One-offs and no group]], [[TypeScript essentials]] |
+| `is not distinct from` | SQL for "equal, and NULL counts as a value". A plain `=` with a NULL gives NULL (unknown), which a CHECK lets through | [[One-offs and no group]] |
 | `enum` | A TypeScript feature we can't use: it needs generated code, and our settings allow only types Node can delete | [[TypeScript essentials]] |
 | environment variable | A named setting handed to a program at start (`PORT=3000`) | [[Environment variables and config]] |
 | epoch milliseconds | A moment as milliseconds since 1 January 1970 UTC: what `Date.now()` returns, and what `submittedAt` and `dataUpdatedAt` hold | [[Mutations and offline queues]] |

@@ -61,6 +61,7 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 ## Path 5: v0.3b, the swap, days off and changing a series (decided, built after v0.3)
 
 1. [[Swap, days off and series choices]] (a decision): series in no group, one-offs, "Applies from", the semester swap, clashes, days off, moves, extras and notes. Read [[Cancel and group choices]] first; this one builds on it.
+2. The first slice: [[One-offs and no group]]: a rule that happens once, a series outside any group, which day off reaches what, and the SQL trap with `NULL` in a check.
 
 ## Foundations, in order (bottom-up)
 

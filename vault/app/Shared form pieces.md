@@ -140,19 +140,18 @@ What it hands back, and how the group form uses each:
 - **`FormBanner`** is the red box at the top. It takes `ref` as an ordinary prop: since React 19 a component can, with no `forwardRef` wrapper. Its `role="alert"` makes a screen reader announce it.
 - **`SaveRow`** is Save and Cancel, plus "You're offline. Changes need a connection." when the sync badge says offline. `cancelTo` says where Cancel goes: `'calendar'` for the series form, `'groups'` for the group form.
 
-Where "back" goes is one map, used by the back link, Cancel and `GoneScreen` alike:
+Where "back" goes is one function, used by the back link, Cancel and `GoneScreen` alike:
 
 *From `apps/web/src/components/ScreenFrame.tsx`:*
 ```tsx
-export const BACK = {
-  calendar: { to: '/', label: 'Calendar', long: 'Back to the calendar' },
-  groups: { to: '/groups', label: 'Groups', long: 'Back to Groups' },
-} as const;
-
-export type BackTo = keyof typeof BACK;
+export function backTarget(back: BackTo) {
+  if (back === 'calendar') return { to: '/' } as const;
+  if (back === 'groups') return { to: '/groups' } as const;
+  return { to: '/groups/$groupId', params: { groupId: back.groupId } } as const;
+}
 ```
 
-`as const` keeps the exact values (`'/groups'`, not just "a string"), so the router can type-check `to`. `keyof typeof BACK` is the type `'calendar' | 'groups'`: a screen can only name a place in the map.
+`BackTo` is `'calendar' | 'groups' | { groupId: string }`: the calendar, the Groups screen, or one group. `as const` keeps the exact values (`'/groups'`, not just "a string"), so the router can type-check them. A class opened from a list carries where it came from in its address, `/series/<id>?from=<group id>`, so a reload still knows the way back. `fromParam` writes that word and `backFrom` reads it; a missing one means the calendar.
 
 ## When a save fails
 

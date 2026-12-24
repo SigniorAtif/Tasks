@@ -37,14 +37,14 @@ The form keeps exactly what the inputs hold, as strings (`''` for an empty box),
 | Title | text: "DS" | empty | `title` |
 | Subject | text; its placeholder shows the title | empty, meaning "same as the title" | `subject` only if you typed one (on create); the server copies the title (B8) |
 | Location | text: "C-301" | empty | `location`, or `null` when blank |
-| Group | `<select>` of your groups that aren't archived, by name with numbers counted ("Sem 9" before "Sem 10"), plus "New group…" | your first group, or "New group" if you have none | `groupId` |
+| Group | `<select>` of your groups that aren't archived, by name with numbers counted ("Sem 9" before "Sem 10"), plus "No group" and "New group…" | your first group, or "New group" if you have none | `groupId` |
 | New group | name, colour (10 swatches). No first day: since v0.3 a group is a folder and has none | blue | a separate `POST /api/v1/groups` first |
 | Days | Mon–Sun toggle buttons, Monday first (B11) | none | `rule.byDay`, always Monday first |
-| Repeats | every 1 to 4 weeks | every week | `rule.interval` (`rule.freq` is always `weekly`) |
+| Repeats | never, or every 1 to 4 weeks. It comes before Days on screen, since Never leaves no days to pick | every week | `rule.freq` and `rule.interval` |
 | Starts at | `<input type="time">` | empty | `startTime` `"08:00"` |
 | Duration in minutes | number box, plus "1 hour" and "2 hours" | 60 | `durationMin` as a number |
 | First day | `<input type="date">` | the earliest first day still to come in the chosen group, else today in your zone (below) | `startDate` |
-| Last day | date, optional | empty | `untilDate`, or `null`: until the group ends |
+| Last day | date, optional | empty | `untilDate`, or `null`: until its group ends, if it has one |
 
 The "Sent as" column, in code:
 
@@ -52,13 +52,16 @@ The "Sent as" column, in code:
 ```ts
 function seriesFields(values: SeriesFormValues, groupId: string) {
   const minutes = values.durationMin.trim();
+  const rule = ruleOf(values);
+  const lastDay = rule.freq === 'once' ? values.startDate : values.untilDate;
   return {
-    groupId,
+    groupId: groupId === NO_GROUP ? null : groupId,
+    colorToken: groupId === NO_GROUP ? values.colorToken : null,
     title: values.title,
     location: values.location.trim() === '' ? null : values.location,
-    rule: { freq: 'weekly' as const, interval: values.interval, byDay: orderedDays(values.days) },
+    rule,
     startDate: values.startDate,
-    untilDate: values.untilDate === '' ? null : values.untilDate,
+    untilDate: lastDay === '' ? null : lastDay,
     startTime: values.startTime,
     // An empty box is "no number", which the schema refuses, not 0.
     durationMin: minutes === '' ? Number.NaN : Number(minutes),
@@ -68,7 +71,8 @@ function seriesFields(values: SeriesFormValues, groupId: string) {
 
 What to notice:
 - An empty box (`''`) becomes `null` for Location and Last day: "no room", "no last day".
-- `orderedDays` puts the days Monday first, whatever order you tapped them in. `'weekly' as const` tells TypeScript the value is exactly `'weekly'`, not just any string ([[TypeScript essentials]]).
+- `ruleOf` builds the rule: `{ freq: 'once' }` when Repeats is Never, else a weekly one with the days Monday first, whatever order you tapped them in. A one-off sends its first day as its last day too.
+- `NO_GROUP` is the select's own value for "in no group"; the API gets `null`, and the class's own colour with it ([[One-offs and no group]]).
 - An empty minutes box becomes `NaN` ("not a number"), not `0`, so the schema refuses it instead of saving a zero-minute class.
 
 "Today" is **your day**: your profile's zone, not the phone's, starting at your day boundary, which is midnight unless it's set later. At 5:00 AM in Kolkata it's the 14th, even on a laptop set to London, where it's still 11:30 PM on the 13th (`todayFor` in `lib/time.ts`, explained in [[The user's day]]).
@@ -91,7 +95,7 @@ export function suggestedFirstDay(
   today: ISODate,
 ): ISODate {
   const upcoming = seriesList
-    .filter((s) => s.groupId === groupId && s.startDate >= today)
+    .filter((s) => s.groupId === groupId && s.rule.freq !== 'once' && s.startDate >= today)
     .map((s) => s.startDate)
     .sort();
   return upcoming[0] ?? today;
@@ -100,6 +104,7 @@ export function suggestedFirstDay(
 
 What to notice:
 - `s.startDate >= today` compares two `YYYY-MM-DD` strings. That's safe because the format puts the biggest unit first, so text order is date order ([[Dates, times and instants]]). The same trick makes `.sort()` sort by date.
+- `s.rule.freq !== 'once'` leaves one-offs out: an orientation on 28 Dec isn't when the classes start.
 - `>=`, not `>`: a series starting today still counts. On the semester's first day, "today" is the right answer anyway.
 - `upcoming[0] ?? today`: an empty list has no `[0]`, which is `undefined`, and `??` swaps in today.
 
@@ -252,7 +257,7 @@ The group is created first, because the series must point at a group that exists
       return showFailure(error);
     }
     // The calendar refetches by itself: the save invalidated it.
-    await router.navigate({ to: '/' });
+    await router.navigate(backTarget(back));
 ```
 
 What to notice:
@@ -338,7 +343,7 @@ Details:
 
   if (isUnauthenticated(me.error)) return <Navigate to="/login" replace />;
   if (series === undefined) {
-    return <GoneScreen title="This class doesn't exist any more" back="calendar" />;
+    return <GoneScreen title="This class doesn't exist any more" back={back} />;
   }
 ```
 

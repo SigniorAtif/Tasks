@@ -116,11 +116,11 @@ erDiagram
 | Table | One row per | Notes |
 |---|---|---|
 | `schedule_group` | group ("Classes · Sem 3") | `color_token` must be one of the ten palette names; `until_date` is the group's last day, null = open-ended. No first day since migration `0003` (below) |
-| `series` | repeating class ("DS, Wednesdays 10:00, 60 min") | `rule` is JSON (`{"freq": "weekly", "interval": 1, "byDay": ["WE"]}`); `start_time` is a wall-clock time in `tzid`, never an instant |
+| `series` | repeating class ("DS, Wednesdays 10:00, 60 min") | `rule` is JSON (`{"freq": "weekly", "interval": 1, "byDay": ["WE"]}`); `start_time` is a wall-clock time in `tzid`, never an instant. Since migration `0005`, `group_id` can be null (in no group), and then `color_token` can't be ([[One-offs and no group]]) |
 | `occurrence_override` | thing said about one occurrence | Unique on `(series_id, original_date)`; empty until v0.3's cancel button |
 
 Three things are new compared with the v0.0 tables:
-- **CHECK constraints** are rules Postgres checks on every write. `series` refuses a `freq` other than daily or weekly, a weekly rule with no days, an end date before the start, and a duration outside 1–1440 minutes. The API's zod rules catch all of these first; the CHECKs are the last line of defence if some future code forgets.
+- **CHECK constraints** are rules Postgres checks on every write. `series` refuses a `freq` other than once, daily or weekly, a one-off whose last day isn't its first, a weekly rule with no days, an end date before the start, and a duration outside 1–1440 minutes. The API's zod rules catch all of these first; the CHECKs are the last line of defence if some future code forgets.
 - **Composite foreign keys**: a series points at the *pair* `(user_id, group_id)` in `schedule_group`, not just at `group_id`. So a series can only belong to a group of the same user, and the database refuses "my class in your group" by itself. `schedule_group` has a unique `(user_id, id)` so that the pair can be pointed at.
 - **Row-level security** on all three ([[Row-level security in our database]]): even a query with no `where` sees only the current user's rows.
 
@@ -137,7 +137,7 @@ The first two, as they're written in the schema:
       foreignColumns: [scheduleGroup.userId, scheduleGroup.id],
     }).onDelete('cascade'),
     // …
-    check('series_rule_freq', sql`${table.rule}->>'freq' in ('daily', 'weekly')`),
+    check('series_rule_freq', sql`${table.rule}->>'freq' in ('once', 'daily', 'weekly')`),
     // …
     check('series_duration_min', sql`${table.durationMin} between 1 and 1440`),
 ```
