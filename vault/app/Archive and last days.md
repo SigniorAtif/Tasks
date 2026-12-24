@@ -188,7 +188,7 @@ export function impactQuery<T extends Impact = Impact>(
     // be out of date (a new cancel, another last day) and flash before the refetch.
     gcTime: 0,
     queryFn:
-      rowPath === null || ask === undefined || halfTyped(ask.lastDay) || halfTyped(ask.firstDay)
+      rowPath === null || ask === undefined || [ask.lastDay, ask.firstDay, ask.from].some(halfTyped)
         ? skipToken
         : ({ signal }) => {
             // …the question as a query string, `lastDay=2026-11-20`

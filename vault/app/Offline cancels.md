@@ -94,7 +94,7 @@ export function registerOccurrenceChanges(queryClient: QueryClient): void {
     networkMode: 'online',
     scope: QUEUE_SCOPE,
     retry: (_failures, error) => shouldRetryChange(error),
-    onSuccess: (occurrence) => {
+    onSuccess: (occurrence, { seriesId }) => {
       putOccurrence(queryClient, occurrence);
       // A fetch of the weeks that set off before the server had this change
       // would land after it and draw the old state over it. Fetch those again,

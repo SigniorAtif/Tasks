@@ -74,22 +74,19 @@ The query's type, `SeriesImpactQuery`, is this schema's `z.output`: the days as 
 
 *From `apps/api/src/calendar/impact.ts` (shortened):*
 ```ts
-  const overrides = await listOverridesOf(scope, [id]);
-  const { byDay, interval } = ask;
+  const { byDay, interval, from } = ask;
+  // …
   const next = {
     ...series,
     groupId: nextGroup?.id ?? null,
-    startDate: ask.firstDay ?? series.startDate,
+    startDate: firstDay,
     untilDate: ask.lastDay ?? series.untilDate,
-    rule:
-      byDay === undefined || interval === undefined
-        ? series.rule
-        : { freq: 'weekly' as const, interval, byDay },
+    rule: splitsAt === undefined ? rule : series.rule,
   };
   const hidden = stopShowing(
     overrides,
-    { groups: group ? [group] : [], series: [series] },
-    { groups: nextGroup ? [nextGroup] : [], series: [next] },
+    { groups: group ? [group] : [], series: chain },
+    { groups: nextGroups, series: [...regrouped, next] },
   );
 
   // Each change once, by the date it shows on: before the new first day, after
@@ -100,11 +97,11 @@ The query's type, `SeriesImpactQuery`, is this schema's `z.output`: the days as 
     changesBefore: 0,
     changesAfterGroup: 0,
     changesOffTiming: 0,
-    hasHistory: overrides.length > 0 || metBefore(series, group, today),
+    hasHistory: overrides.length > 0 || chain.some((piece) => metBefore(piece, group, today)),
   };
   for (const o of hidden) {
     const date = o.kind === 'extra' ? o.newDate : o.originalDate;
-    if (date < next.startDate) counts.changesBefore += 1;
+    if (o.seriesId === series.id && date < next.startDate) counts.changesBefore += 1;
     else if (next.untilDate !== null && date > next.untilDate) counts.changesAfter += 1;
     else if (groupEnds !== null && date > groupEnds) counts.changesAfterGroup += 1;
     else counts.changesOffTiming += 1;
@@ -226,16 +223,17 @@ In `SeriesForm.tsx`, `const warnings = useSeriesChangeWarnings(rowPath, impactAs
 
 Typing a year into a date box doesn't jump straight to 2026. Chrome fills the year as you type: 0002-11-20, then 0020-11-20, then 0202-11-20, and only then 2026-11-20. Each of those is a valid date, so each asked the read, and the field flashed "1 change after 20 Nov 2 will stop showing" for a moment. It came with #12's Last day warning, on both forms, and #13's First day box would have done the same. The fix:
 
-*From `apps/web/src/lib/impact.ts`:*
+*From `apps/web/src/calendar/model/format.ts`:*
 ```ts
-const halfTyped = (date: ISODate | undefined) => date !== undefined && date < '1000';
+export const halfTyped = (date: ISODate | undefined): boolean =>
+  date !== undefined && date !== '' && date < '1000';
 ```
 
-and the query asks nothing while either date is half typed:
+and the query asks nothing while any of its dates is half typed:
 
 *From `apps/web/src/lib/impact.ts`:*
 ```ts
-      rowPath === null || ask === undefined || halfTyped(ask.lastDay) || halfTyped(ask.firstDay)
+      rowPath === null || ask === undefined || [ask.lastDay, ask.firstDay, ask.from].some(halfTyped)
         ? skipToken
 ```
 
