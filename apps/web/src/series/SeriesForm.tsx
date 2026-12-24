@@ -1,6 +1,7 @@
 import { useRouter } from '@tanstack/react-router';
 import {
   archiveDay,
+  type Clash,
   type ISODate,
   isArchived,
   paths,
@@ -10,6 +11,7 @@ import {
 } from '@tasks/core';
 import { type FormEvent, useRef, useState } from 'react';
 import { dateLabel } from '../calendar/model/format.ts';
+import { ClashNotice } from '../components/ClashNotice.tsx';
 import {
   ArchiveSection,
   ColorSwatches,
@@ -22,8 +24,9 @@ import {
   SaveRow,
   warningId,
 } from '../components/form-controls.tsx';
-import { type BackTo, backTarget } from '../components/ScreenFrame.tsx';
+import { type BackTo, backTarget, fromParam } from '../components/ScreenFrame.tsx';
 import { ApiError, describeSaveError } from '../lib/api.ts';
+import { clashesAfterSave } from '../lib/clashes.ts';
 import { hasProblems, mergeProblems, NO_PROBLEMS } from '../lib/form-problems.ts';
 import { useHasHistory, useHiddenChangesWarning, useSeriesChangeWarnings } from '../lib/impact.ts';
 import {
@@ -38,6 +41,7 @@ import { useSyncStatus } from '../lib/use-sync-status.ts';
 import { DayToggles } from './controls.tsx';
 import {
   blankValues,
+  canClash,
   changedFields,
   changesTiming,
   checkCreateSeries,
@@ -87,17 +91,44 @@ const QUICK_DURATIONS = [
  * The form to add a class (`series` is `null`) or change one, with Archive and
  * Delete below the Save row (a class that hasn't started offers only Delete).
  * Checks what was typed with the API's own schemas before sending anything,
- * creates a new group first when one was asked for, and goes back to the
- * calendar once it's saved.
+ * creates a new group first when one was asked for, and goes back to where it was
+ * opened from once it's saved. If the class then overlaps another, it says that first.
  */
-export function SeriesForm({
-  series,
-  earlier = [],
-  groups,
-  seriesList = [],
-  today,
-  back = 'calendar',
-}: {
+export function SeriesForm(props: SeriesFormProps) {
+  const { series, today, back = 'calendar' } = props;
+  const router = useRouter();
+  const [overlap, setOverlap] = useState<{ id: string; clashes: Clash[] } | null>(null);
+  // Edit starts the form again from the class as it was just saved.
+  const [round, setRound] = useState(0);
+
+  const leave = () => router.navigate(backTarget(back));
+  async function saved(id: string, look: boolean) {
+    const clashes = look ? await clashesAfterSave(id) : [];
+    if (clashes.length === 0) await leave();
+    else setOverlap({ id, clashes });
+  }
+  async function editAgain(id: string) {
+    if (series === null) {
+      const search = { from: fromParam(back) };
+      await router.navigate({ to: '/series/$seriesId', params: { seriesId: id }, search });
+      return;
+    }
+    setRound((n) => n + 1);
+    setOverlap(null);
+  }
+
+  if (overlap === null) return <Form key={round} {...props} back={back} onSaved={saved} />;
+  return (
+    <ClashNotice
+      clashes={overlap.clashes}
+      today={today}
+      onKeep={() => void leave()}
+      onEdit={() => void editAgain(overlap.id)}
+    />
+  );
+}
+
+interface SeriesFormProps {
   series: Series | null;
   /** What the class was before its timing changed, oldest first. `series` is what it is now. */
   earlier?: readonly Series[];
@@ -107,7 +138,20 @@ export function SeriesForm({
   /** The user's day (`todayFor`): the default first day, what counts as archived, the day Archive ends before. */
   today: ISODate;
   /** Where Save, Delete and Cancel go: the screen the form was opened from. */
-  back?: BackTo;
+  back?: BackTo | undefined;
+}
+
+function Form({
+  series,
+  earlier = [],
+  groups,
+  seriesList = [],
+  today,
+  back = 'calendar',
+  onSaved,
+}: SeriesFormProps & {
+  /** Where to go from here. `look`: the save may have made the class overlap another. */
+  onSaved: (id: string, look: boolean) => Promise<void>;
 }) {
   const router = useRouter();
   // Writes are online-only in v0.2 (D-048): Save and Delete are off while the
@@ -130,7 +174,9 @@ export function SeriesForm({
   const updateSeries = useUpdateSeries();
   const deleteSeries = useDeleteSeries();
   const saving = createGroup.isPending || createSeries.isPending || updateSeries.isPending;
-  const busy = saving || deleteSeries.isPending;
+  // From a save that worked until the screen is gone: the clash check takes a moment.
+  const [leaving, setLeaving] = useState(false);
+  const busy = saving || leaving || deleteSeries.isPending;
   const [archiving, setArchiving] = useState(false);
 
   const once = values.interval === NEVER;
@@ -238,18 +284,21 @@ export function SeriesForm({
     if (hasProblems(found)) return showProblems(found);
 
     let step: 'group' | 'series' = 'group';
+    let saved = { id: series?.id ?? '', look: false };
     try {
       if (groupBody !== null) await createGroup.mutateAsync(groupBody);
       step = 'series';
       if (createBody !== null) {
-        await createSeries.mutateAsync(createBody);
+        const { id } = await createSeries.mutateAsync(createBody);
+        saved = { id, look: true };
       } else if (series !== null) {
         const changes = changedFields(next, initial, groupId);
         if (Object.keys(changes).length > 0) {
-          await updateSeries.mutateAsync({
+          const { id } = await updateSeries.mutateAsync({
             id: series.id,
             changes: { ...changes, ...splitOf(next) },
           });
+          saved = { id, look: canClash(changes) };
         }
       }
     } catch (error) {
@@ -266,7 +315,8 @@ export function SeriesForm({
       return showFailure(error);
     }
     // The calendar refetches by itself: the save invalidated it.
-    await router.navigate(backTarget(back));
+    setLeaving(true);
+    await onSaved(saved.id, saved.look);
   }
 
   async function remove() {
@@ -573,7 +623,7 @@ export function SeriesForm({
       </div>
 
       <SaveRow
-        saving={saving && !archiving}
+        saving={(saving || leaving) && !archiving}
         disabled={busy || !online}
         offline={!online}
         cancelTo={back}

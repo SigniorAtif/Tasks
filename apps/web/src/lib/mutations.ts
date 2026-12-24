@@ -20,6 +20,7 @@ import {
   paths,
   type ScheduleGroup,
   type Series,
+  type SwapGroup,
   type UpdateGroup,
   type UpdateOccurrence,
   type UpdateSeries,
@@ -66,6 +67,11 @@ export function createGroup(input: CreateGroup): Promise<ScheduleGroup> {
 /** `PATCH /api/v1/groups/:id` with only the fields that changed. */
 export function updateGroup({ id, changes }: { id: string; changes: UpdateGroup }) {
   return apiSend<ScheduleGroup>('PATCH', `${paths.groups}/${id}`, changes);
+}
+
+/** `POST /api/v1/groups/:id/swap`: the group copied for the next semester. */
+export function swapGroup({ id, swap }: { id: string; swap: SwapGroup }) {
+  return apiSend<ScheduleGroup>('POST', `${paths.groups}/${id}/swap`, swap);
 }
 
 /** `POST /api/v1/series`. Same idempotent answer as `createGroup`. */
@@ -161,6 +167,31 @@ export function useDeleteGroup() {
     mutationFn: deleteGroup,
     onSuccess: () => invalidateAfterWrite(queryClient, { groups: true }),
   });
+}
+
+export function useSwapGroup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: swapGroup,
+    onSuccess: () => invalidateAfterWrite(queryClient, { groups: true }),
+  });
+}
+
+/**
+ * Takes a swap back: `old`, when the swap ended it, gets the last day it had, then the
+ * new group goes. A plain function, since the screen that made the swap is gone by then.
+ * The old group first: if the second step fails, no semester is left without its classes.
+ */
+export async function undoSwap(
+  queryClient: QueryClient,
+  { made, old }: { made: string; old: Pick<ScheduleGroup, 'id' | 'untilDate'> | undefined },
+): Promise<void> {
+  try {
+    if (old) await updateGroup({ id: old.id, changes: { untilDate: old.untilDate } });
+    await deleteGroup(made);
+  } finally {
+    await invalidateAfterWrite(queryClient, { groups: true });
+  }
 }
 
 export function useCreateSeries() {

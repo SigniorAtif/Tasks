@@ -16,6 +16,7 @@ import { Route as GroupsGroupIdRouteImport } from './routes/groups.$groupId.tsx'
 import { Route as GroupsNewRouteImport } from './routes/groups.new.tsx'
 import { Route as SeriesSeriesIdRouteImport } from './routes/series.$seriesId.tsx'
 import { Route as SeriesNewRouteImport } from './routes/series.new.tsx'
+import { Route as GroupsGroupIdNextRouteImport } from './routes/groups.$groupId_.next.tsx'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +53,11 @@ const SeriesNewRoute = SeriesNewRouteImport.update({
   path: '/series/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GroupsGroupIdNextRoute = GroupsGroupIdNextRouteImport.update({
+  id: '/groups/$groupId_/next',
+  path: '/groups/$groupId/next',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   '/series/$seriesId': typeof SeriesSeriesIdRoute
   '/series/new': typeof SeriesNewRoute
   '/groups/': typeof GroupsIndexRoute
+  '/groups/$groupId/next': typeof GroupsGroupIdNextRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,6 +77,7 @@ export interface FileRoutesByTo {
   '/series/$seriesId': typeof SeriesSeriesIdRoute
   '/series/new': typeof SeriesNewRoute
   '/groups': typeof GroupsIndexRoute
+  '/groups/$groupId/next': typeof GroupsGroupIdNextRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,6 +88,7 @@ export interface FileRoutesById {
   '/series/$seriesId': typeof SeriesSeriesIdRoute
   '/series/new': typeof SeriesNewRoute
   '/groups/': typeof GroupsIndexRoute
+  '/groups/$groupId_/next': typeof GroupsGroupIdNextRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -91,6 +100,7 @@ export interface FileRouteTypes {
     | '/series/$seriesId'
     | '/series/new'
     | '/groups/'
+    | '/groups/$groupId/next'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -100,6 +110,7 @@ export interface FileRouteTypes {
     | '/series/$seriesId'
     | '/series/new'
     | '/groups'
+    | '/groups/$groupId/next'
   id:
     | '__root__'
     | '/'
@@ -109,6 +120,7 @@ export interface FileRouteTypes {
     | '/series/$seriesId'
     | '/series/new'
     | '/groups/'
+    | '/groups/$groupId_/next'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -119,6 +131,7 @@ export interface RootRouteChildren {
   SeriesSeriesIdRoute: typeof SeriesSeriesIdRoute
   SeriesNewRoute: typeof SeriesNewRoute
   GroupsIndexRoute: typeof GroupsIndexRoute
+  GroupsGroupIdNextRoute: typeof GroupsGroupIdNextRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -172,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SeriesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/groups/$groupId_/next': {
+      id: '/groups/$groupId_/next'
+      path: '/groups/$groupId/next'
+      fullPath: '/groups/$groupId/next'
+      preLoaderRoute: typeof GroupsGroupIdNextRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -183,6 +203,7 @@ const rootRouteChildren: RootRouteChildren = {
   SeriesSeriesIdRoute: SeriesSeriesIdRoute,
   SeriesNewRoute: SeriesNewRoute,
   GroupsIndexRoute: GroupsIndexRoute,
+  GroupsGroupIdNextRoute: GroupsGroupIdNextRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

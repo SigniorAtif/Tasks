@@ -20,7 +20,7 @@ import { Navigate } from '@tanstack/react-router';
 import type { DateWindow, ISODate, Occurrence, UpdateOccurrence } from '@tasks/core';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { LoadingLine } from '../components/LoadingLine.tsx';
-import { Toast, type ToastMessage } from '../components/Toast.tsx';
+import { useToast } from '../components/toast-context.ts';
 import { describeError, isUnauthenticated } from '../lib/api.ts';
 import { onChangeDropped, queueOccurrenceChange } from '../lib/occurrence-queue.ts';
 import { calendarQuery, groupsQuery, meQuery } from '../lib/queries.ts';
@@ -137,13 +137,13 @@ export function CalendarScreen({
 
   // The occurrence whose sheet is open, as it was shown when its block was tapped.
   const [opened, setOpened] = useState<Occurrence | null>(null);
-  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toast = useToast();
 
   // A queued change the server refused for good: a 404 when its series was
   // deleted or no longer has that date, or anything else the server said no to.
   useEffect(
-    () => onChangeDropped(queryClient, (dropped) => setToast({ text: droppedNotice(dropped) })),
-    [queryClient],
+    () => onChangeDropped(queryClient, (dropped) => toast({ text: droppedNotice(dropped) })),
+    [queryClient, toast],
   );
 
   // Queues the change; the calendar shows it at once. A cancel of a class that
@@ -154,7 +154,7 @@ export function CalendarScreen({
     queueOccurrenceChange(queryClient, { seriesId, originalDate, title, change });
     if (change.status !== 'cancelled' || occ.status === 'cancelled') return;
     const cancelled = applyChange(occ, change);
-    setToast({
+    toast({
       text: `${title} · ${statusLabel(cancelled)}`,
       quip: cancelQuip(cancelled, shown.occurrences, quipDay),
       action: {
@@ -310,7 +310,6 @@ export function CalendarScreen({
           onChange={(change) => queueChange(opened, change)}
         />
       )}
-      <Toast message={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

@@ -122,6 +122,20 @@ export const LABELS: Record<FieldName, string> = {
   untilDate: 'Last day',
 };
 
+/** The changes that can make a class overlap another. A new title or room can't. */
+const PLACES_IT = [
+  'rule',
+  'startTime',
+  'durationMin',
+  'startDate',
+  'untilDate',
+  'groupId',
+] as const;
+
+/** Whether saving `changes` calls for a look at what the class overlaps. */
+export const canClash = (changes: UpdateSeries): boolean =>
+  PLACES_IT.some((field) => changes[field] !== undefined);
+
 /** The first field with a problem, in screen order: the one to move the focus to. */
 export function firstProblemField(problems: Problems<FieldName>): FieldName | undefined {
   return firstProblem(problems, FIELD_ORDER);

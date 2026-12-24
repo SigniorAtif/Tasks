@@ -1,14 +1,17 @@
-import { useRouter } from '@tanstack/react-router';
+import { Link, useRouter } from '@tanstack/react-router';
 import { archiveDay, type ISODate, paths, type ScheduleGroup } from '@tasks/core';
 import { type FormEvent, useRef, useState } from 'react';
 import {
   ArchiveSection,
+  belowSaveRow,
   ColorSwatches,
   DeleteSection,
   describedBy,
   Field,
   FormBanner,
   inputClass,
+  neutralTone,
+  quietButton,
   SaveRow,
 } from '../components/form-controls.tsx';
 import { ApiError, describeSaveError } from '../lib/api.ts';
@@ -225,6 +228,21 @@ export function GroupForm({
         offline={!online}
         cancelTo="groups"
       />
+
+      {group !== null && (
+        <section aria-label="Next semester" className={belowSaveRow}>
+          <Link
+            to="/groups/$groupId/next"
+            params={{ groupId: group.id }}
+            className={`${quietButton} ${neutralTone} block text-center`}
+          >
+            Start next semester…
+          </Link>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            Copies the group and its classes into a new one that begins on a day you pick.
+          </p>
+        </section>
+      )}
 
       {archiveOn !== undefined && (
         <ArchiveSection

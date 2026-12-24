@@ -11,6 +11,9 @@ import { classesIn } from '../series/series-list.ts';
 
 // `/groups/<id>`: one group's classes, and the form to change it. The Groups screen opens it from a row.
 export const Route = createFileRoute('/groups/$groupId')({
+  // `?classes=open` unfolds the list: a copy for the next semester lands on its classes.
+  validateSearch: (search: Record<string, unknown>): { classes?: 'open' } =>
+    search.classes === 'open' ? { classes: 'open' } : {},
   beforeLoad: ({ context }) => requireSession(context.queryClient),
   // The group comes from the list every screen shares (there's no "one group" read).
   // Only the groups are waited for: the calendar never loads the list of classes,
@@ -24,12 +27,13 @@ export const Route = createFileRoute('/groups/$groupId')({
 
 function EditGroupRoute() {
   const { groupId } = Route.useParams();
+  const { classes } = Route.useSearch();
   // A new id is a new form: `key` starts it from scratch rather than keeping
   // the last group's half-typed values.
-  return <EditGroupScreen key={groupId} groupId={groupId} />;
+  return <EditGroupScreen key={groupId} groupId={groupId} unfolded={classes === 'open'} />;
 }
 
-function EditGroupScreen({ groupId }: { groupId: string }) {
+function EditGroupScreen({ groupId, unfolded }: { groupId: string; unfolded: boolean }) {
   const me = useSuspenseQuery(meQuery);
   const groups = useSuspenseQuery(groupsQuery);
   const list = useQuery(seriesListQuery);
@@ -46,7 +50,10 @@ function EditGroupScreen({ groupId }: { groupId: string }) {
     <ScreenFrame title="Edit group" back="groups">
       {classes.length > 0 && (
         // Folded away: a semester's twenty classes would push the form off the screen.
-        <details className="rounded-xl p-4 ring-1 ring-slate-200 dark:ring-slate-800">
+        <details
+          open={unfolded}
+          className="rounded-xl p-4 ring-1 ring-slate-200 dark:ring-slate-800"
+        >
           <summary className="cursor-pointer rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
             {classes.length === 1 ? '1 class' : `${classes.length} classes`}
           </summary>
