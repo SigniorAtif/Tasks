@@ -150,10 +150,14 @@ export function impactAsk(
   values: SeriesFormValues,
   initial: SeriesFormValues,
 ): SeriesImpactQuery | undefined {
-  const { startDate, untilDate, rule, groupId } = changedFields(values, initial, values.groupId);
+  const { startDate, rule, groupId } = changedFields(values, initial, values.groupId);
+  const lastDay = newLastDay(
+    toFullUpdate(values, values.groupId).untilDate,
+    toFullUpdate(initial, initial.groupId).untilDate,
+  );
   const ask: SeriesImpactQuery = {};
   if (startDate) ask.firstDay = startDate;
-  if (untilDate) ask.lastDay = untilDate;
+  if (lastDay) ask.lastDay = lastDay;
   if (groupId && groupId !== NEW_GROUP) ask.groupId = groupId;
   if (rule?.freq === 'weekly' && rule.byDay.length > 0) {
     ask.byDay = rule.byDay;
@@ -165,6 +169,7 @@ export function impactAsk(
 
 What to notice:
 - **`changedFields` is Save's own diff** ([[Series form]]): the fields that differ from the row as it was opened. So the form asks about exactly the edit you'd save, and nothing for a room or title change, which can't hide anything.
+- **`newLastDay` is the one rule for "is this last day worth asking about?"**: there is one, and it isn't the saved one. The group form and Archive use the same function. They used to have two versions of it that happened to agree.
 - **A rule change always carries both halves.** `changedFields` sends the whole rule when either the days or the interval change, so `byDay` and `interval` arrive together, as the schema wants.
 - **Not yet a change: an empty first day, no days picked, a cleared last day.** `if (startDate)` is false for `''`. A cleared last day means "until the group ends", which hides nothing. No days is an error the form shows anyway.
 - **`undefined` means "nothing to ask"**, and then the query sits idle (`skipToken`, [[Archive and last days]]).
@@ -250,6 +255,14 @@ The answers to *Predict first*: 1) Under Repeats: "2 changes on days the new tim
 - **Web:** `impact.test.ts` (the sentences for each field, the anchor-week sentence, nothing for 0 or for what wasn't asked, the request URL, nothing asked while a year is half typed); `form-values.test.ts` (the question is only what Save would send).
 - **In Chrome** at 412×915 and 1280×800 with made-up data: each warning in *Predict first*, `aria-describedby` on each input, and saving every 2 weeks made the 18 Nov cancel disappear; going back to every week showed it as cancelled again.
 - **Not yet tested:** saving a later first day, then an earlier one, to see the change come back. It's the same save as the days test, and it's on the later list.
+
+## A class that could never show
+
+One warning needs no server. Sem 3 ends on 27 Nov, and you add a class to it that starts on 1 Dec. It saves without an error, and never appears anywhere. So the form says it under Group before you save: "Sem 3 ends on 27 Nov 2026, before this class starts. It won't show on the calendar."
+
+It goes by the first day the class **meets**, not by the date typed. A Monday class with a first day of Thursday 26 Nov first meets on the 30th, which is already too late.
+
+It only warns. You may be about to move the group's last day, and a form that refuses would make you do that first.
 
 ## Check yourself
 
