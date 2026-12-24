@@ -30,7 +30,7 @@
 // harmless (the request is idempotent, D-042); losing one isn't.
 
 import type { Mutation, QueryClient } from '@tanstack/react-query';
-import type { Occurrence } from '@tasks/core';
+import type { CancelChange, Occurrence } from '@tasks/core';
 import { ApiError, isUnauthenticated, NetworkError } from './api.ts';
 import { changeOccurrence, type OccurrenceChange, putOccurrence } from './mutations.ts';
 
@@ -52,6 +52,8 @@ const QUEUE_SCOPE = { id: 'occurrence-changes' };
 
 /** A change to one occurrence, as it waits in the queue. */
 export interface QueuedChange extends OccurrenceChange {
+  /** Only these work offline: a move needs a connection. */
+  change: CancelChange;
   /** The class's title, for messages about this change. Never sent. */
   title: string;
 }

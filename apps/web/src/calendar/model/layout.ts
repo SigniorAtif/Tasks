@@ -3,8 +3,9 @@
 // name): use as few columns as possible, which is exactly the largest number
 // of blocks that overlap at any one moment.
 //
-// 1. Cancelled occurrences go to a background layer. They're "freed time", so
-//    they never take a column: drawn full width behind, striped (D-077).
+// 1. Cancelled occurrences, and the marks moved ones left, go to a background
+//    layer. They're "freed time", so they never take a column: drawn full
+//    width behind, striped (D-077) or faded.
 // 2. The rest are swept in start order into clusters: groups linked by
 //    overlaps. A block that starts when (or after) everything so far has
 //    ended begins a new cluster. Touching is not overlapping: 09:00–10:00 and
@@ -18,7 +19,7 @@ import { compareSegments, type Segment } from './segments.ts';
 
 /** A segment with its place in the day column. */
 export interface Positioned extends Segment {
-  /** `background`: a cancelled occurrence, drawn full width behind the rest. */
+  /** `background`: a cancelled occurrence or a ghost, drawn full width behind the rest. */
   layer: 'background' | 'foreground';
   /** Which column it starts in, counting from 0 on the left. */
   col: number;
@@ -27,13 +28,14 @@ export interface Positioned extends Segment {
   /** How many columns it covers, from `col` rightwards. At least 1. */
   span: number;
   /**
-   * Its cluster overlaps a cancelled block, so the cluster is drawn a little
+   * Its cluster overlaps a block of the background, so the cluster is drawn a little
    * narrower to keep the stripes behind it visible (D-077). Always `false`
    * on the background layer.
    */
   overCancelled: boolean;
 }
 
+const isBackground = (s: Segment) => s.ghost === true || s.occ.status === 'cancelled';
 const overlaps = (a: Segment, b: Segment) => a.startMin < b.endMin && b.startMin < a.endMin;
 
 /**
@@ -43,8 +45,8 @@ const overlaps = (a: Segment, b: Segment) => a.startMin < b.endMin && b.startMin
  */
 export function layoutDay(segments: readonly Segment[]): Positioned[] {
   const sorted = [...segments].sort(compareSegments);
-  const background = sorted.filter((s) => s.occ.status === 'cancelled');
-  const foreground = sorted.filter((s) => s.occ.status !== 'cancelled');
+  const background = sorted.filter(isBackground);
+  const foreground = sorted.filter((s) => !isBackground(s));
 
   const out: Positioned[] = background.map((s) => ({
     ...s,

@@ -1,6 +1,6 @@
 import type { IanaZone, Occurrence } from '@tasks/core';
 import { cssVars } from './css-vars.ts';
-import { blockDescription, statusLabel, timeRangeLabel } from './model/format.ts';
+import { blockDescription, ghostDescription, statusLabel, timeRangeLabel } from './model/format.ts';
 import type { Positioned } from './model/layout.ts';
 import { groupColor } from './model/palette.ts';
 import type { GridGroup } from './TimeGrid.tsx';
@@ -61,14 +61,7 @@ export function OccurrenceBlock({
       data-over-cancelled={block.overCancelled || undefined}
       data-cut-before={block.continuesBefore || undefined}
       data-cut-after={block.continuesAfter || undefined}
-      style={cssVars({
-        '--start': block.startMin,
-        '--len': block.endMin - block.startMin,
-        '--col': block.col,
-        '--cols': block.cols,
-        '--span': block.span,
-        '--c': groupColor(group?.colorToken ?? occ.colorToken),
-      })}
+      style={placeOf(block, group)}
       // The visible words can be a short code ("DS"); the label says it all.
       aria-label={description}
       title={description}
@@ -101,3 +94,50 @@ export function OccurrenceBlock({
     </button>
   );
 }
+
+/**
+ * The mark a moved occurrence leaves at its old slot: a dashed outline with the title and
+ * "Moved away", never the look of a class. Tap it to put the class back.
+ */
+export function GhostBlock({
+  block,
+  zone,
+  group,
+  onOpen,
+}: {
+  block: Positioned;
+  zone: IanaZone;
+  group: GridGroup | undefined;
+  onOpen: ((occurrence: Occurrence) => void) | undefined;
+}) {
+  const { occ } = block;
+  const description = ghostDescription(occ, zone);
+  return (
+    <button
+      type="button"
+      className="tg-block"
+      data-layer={block.layer}
+      data-ghost
+      data-cut-before={block.continuesBefore || undefined}
+      data-cut-after={block.continuesAfter || undefined}
+      style={placeOf(block, group)}
+      aria-label={description}
+      title={description}
+      onClick={() => onOpen?.(occ)}
+    >
+      <span className="tg-meta">{occ.title}</span>
+      <span className="tg-tag">Moved away</span>
+    </button>
+  );
+}
+
+/** Where a block sits and its colour, for time-grid.css. */
+const placeOf = (block: Positioned, group: GridGroup | undefined) =>
+  cssVars({
+    '--start': block.startMin,
+    '--len': block.endMin - block.startMin,
+    '--col': block.col,
+    '--cols': block.cols,
+    '--span': block.span,
+    '--c': groupColor(group?.colorToken ?? block.occ.colorToken),
+  });

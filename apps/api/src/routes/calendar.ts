@@ -8,6 +8,7 @@ import {
   calendarQuerySchema,
   type DateWindow,
   expand,
+  ghosts,
   paths,
 } from '@tasks/core';
 import type { Hono } from 'hono';
@@ -36,8 +37,12 @@ export function calendarRoute(app: Hono<AppEnv>): void {
     }));
 
     // Pure computation, after the transaction ended, so no connection waits on it.
-    const occurrences = expand({ ...rows, window });
-    const body: CalendarResponse = { ...window, occurrences, daysOff: rows.dayExceptions };
+    const body: CalendarResponse = {
+      ...window,
+      occurrences: expand({ ...rows, window }),
+      ghosts: ghosts({ ...rows, window }),
+      daysOff: rows.dayExceptions,
+    };
     return c.json(body);
   });
 }

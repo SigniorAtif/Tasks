@@ -140,6 +140,7 @@ describe('putOccurrence', () => {
     from,
     to,
     occurrences,
+    ghosts: [],
     daysOff: [],
   });
 

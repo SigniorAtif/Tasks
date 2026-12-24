@@ -17,17 +17,19 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query';
 import { Navigate } from '@tanstack/react-router';
-import type { DateWindow, ISODate, Occurrence, UpdateOccurrence } from '@tasks/core';
+import type { CancelChange, DateWindow, ISODate, Occurrence } from '@tasks/core';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { LoadingLine } from '../components/LoadingLine.tsx';
 import { useToast } from '../components/toast-context.ts';
 import { dayNotes } from '../days-off/days-off.ts';
 import { describeError, isUnauthenticated } from '../lib/api.ts';
+import { moveOccurrence } from '../lib/mutations.ts';
 import { onChangeDropped, queueOccurrenceChange } from '../lib/occurrence-queue.ts';
 import { calendarQuery, groupsQuery, meQuery } from '../lib/queries.ts';
 import { cancelQuip, everyClassCancelled, quip } from '../lib/quips.ts';
 import { isKnownZone, todayFor } from '../lib/time.ts';
 import { useQueuedChanges } from '../lib/use-queued-changes.ts';
+import { GhostSheet } from './GhostSheet.tsx';
 import {
   addDays,
   type CalendarView,
@@ -40,6 +42,7 @@ import {
 } from './model/dates.ts';
 import { emptyNotice } from './model/empty.ts';
 import { dayHeader, dayLabel, longDayLabel, statusLabel, weekLabel } from './model/format.ts';
+import { type Placement, placementOf } from './model/placement.ts';
 import { applyChange, droppedNotice, withQueuedChanges } from './model/queued.ts';
 import { RESTORE } from './model/sheet.ts';
 import { OccurrenceSheet } from './OccurrenceSheet.tsx';
@@ -142,6 +145,8 @@ export function CalendarScreen({
   // The occurrence whose sheet is open, as it was shown when its block was tapped.
   const [opened, setOpened] = useState<Occurrence | null>(null);
   const toast = useToast();
+  // The moved class whose faded mark was tapped.
+  const [openedGhost, setOpenedGhost] = useState<Occurrence | null>(null);
 
   // A queued change the server refused for good: a 404 when its series was
   // deleted or no longer has that date, or anything else the server said no to.
@@ -152,7 +157,7 @@ export function CalendarScreen({
 
   // Queues the change; the calendar shows it at once. A cancel of a class that
   // was on offers Undo, which queues exactly what Restore sends.
-  const queueChange = (occ: Occurrence, change: UpdateOccurrence) => {
+  const queueChange = (occ: Occurrence, change: CancelChange) => {
     const { seriesId, originalDate, title } = occ;
     if (originalDate === null) return;
     queueOccurrenceChange(queryClient, { seriesId, originalDate, title, change });
@@ -168,6 +173,25 @@ export function CalendarScreen({
       },
     });
   };
+
+  // Moves it, or puts it back, and offers Undo, which places it where it was before.
+  const moveIt = async (occ: Occurrence, move: Placement | null) => {
+    await moveOccurrence(queryClient, { occurrence: occ, move });
+    const before = occ.moved || occ.slot !== null ? placementOf(occ) : null;
+    const undo = () =>
+      void moveOccurrence(queryClient, { occurrence: occ, move: before }).catch(() =>
+        toast({ text: `Couldn't undo that. ${occ.title} is still where you put it.` }),
+      );
+    toast({
+      text: move === null ? `${occ.title} is back` : `${occ.title} moved to ${dayLabel(move.date)}`,
+      // A cancelled class can go back to its slot, but can't be moved out of it again.
+      ...(occ.status === 'scheduled' && { action: { label: 'Undo', onClick: undo } }),
+    });
+  };
+  const putBack = (occ: Occurrence) =>
+    moveIt(occ, null).catch((error: unknown) =>
+      toast({ text: `Couldn't put ${occ.title} back. ${describeError(error).message}` }),
+    );
 
   // The session ended while the screen was open.
   if (isUnauthenticated(calendar.error) || isUnauthenticated(groups.error)) {
@@ -296,12 +320,14 @@ export function CalendarScreen({
           days={days}
           zone={zone}
           occurrences={shown.occurrences}
+          ghosts={calendar.data?.ghosts}
           waitingKeys={shown.waitingKeys}
           groups={groupsById}
           dayNotes={notes}
           nowMs={nowMs}
           pxPerMin={PX_PER_MIN[view]}
           onOpen={setOpened}
+          onOpenGhost={setOpenedGhost}
         />
         {overlay}
       </div>
@@ -319,6 +345,16 @@ export function CalendarScreen({
           today={quipDay}
           onClose={() => setOpened(null)}
           onChange={(change) => queueChange(opened, change)}
+          onMove={(move) => (move === null ? putBack(opened) : moveIt(opened, move))}
+        />
+      )}
+      {openedGhost !== null && (
+        <GhostSheet
+          occurrence={openedGhost}
+          zone={zone}
+          onClose={() => setOpenedGhost(null)}
+          onShow={setAnchor}
+          onPutBack={() => void putBack(openedGhost)}
         />
       )}
     </div>

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { cancel, dayOff, extra, group, modified, move, series } from '../test/builders.ts';
 import type { Occurrence } from '../types.ts';
-import { type ExpandInput, expand, findOrphans, occurrenceOn, stopShowing } from './expand.ts';
+import {
+  type ExpandInput,
+  expand,
+  findOrphans,
+  ghosts,
+  occurrenceOn,
+  stopShowing,
+} from './expand.ts';
 
 // A Mon/Wed/Fri 10:00 class in Asia/Kolkata (UTC+05:30), starting Mon 5 Oct 2026.
 const dbms = series();
@@ -36,6 +43,7 @@ describe('plain expansion', () => {
       cancelOrigin: null,
       holidayLabel: null,
       moved: false,
+      slot: null,
       extra: false,
       dstShifted: false,
       confirmedAt: null,
@@ -138,10 +146,36 @@ describe('overrides', () => {
     });
   });
 
-  it("a moved-in override is ignored when its original date isn't a real occurrence", () => {
-    // 10-20 is a Tuesday; DBMS doesn't happen on Tuesdays, so this override is an orphan.
+  it('a move stays when its series no longer has the date it came from', () => {
+    // 10-20 is a Tuesday: DBMS met on Tuesdays when this one was moved, and doesn't now.
     const occs = run({ overrides: [move('s', '2026-10-20', '2026-10-10')], window: firstWeek });
-    expect(byKey(occs, 's:2026-10-20')).toBeUndefined();
+    expect(byKey(occs, 's:2026-10-20')).toMatchObject({ date: '2026-10-10', slot: null });
+  });
+
+  it("only the group's last day hides a move, by the day it was moved to", () => {
+    const moved = move('s', '2026-10-09', '2026-10-13', '14:00');
+    const window = { from: '2026-10-12', to: '2026-10-18' };
+    const shows = (fields: Partial<Parameters<typeof run>[0]>) =>
+      byKey(run({ overrides: [moved], window, ...fields }), 's:2026-10-09') !== undefined;
+    expect(shows({ series: [series({ untilDate: '2026-10-07' })] })).toBe(true);
+    expect(shows({ series: [series({ startDate: '2026-10-12' })] })).toBe(true);
+    expect(shows({ groups: [group({ untilDate: '2026-10-13' })] })).toBe(true);
+    expect(shows({ groups: [group({ untilDate: '2026-10-12' })] })).toBe(false);
+  });
+
+  it('says where a moved one came from, as the series has it now', () => {
+    const moved = move('s', '2026-10-09', '2026-10-10', '14:00');
+    const later = series({ startTime: '11:00', durationMin: 90 });
+    const [occ] = run({
+      series: [later],
+      overrides: [moved],
+      window: { from: '2026-10-10', to: '2026-10-10' },
+    });
+    expect(occ?.slot).toEqual({
+      date: '2026-10-09',
+      start: '2026-10-09T05:30:00Z',
+      end: '2026-10-09T07:00:00Z',
+    });
   });
 
   it('a time-only move keeps the date', () => {
@@ -450,6 +484,40 @@ describe('bad input fails loudly', () => {
   });
 });
 
+describe('ghosts: the marks moved occurrences leave', () => {
+  const marks = (input: Partial<Parameters<typeof expand>[0]>) =>
+    ghosts({
+      groups: [classes],
+      series: [dbms],
+      overrides: [],
+      dayExceptions: [],
+      window: firstWeek,
+      ...input,
+    }).map((o) => [o.key, o.slot?.date, o.date]);
+
+  it('are where the occurrence was, also when it went to another week', () => {
+    const away = move('s', '2026-10-09', '2026-10-13', '14:00');
+    expect(marks({ overrides: [away] })).toEqual([['s:2026-10-09', '2026-10-09', '2026-10-13']]);
+    const arrived = move('s', '2026-10-19', '2026-10-10');
+    expect(marks({ overrides: [arrived] })).toEqual([]);
+  });
+
+  it('come in the order of the old slots', () => {
+    const swapped = [move('s', '2026-10-09', '2026-10-05'), move('s', '2026-10-07', '2026-10-10')];
+    expect(marks({ overrides: swapped }).map(([key]) => key)).toEqual([
+      's:2026-10-07',
+      's:2026-10-09',
+    ]);
+  });
+
+  it('need a slot to be in, and a move that went somewhere', () => {
+    const offRule = move('s', '2026-10-06', '2026-10-08');
+    const nowhere = move('s', '2026-10-07', '2026-10-07', '10:00');
+    const cancelled = cancel('s', '2026-10-09', 'skipped');
+    expect(marks({ overrides: [offRule, nowhere, cancelled] })).toEqual([]);
+  });
+});
+
 describe('occurrenceOn: one occurrence by its original date', () => {
   const one = (originalDate: string, fields: Partial<Parameters<typeof occurrenceOn>[0]> = {}) =>
     occurrenceOn(
@@ -541,6 +609,23 @@ describe('stopShowing: the changes a new last day would hide', () => {
     const current = { groups: [classes], series: [dbms] };
     const proposed = { groups: [classes], series: [series({ untilDate: '2026-11-27' })] };
     expect(stopShowing(overrides, current, proposed)).toEqual([after]);
+  });
+
+  it("a move is hidden by its group's last day alone, by the day it was moved to", () => {
+    const current = { groups: [classes], series: [dbms] };
+    // Moved from Mon 30 Nov to Thu 26 Nov, and from Wed 25 Nov to Tue 1 Dec.
+    const earlier = move('s', '2026-11-30', '2026-11-26');
+    const later = move('s', '2026-11-25', '2026-12-01');
+    const moves = [earlier, later];
+    const groupEnds = { groups: [group({ untilDate: '2026-11-27' })], series: [dbms] };
+    expect(stopShowing(moves, current, groupEnds)).toEqual([later]);
+    for (const next of [
+      series({ untilDate: '2026-11-23' }),
+      series({ startDate: '2026-12-07' }),
+      series({ rule: { freq: 'weekly', interval: 1, byDay: ['TU'] } }),
+    ]) {
+      expect(stopShowing(moves, current, { groups: [classes], series: [next] })).toEqual([]);
+    }
   });
 
   it('leaves out changes already hidden, so a later last day hides nothing', () => {

@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query';
-import type { CalendarResponse, UpdateOccurrence } from '@tasks/core';
+import type { CalendarResponse, CancelChange } from '@tasks/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { occurrence } from '../calendar/model/test-builders.ts';
 import { ApiError, NetworkError } from './api.ts';
@@ -19,12 +19,12 @@ const WEEK = ['calendar', '2026-10-05', '2026-10-11'];
 /** Tuesday's DS class, as the server first sent it. */
 const DS = occurrence();
 
-const SKIP: UpdateOccurrence = { status: 'cancelled', cancelReason: 'skipped' };
-const PROF: UpdateOccurrence = { status: 'cancelled', cancelReason: 'not_held' };
-const RESTORE: UpdateOccurrence = { status: null, cancelReason: null };
+const SKIP: CancelChange = { status: 'cancelled', cancelReason: 'skipped' };
+const PROF: CancelChange = { status: 'cancelled', cancelReason: 'not_held' };
+const RESTORE: CancelChange = { status: null, cancelReason: null };
 
 /** A change to Tuesday's DS class. */
-const toDS = (change: UpdateOccurrence): QueuedChange => ({
+const toDS = (change: CancelChange): QueuedChange => ({
   seriesId: DS.seriesId,
   originalDate: '2026-10-06',
   title: DS.title,
@@ -32,7 +32,7 @@ const toDS = (change: UpdateOccurrence): QueuedChange => ({
 });
 
 /** DS as the server computes it after `change`. */
-const answerTo = (change: UpdateOccurrence) =>
+const answerTo = (change: CancelChange) =>
   change.status === 'cancelled'
     ? occurrence({ status: 'cancelled', cancelReason: change.cancelReason, cancelOrigin: 'user' })
     : occurrence();
@@ -54,14 +54,14 @@ const CODES: Record<number, string> = {
  * is each body that reached it, in order.
  */
 function fakeServer(...replies: Reply[]) {
-  const server = { sent: [] as UpdateOccurrence[], otherwise: 200 as Reply };
+  const server = { sent: [] as CancelChange[], otherwise: 200 as Reply };
   const { sent } = server;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_path: string, init: RequestInit) => {
       const reply = replies.shift() ?? server.otherwise;
       if (reply === 'no answer') throw new TypeError('Failed to fetch');
-      const body = JSON.parse(String(init.body)) as UpdateOccurrence;
+      const body = JSON.parse(String(init.body)) as CancelChange;
       sent.push(body);
       if (reply === 'no reply yet') return new Promise<Response>(() => {});
       if (reply === 200) return Response.json(answerTo(body));
@@ -81,6 +81,7 @@ function setup() {
     from: '2026-10-05',
     to: '2026-10-11',
     occurrences: [DS],
+    ghosts: [],
     daysOff: [],
   });
   client.mount();
@@ -163,7 +164,7 @@ describe('replaying the queue', () => {
     const readWeek = (): Promise<CalendarResponse> => {
       reads += 1;
       const occurrences = reads === 1 ? [DS] : [answerTo(SKIP)];
-      const answer = { from: '2026-10-05', to: '2026-10-11', occurrences, daysOff: [] };
+      const answer = { from: '2026-10-05', to: '2026-10-11', occurrences, ghosts: [], daysOff: [] };
       return new Promise((resolve) => setTimeout(() => resolve(answer), reads === 1 ? 5_000 : 0));
     };
     client.fetchQuery({ queryKey: WEEK, queryFn: readWeek, staleTime: 0 }).catch(() => {});

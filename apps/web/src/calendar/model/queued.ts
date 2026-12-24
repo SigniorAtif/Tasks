@@ -8,14 +8,14 @@
 // change that's still waiting, and a change the server refuses simply stops
 // being applied: that's its rollback.
 
-import type { ISODate, Occurrence, OccurrenceKey, UpdateOccurrence } from '@tasks/core';
+import type { CancelChange, ISODate, Occurrence, OccurrenceKey } from '@tasks/core';
 import { dayLabel } from './format.ts';
 
 /** A queued change, as much of it as the calendar needs. */
 export interface ShownChange {
   seriesId: string;
   originalDate: ISODate;
-  change: UpdateOccurrence;
+  change: CancelChange;
   /** Waiting for the server (`isWaiting` in lib/occurrence-queue.ts): the block gets a mark. */
   waiting: boolean;
 }
@@ -24,7 +24,7 @@ export interface ShownChange {
  * One occurrence as it will be after `change`. A local guess: the server's
  * answer replaces it once the change arrives.
  */
-export function applyChange(occ: Occurrence, change: UpdateOccurrence): Occurrence {
+export function applyChange(occ: Occurrence, change: CancelChange): Occurrence {
   // `holidayLabel: null` as the engine does for a cancel the user made: their
   // reason shows, not a holiday's.
   if (change.status === 'cancelled') {

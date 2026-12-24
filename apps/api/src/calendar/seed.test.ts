@@ -171,6 +171,7 @@ describe('the seeded sample in the calendar', () => {
     );
     expect(response).toEqual({
       ...window,
+      ghosts: [],
       daysOff: [],
       occurrences: expand({
         groups,

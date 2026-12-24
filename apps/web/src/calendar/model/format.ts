@@ -147,6 +147,22 @@ export function wallTimeLabel(time: WallTime): string {
   return `${hour % 12 === 0 ? 12 : hour % 12}:${time.slice(3, 5)} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
+/** `Sat 17 Oct, 2:00–3:30 PM`: a day and a time range in one. */
+export function dayTimeLabel(
+  { date, start, end }: { date: ISODate; start: string; end: string },
+  zone: IanaZone,
+): string {
+  return `${dayLabel(date)}, ${timeRangeLabel(Date.parse(start), Date.parse(end), zone)}`;
+}
+
+/**
+ * What a screen reader hears for the mark a moved class left. It starts with "Moved away",
+ * so it can't be taken for a class: `Moved away: Physics, now Sat 17 Oct, 2:00–3:30 PM`.
+ */
+export function ghostDescription(occ: Occurrence, zone: IanaZone): string {
+  return `Moved away: ${occ.subject || occ.title}, now ${dayTimeLabel(occ, zone)}`;
+}
+
 /** The short word a block shows for its state, or `null` for an ordinary one. */
 export function statusLabel(occ: Occurrence): string | null {
   if (occ.status === 'cancelled') return occ.holidayLabel ?? userReason(occ) ?? 'Cancelled';

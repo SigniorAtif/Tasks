@@ -15,6 +15,8 @@ export const MINUTES_PER_DAY = 1440;
 /** The part of one occurrence that falls on one visible day. */
 export interface Segment {
   occ: Occurrence;
+  /** The mark a moved occurrence left at its old slot, not the occurrence itself. */
+  ghost?: true;
   day: ISODate;
   /** Wall-clock minutes since midnight where the piece starts, 0 to 1439. */
   startMin: number;
@@ -24,6 +26,22 @@ export interface Segment {
   continuesBefore: boolean;
   /** It goes on into a later day (so it's cut at the bottom). */
   continuesAfter: boolean;
+}
+
+/**
+ * The marks moved occurrences left on `days`, as pieces placed at their old slots.
+ * `ghosts` come from the server with a slot each.
+ */
+export function ghostSegments(
+  ghosts: readonly Occurrence[],
+  days: readonly ISODate[],
+  zone: IanaZone,
+): Segment[] {
+  return ghosts.flatMap((occ) => {
+    if (occ.slot === null) return [];
+    const atSlot = { ...occ, ...occ.slot };
+    return toSegments([atSlot], days, zone).map((s) => ({ ...s, occ, ghost: true as const }));
+  });
 }
 
 type ZonedDateTime = Temporal.ZonedDateTime;

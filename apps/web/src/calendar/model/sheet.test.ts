@@ -21,6 +21,7 @@ function shown(actions: ReturnType<typeof sheetActions>) {
     cancel: actions.cancel.map((b) => b.word),
     restore: actions.restore !== null,
     changeReason: actions.changeReason.map((b) => b.word),
+    move: actions.move,
   };
 }
 
@@ -33,6 +34,7 @@ describe('sheetActions', () => {
         cancel: ['Prof', 'Me'],
         restore: false,
         changeReason: [],
+        move: true,
       });
       expect(actions.cancel.map((b) => b.change)).toEqual([PROF, ME]);
     });
@@ -59,6 +61,7 @@ describe('sheetActions', () => {
         cancel: ['Not today'],
         restore: false,
         changeReason: [],
+        move: true,
       });
       expect(actions.cancel[0]?.change).toEqual(NOT_TODAY);
     });
@@ -71,12 +74,14 @@ describe('sheetActions', () => {
         cancel: [],
         restore: true,
         changeReason: ['Me'],
+        move: false,
       });
       expect(shown(sheetActions(cancelled('skipped'), { attendance: true }, DAY))).toEqual({
         state: 'I skipped',
         cancel: [],
         restore: true,
         changeReason: ['Prof'],
+        move: false,
       });
     });
 
@@ -94,6 +99,7 @@ describe('sheetActions', () => {
         cancel: [],
         restore: true,
         changeReason: ['Prof', 'Me'],
+        move: false,
       });
       expect(actions.changeReason.map((b) => b.change)).toEqual([PROF, ME]);
     });
@@ -104,6 +110,7 @@ describe('sheetActions', () => {
         cancel: [],
         restore: true,
         changeReason: [],
+        move: false,
       });
       // Saved while the group still tracked attendance: turning it off rewrites nothing.
       expect(sheetActions(cancelled('skipped'), { attendance: false }, DAY).state).toBe(
@@ -119,6 +126,7 @@ describe('sheetActions', () => {
       cancel: [],
       restore: false,
       changeReason: [],
+      move: false,
     });
   });
 });
@@ -136,6 +144,7 @@ describe('a class cancelled by a day off', () => {
       cancel: [],
       restore: RESTORE,
       changeReason: [],
+      move: false,
     });
     const away = { ...holiday, cancelReason: 'skipped' as const, holidayLabel: 'Trip home' };
     expect(sheetActions(away, { attendance: false }, '2026-11-07').state).toBe('Away: Trip home');

@@ -33,11 +33,13 @@ export {
   type ExpandInput,
   expand,
   findOrphans,
+  ghosts,
   type OccurrenceInput,
   occurrenceOn,
   stopShowing,
 } from './recurrence/expand.ts';
 export { extraKey, occurrenceKey } from './recurrence/keys.ts';
+export { isMoved, shownOn } from './recurrence/placed.ts';
 export {
   firstDayOfRule,
   type SeriesChanges,
@@ -48,6 +50,7 @@ export {
 } from './recurrence/split.ts';
 export {
   type CalendarQuery,
+  type CancelChange,
   type CreateDaysOff,
   type CreateGroup,
   type CreateSeries,

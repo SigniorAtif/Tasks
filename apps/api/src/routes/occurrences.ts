@@ -1,5 +1,5 @@
 // `PATCH /api/v1/occurrences/:seriesId/:originalDate`: cancel one occurrence
-// with a reason, change the reason, or restore it. The answer is the
+// with a reason, change the reason, restore it, move it, or put it back. The answer is the
 // occurrence as the engine now computes it, so the PWA can put it straight
 // into its cached calendar windows without fetching them again.
 //

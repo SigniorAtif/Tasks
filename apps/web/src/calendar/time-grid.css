@@ -243,6 +243,16 @@
   border-left-color: var(--c);
 }
 
+/* The mark a moved class left: an empty dashed box. Nothing in it looks like a class. */
+.tg-block[data-ghost] {
+  border: 1px dashed color-mix(in oklab, var(--c) 55%, var(--grid-surface));
+  background: transparent;
+}
+
+.tg-block[data-ghost]:hover {
+  background-color: color-mix(in oklab, var(--c) 8%, transparent);
+}
+
 /* The state word sits on a solid pill, so the stripes never run under text. */
 .tg-pill {
   margin-top: 1px;
@@ -310,6 +320,7 @@
     border: 1px solid CanvasText;
   }
 
+  .tg-block[data-ghost],
   .tg-block[data-status="cancelled"] {
     border-style: dashed;
   }

@@ -175,6 +175,14 @@ export interface DayException {
  */
 export type OccurrenceKey = `${string}:${string}`;
 
+/** A day and time in the timetable. */
+export interface Slot {
+  /** The local date. */
+  date: ISODate;
+  start: Instant;
+  end: Instant;
+}
+
 /** One computed occurrence, ready for the calendar. */
 export interface Occurrence {
   key: OccurrenceKey;
@@ -202,6 +210,11 @@ export interface Occurrence {
   holidayLabel: string | null;
   /** Placed on a different date or time than the rule says. */
   moved: boolean;
+  /**
+   * Where Put back would return an occurrence the user placed. `null` when they didn't, or
+   * when its series no longer has that slot.
+   */
+  slot: Slot | null;
   extra: boolean;
   /** The wall-clock start fell into a daylight-saving gap and was pushed forward (D-025). */
   dstShifted: boolean;

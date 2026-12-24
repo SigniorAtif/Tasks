@@ -28,6 +28,7 @@ import {
   type UpdateSeries,
 } from '@tasks/core';
 import { v7 as uuidv7 } from 'uuid';
+import type { Placement } from '../calendar/model/placement.ts';
 import { ApiError, apiSend } from './api.ts';
 import { daysOffQuery, groupsQuery, seriesListQuery } from './queries.ts';
 
@@ -129,8 +130,8 @@ export interface OccurrenceChange {
 }
 
 /**
- * `PATCH /api/v1/occurrences/:seriesId/:originalDate`: cancel, restore or change the
- * reason. Answers with the occurrence as the server now computes it. Sending the
+ * `PATCH /api/v1/occurrences/:seriesId/:originalDate`: cancel, restore, change the
+ * reason, move or put back. Answers with the occurrence as the server now computes it. Sending the
  * same change twice is harmless.
  */
 export function changeOccurrence({
@@ -139,6 +140,23 @@ export function changeOccurrence({
   change,
 }: OccurrenceChange): Promise<Occurrence> {
   return apiSend<Occurrence>('PATCH', `${paths.occurrences}/${seriesId}/${originalDate}`, change);
+}
+
+/**
+ * Moves one occurrence, or puts it back with `move: null`. The weeks are fetched again also
+ * when it fails: a lost answer can hide a move that worked.
+ */
+export async function moveOccurrence(
+  queryClient: QueryClient,
+  { occurrence, move }: { occurrence: Occurrence; move: Placement | null },
+): Promise<void> {
+  const { seriesId, originalDate } = occurrence;
+  if (originalDate === null) throw new Error('An extra has no original date to move it by');
+  try {
+    await changeOccurrence({ seriesId, originalDate, change: { move } });
+  } finally {
+    await queryClient.invalidateQueries({ queryKey: ['calendar'] });
+  }
 }
 
 /**

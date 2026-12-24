@@ -19,9 +19,11 @@ import type {
   OccurrenceOverride,
   ScheduleGroup,
   Series,
+  Slot,
 } from '../types.ts';
 import { occursOn, seriesDates } from './dates.ts';
 import { extraKey, occurrenceKey } from './keys.ts';
+import { isMoved, placedShows, shownOn } from './placed.ts';
 
 type PlainDate = Temporal.PlainDate;
 
@@ -41,26 +43,7 @@ export interface ExpandInput {
 
 /** All occurrences in the window, sorted by start time. Pure: same input, same output. */
 export function expand(input: ExpandInput): Occurrence[] {
-  const from = Temporal.PlainDate.from(input.window.from);
-  const to = Temporal.PlainDate.from(input.window.to);
-  if (Temporal.PlainDate.compare(from, to) > 0) {
-    throw new RangeError(`Window starts after it ends: ${input.window.from} > ${input.window.to}`);
-  }
-  const inWindow = (d: PlainDate) =>
-    Temporal.PlainDate.compare(d, from) >= 0 && Temporal.PlainDate.compare(d, to) <= 0;
-
-  for (const s of input.series) assertZoneName(s.tzid);
-  const groups = new Map(input.groups.map((g) => [g.id, g]));
-  // `undefined` for a series in no group: nothing but its own dates bounds it.
-  const groupOf = (s: Series): ScheduleGroup | undefined => {
-    if (s.groupId === null) return undefined;
-    const g = groups.get(s.groupId);
-    if (!g) throw new Error(`Series ${s.id} belongs to group ${s.groupId}, which wasn't passed in`);
-    return g;
-  };
-  const seriesById = new Map(input.series.map((s) => [s.id, s]));
-  const days = daysOffByDate(input.dayExceptions);
-
+  const { from, to, inWindow, groupOf, seriesById, days } = prepare(input);
   const modified = new Map<OccurrenceKey, ModifiedOverride>();
   for (const o of input.overrides) {
     if (o.kind === 'modified') modified.set(occurrenceKey(o.seriesId, o.originalDate), o);
@@ -68,47 +51,52 @@ export function expand(input: ExpandInput): Occurrence[] {
 
   const out: Resolved[] = [];
 
-  // Pass 1: dates the rule generates inside the window.
+  // Pass 1: dates the rule generates inside the window, except those the user moved.
   for (const s of input.series) {
     const g = groupOf(s);
     for (const d of seriesDates(s, { from, to }, g)) {
-      const occ = resolve(s, g, d, modified.get(occurrenceKey(s.id, d.toString())), days);
-      // An occurrence moved to a date outside the window doesn't belong here.
-      if (inWindow(occ.date)) out.push(occ);
+      const o = modified.get(occurrenceKey(s.id, d.toString()));
+      if (o === undefined || !isMoved(o)) out.push(resolve(s, g, d, o, days));
     }
   }
 
-  // Pass 2: occurrences moved INTO the window from a date outside it.
-  // Pass 1 never saw them, because their original date isn't in the window.
+  // Pass 2: what the user placed in the window: moves, wherever they came from, and
+  // extras, such as make-up classes.
   for (const o of input.overrides) {
-    if (o.kind !== 'modified' || o.newDate === null) continue;
+    if (o.kind === 'modified' && !isMoved(o)) continue;
     const s = seriesById.get(o.seriesId);
-    if (!s) continue;
-    const original = Temporal.PlainDate.from(o.originalDate);
-    if (inWindow(original) || !inWindow(Temporal.PlainDate.from(o.newDate))) continue;
+    if (!s || !inWindow(Temporal.PlainDate.from(shownOn(o)))) continue;
     const g = groupOf(s);
-    // An override on a date the series doesn't generate is an orphan (see findOrphans).
-    if (!occursOn(s, original, g)) continue;
-    out.push(resolve(s, g, original, o, days));
+    if (!placedShows(o, g)) continue;
+    out.push(
+      o.kind === 'extra'
+        ? resolveExtra(s, o)
+        : resolve(s, g, Temporal.PlainDate.from(o.originalDate), o, days),
+    );
   }
 
-  // Pass 3: extras, such as make-up classes. Only the group's last day hides one.
+  return inOrder(out);
+}
+
+/**
+ * The moved occurrences whose old slot is in the window, by that slot, wherever they are now.
+ * The calendar draws a faded mark there. None when the series no longer has the slot, or
+ * for a move to the same day and time.
+ */
+export function ghosts(input: ExpandInput): Occurrence[] {
+  const { inWindow, groupOf, seriesById, days } = prepare(input);
+  const out: Resolved[] = [];
   for (const o of input.overrides) {
-    if (o.kind !== 'extra') continue;
+    if (o.kind !== 'modified' || !isMoved(o)) continue;
     const s = seriesById.get(o.seriesId);
-    if (!s) continue;
-    if (inWindow(Temporal.PlainDate.from(o.newDate)) && extraShows(o, groupOf(s))) {
-      out.push(resolveExtra(s, o));
-    }
+    const original = Temporal.PlainDate.from(o.originalDate);
+    if (!s || !inWindow(original)) continue;
+    const { occurrence } = resolve(s, groupOf(s), original, o, days);
+    if (!occurrence.moved || occurrence.slot === null) continue;
+    const { epochNanoseconds: startNs } = Temporal.Instant.from(occurrence.slot.start);
+    out.push({ occurrence, startNs });
   }
-
-  // Sort by the real moment, then by key so ties come out in the same order every time.
-  // (Plain < and >, not localeCompare: string order must not depend on the machine's locale.)
-  out.sort((a, b) => {
-    if (a.startNs !== b.startNs) return a.startNs < b.startNs ? -1 : 1;
-    return a.occurrence.key < b.occurrence.key ? -1 : a.occurrence.key > b.occurrence.key ? 1 : 0;
-  });
-  return out.map((r) => r.occurrence);
+  return inOrder(out);
 }
 
 /** What `occurrenceOn` needs: one series, its group if it has one, and what was said about the date. */
@@ -122,9 +110,10 @@ export interface OccurrenceInput {
 }
 
 /**
- * The occurrence the series' rule generates on `originalDate`, exactly as `expand()` would
- * compute it, wherever it was moved to. `undefined` when the series never generates that
- * date: before its first day, after its own or its group's last day, or off its rule.
+ * The occurrence of the series named by `originalDate`, exactly as `expand()` would compute
+ * it, wherever it was moved to. `undefined` when it doesn't show: the series never generates
+ * that date (before its first day, after its own or its group's last day, or off its rule),
+ * and it wasn't moved, or was moved to after the group's last day.
  */
 export function occurrenceOn(
   input: OccurrenceInput,
@@ -133,14 +122,16 @@ export function occurrenceOn(
   const { series: s, group: g } = input;
   assertZoneName(s.tzid);
   const original = Temporal.PlainDate.from(originalDate);
-  if (!occursOn(s, original, g)) return undefined;
-  return resolve(s, g, original, input.override, daysOffByDate(input.dayExceptions)).occurrence;
+  const o = input.override;
+  const shows = o && isMoved(o) ? placedShows(o, g) : occursOn(s, original, g);
+  if (!shows) return undefined;
+  return resolve(s, g, original, o, daysOffByDate(input.dayExceptions)).occurrence;
 }
 
 /**
  * Overrides whose original date their series no longer generates, for example after a series
  * moved from Mondays to Tuesdays. They're never rendered; the UI shows them before a change
- * that would create them. The group's last day is ignored: an override after an earlier last
+ * that would create them. A move is never one: it shows where it was placed. The group's last day is ignored: an override after an earlier last
  * day is dormant, not orphaned, and comes back if the last day moves later.
  */
 export function findOrphans(
@@ -149,7 +140,7 @@ export function findOrphans(
 ): ModifiedOverride[] {
   const seriesById = new Map(series.map((s) => [s.id, s]));
   return overrides.filter((o): o is ModifiedOverride => {
-    if (o.kind !== 'modified') return false;
+    if (o.kind !== 'modified' || isMoved(o)) return false;
     const s = seriesById.get(o.seriesId);
     return s !== undefined && !occursOn(s, o.originalDate);
   });
@@ -178,9 +169,8 @@ export function stopShowing(
 
 /**
  * Whether `expand()` shows the override's occurrence on some day: a change to a generated
- * occurrence while the series still generates it, an extra up to its group's last day.
- * Change it with `expand()`: when moves show where they landed (ADR v0.3, built in v0.3b),
- * a moved occurrence is hidden only by its group's last day, like an extra.
+ * occurrence while the series still generates it, a move or an extra up to its group's
+ * last day. Change it with `expand()`.
  */
 function showsWith({ groups, series }: Placement): (o: OccurrenceOverride) => boolean {
   const groupById = new Map(groups.map((g) => [g.id, g]));
@@ -190,20 +180,50 @@ function showsWith({ groups, series }: Placement): (o: OccurrenceOverride) => bo
     if (!s) return false;
     const g = s.groupId === null ? undefined : groupById.get(s.groupId);
     if (s.groupId !== null && !g) return false;
-    return o.kind === 'extra' ? extraShows(o, g) : occursOn(s, o.originalDate, g);
+    return o.kind === 'extra' || isMoved(o) ? placedShows(o, g) : occursOn(s, o.originalDate, g);
   };
 }
 
-/** An extra shows up to its group's last day; its series' own dates don't hide it. */
-function extraShows(o: ExtraOverride, g: ScheduleGroup | undefined): boolean {
-  return g === undefined || g.untilDate === null || o.newDate <= g.untilDate;
+/** The checks and lookups every reading of the window starts from. */
+function prepare(input: ExpandInput) {
+  const from = Temporal.PlainDate.from(input.window.from);
+  const to = Temporal.PlainDate.from(input.window.to);
+  if (Temporal.PlainDate.compare(from, to) > 0) {
+    throw new RangeError(`Window starts after it ends: ${input.window.from} > ${input.window.to}`);
+  }
+  for (const s of input.series) assertZoneName(s.tzid);
+  const groups = new Map(input.groups.map((g) => [g.id, g]));
+  return {
+    from,
+    to,
+    inWindow: (d: PlainDate) =>
+      Temporal.PlainDate.compare(d, from) >= 0 && Temporal.PlainDate.compare(d, to) <= 0,
+    // `undefined` for a series in no group: nothing but its own dates bounds it.
+    groupOf: (s: Series): ScheduleGroup | undefined => {
+      if (s.groupId === null) return undefined;
+      const g = groups.get(s.groupId);
+      if (g) return g;
+      throw new Error(`Series ${s.id} belongs to group ${s.groupId}, which wasn't passed in`);
+    },
+    seriesById: new Map(input.series.map((s) => [s.id, s])),
+    days: daysOffByDate(input.dayExceptions),
+  };
+}
+
+/** Sorted by the real moment, then by key so ties come out in the same order every time. */
+function inOrder(found: Resolved[]): Occurrence[] {
+  // Plain < and >, not localeCompare: string order must not depend on the machine's locale.
+  found.sort((a, b) => {
+    if (a.startNs !== b.startNs) return a.startNs < b.startNs ? -1 : 1;
+    return a.occurrence.key < b.occurrence.key ? -1 : a.occurrence.key > b.occurrence.key ? 1 : 0;
+  });
+  return found.map((r) => r.occurrence);
 }
 
 /** An occurrence plus its start in nanoseconds since 1970, for sorting. */
 interface Resolved {
   occurrence: Occurrence;
   startNs: bigint;
-  date: PlainDate;
 }
 
 /**
@@ -275,8 +295,7 @@ function resolve(
   } else if (ov?.status !== 'scheduled') {
     // Layer 2: a day exception, unless the user already decided about this occurrence:
     // an explicit "it's on" (status 'scheduled') or a placement on a new date or time.
-    const placed = newDate !== null || newStartTime !== null;
-    const exception = placed ? undefined : dayOffFor(g, days, original.toString());
+    const exception = ov && isMoved(ov) ? undefined : dayOffFor(g, days, original.toString());
     if (exception) {
       status = 'cancelled';
       cancelReason = exception.effect;
@@ -300,6 +319,7 @@ function resolve(
       cancelOrigin,
       holidayLabel,
       moved,
+      slot: ov && isMoved(ov) ? slotOf(s, g, original) : null,
       extra: false,
       confirmedAt: ov?.confirmedAt ?? null,
       note: ov?.note ?? null,
@@ -309,6 +329,18 @@ function resolve(
     time,
     ov?.durationMin ?? s.durationMin,
   );
+}
+
+/** The time the rule gives the occurrence on `original`, if the series still has that date. */
+function slotOf(s: Series, g: ScheduleGroup | undefined, original: PlainDate): Slot | null {
+  if (!occursOn(s, original, g)) return null;
+  const { start, end } = moments(
+    s.tzid,
+    original,
+    Temporal.PlainTime.from(s.startTime),
+    s.durationMin,
+  );
+  return { date: original.toString(), start: instant(start), end: instant(end) };
 }
 
 /** The series' own colour, or `null` in a group: the group's is used there. */
@@ -332,6 +364,7 @@ function resolveExtra(s: Series, ov: ExtraOverride): Resolved {
       cancelOrigin: cancelled ? 'user' : null,
       holidayLabel: null,
       moved: false,
+      slot: null,
       extra: true,
       confirmedAt: ov.confirmedAt,
       note: ov.note,
@@ -343,6 +376,8 @@ function resolveExtra(s: Series, ov: ExtraOverride): Resolved {
   );
 }
 
+const instant = (t: Temporal.ZonedDateTime) => t.toInstant().toString();
+
 /**
  * Layer 4: wall clock + zone → real moments.
  *
@@ -353,6 +388,16 @@ function resolveExtra(s: Series, ov: ExtraOverride): Resolved {
  * The end is the start plus real elapsed minutes, so a 60-minute class lasts 60 minutes
  * even across a transition.
  */
+function moments(tzid: string, date: PlainDate, time: Temporal.PlainTime, durationMin: number) {
+  const wanted = date.toPlainDateTime(time);
+  const start = wanted.toZonedDateTime(tzid);
+  return {
+    start,
+    end: start.add({ minutes: durationMin }),
+    dstShifted: !start.toPlainDateTime().equals(wanted),
+  };
+}
+
 function withTimes(
   base: Omit<Occurrence, 'date' | 'start' | 'end' | 'tzid' | 'dstShifted'>,
   tzid: string,
@@ -360,19 +405,16 @@ function withTimes(
   time: Temporal.PlainTime,
   durationMin: number,
 ): Resolved {
-  const wanted = date.toPlainDateTime(time);
-  const start = wanted.toZonedDateTime(tzid);
-  const end = start.add({ minutes: durationMin });
+  const { start, end, dstShifted } = moments(tzid, date, time, durationMin);
   return {
     occurrence: {
       ...base,
       date: date.toString(),
-      start: start.toInstant().toString(),
-      end: end.toInstant().toString(),
+      start: instant(start),
+      end: instant(end),
       tzid,
-      dstShifted: !start.toPlainDateTime().equals(wanted),
+      dstShifted,
     },
     startNs: start.epochNanoseconds,
-    date,
   };
 }
