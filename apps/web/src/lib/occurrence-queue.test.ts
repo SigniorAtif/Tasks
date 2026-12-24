@@ -54,15 +54,16 @@ const CODES: Record<number, string> = {
  * is each body that reached it, in order.
  */
 function fakeServer(...replies: Reply[]) {
-  const server = { sent: [] as CancelChange[], otherwise: 200 as Reply };
+  const server = { sent: [] as CancelChange[], paths: [] as string[], otherwise: 200 as Reply };
   const { sent } = server;
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (_path: string, init: RequestInit) => {
+    vi.fn(async (path: string, init: RequestInit) => {
       const reply = replies.shift() ?? server.otherwise;
       if (reply === 'no answer') throw new TypeError('Failed to fetch');
       const body = JSON.parse(String(init.body)) as CancelChange;
       sent.push(body);
+      server.paths.push(path);
       if (reply === 'no reply yet') return new Promise<Response>(() => {});
       if (reply === 200) return Response.json(answerTo(body));
       return Response.json(
@@ -119,6 +120,20 @@ describe('a queued change', () => {
     expect(server.sent).toEqual([SKIP]);
     expect(queuedChanges(client)).toEqual([]);
     expect(week()?.occurrences).toEqual([answerTo(SKIP)]);
+  });
+});
+
+describe('a queued change to an extra class', () => {
+  it('goes to the address of the extra itself', async () => {
+    const server = fakeServer();
+    const { client } = setup();
+    queueOccurrenceChange(client, { ...toDS(SKIP), originalDate: null, extraId: 'e1' });
+    queueOccurrenceChange(client, toDS(SKIP));
+    await wait(0);
+    expect(server.paths).toEqual([
+      '/api/v1/extras/e1',
+      `/api/v1/occurrences/${DS.seriesId}/2026-10-06`,
+    ]);
   });
 });
 

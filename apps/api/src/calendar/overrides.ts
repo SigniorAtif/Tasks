@@ -1,6 +1,6 @@
 // The `occurrence_override` table: what was said about single occurrences
-// (a cancelled class, a lab moved to Friday, a make-up class). v0.2 only read
-// it; v0.3 writes the status and cancel reason of one occurrence.
+// (a cancelled class, a lab moved to Friday). Extra classes are rows of it too, written
+// by extras.ts.
 
 import type {
   DateWindow,

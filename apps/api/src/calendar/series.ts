@@ -142,7 +142,8 @@ export async function updateSeries(
   }
   await write(corrected, [last.id]);
   const updated = await findSeries(scope, last.id);
-  if (updated?.rule.freq === 'once' && updated.startDate !== last.startDate) {
+  const stillOnce = last.rule.freq === 'once' && updated?.rule.freq === 'once';
+  if (stillOnce && updated.startDate !== last.startDate) {
     await forgetMoves(scope, last.id);
   }
   return updated;

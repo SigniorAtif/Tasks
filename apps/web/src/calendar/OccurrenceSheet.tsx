@@ -51,8 +51,8 @@ export function OccurrenceSheet({
   onMove: (move: Placement) => Promise<void>;
   /** Put a moved one back. A failure is told in a toast, since the sheet closes at once. */
   onPutBack: () => void;
-  /** Remove an extra class for good. Rejects when it didn't work. */
-  onRemove: () => Promise<void>;
+  /** Remove an extra class for good. A failure is told in a toast, as with Put back. */
+  onRemove: () => void;
 }) {
   const offline = useSyncStatus().state === 'offline';
   const [moving, setMoving] = useState(false);
@@ -191,8 +191,9 @@ export function OccurrenceSheet({
               <RemoveExtra
                 title={occurrence.title}
                 offline={offline}
-                onRemove={async () => {
-                  await onRemove();
+                waiting={waiting}
+                onRemove={() => {
+                  onRemove();
                   close();
                 }}
               />

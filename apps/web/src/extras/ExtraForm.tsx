@@ -1,7 +1,7 @@
 import { useRouter } from '@tanstack/react-router';
 import type { ISODate, ScheduleGroup, Series } from '@tasks/core';
 import { type FormEvent, useMemo, useRef, useState } from 'react';
-import { dayLabel } from '../calendar/model/format.ts';
+import { dayLabel, wallTimeLabel } from '../calendar/model/format.ts';
 import { PlacementFields } from '../calendar/PlacementFields.tsx';
 import {
   describedBy,
@@ -16,6 +16,7 @@ import { hasProblems } from '../lib/form-problems.ts';
 import { newId, useSaveExtra } from '../lib/mutations.ts';
 import { useFormProblems } from '../lib/use-form-problems.ts';
 import { useSyncStatus } from '../lib/use-sync-status.ts';
+import { repeatLabel } from '../series/series-list.ts';
 import {
   blankExtra,
   checkExtra,
@@ -111,7 +112,7 @@ export function ExtraForm({
             <optgroup key={choice.series[0]?.id} label={choice.label}>
               {choice.series.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.title}
+                  {`${s.title} (${repeatLabel(s.rule, s.startDate)}, ${wallTimeLabel(s.startTime)})`}
                 </option>
               ))}
             </optgroup>

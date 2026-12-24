@@ -366,6 +366,13 @@ export const seriesImpactQuerySchema = impactQuerySchema
 // One occurrence
 // ---------------------------------------------------------------------------
 
+/** Where the user places one class by hand: a move or an extra. */
+const placementFields = {
+  date: isoDateSchema,
+  startTime: wallTimeSchema,
+  durationMin: z.number().int().min(1).max(1440),
+};
+
 /**
  * `PATCH /api/v1/occurrences/:seriesId/:originalDate`. Cancel with
  * `{ status: 'cancelled', cancelReason }`, where the reason is `not_held` (Prof),
@@ -381,14 +388,7 @@ export const updateOccurrenceSchema = z
     /** `null` = inherit from the series: scheduled again. */
     status: z.enum(['cancelled']).nullable().optional(),
     cancelReason: z.enum(['not_held', 'skipped']).nullable().optional(),
-    move: z
-      .object({
-        date: isoDateSchema,
-        startTime: wallTimeSchema,
-        durationMin: z.number().int().min(1).max(1440),
-      })
-      .nullable()
-      .optional(),
+    move: z.object(placementFields).nullable().optional(),
   })
   .superRefine(({ status, cancelReason, move }, ctx) => {
     const issue = (path: string, message: string) =>
@@ -423,9 +423,7 @@ export const createExtraSchema = z.object({
   id: newIdSchema,
   /** The class it belongs to. */
   seriesId: idSchema,
-  date: isoDateSchema,
-  startTime: wallTimeSchema,
-  durationMin: z.number().int().min(1).max(1440),
+  ...placementFields,
   /** Left out or `null`: the class's room. Empty: no room. */
   location: z.string().trim().max(80).nullable().default(null),
 });

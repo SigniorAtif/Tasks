@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { neutralTone, OFFLINE_NOTE_ID, quietButton } from '../components/form-controls.tsx';
-import { describeError } from '../lib/api.ts';
 
 const redTone =
   'text-red-700 ring-red-200 hover:bg-red-50 dark:text-red-400 dark:ring-red-900 dark:hover:bg-red-950';
@@ -9,16 +8,16 @@ const redTone =
 export function RemoveExtra({
   title,
   offline,
+  waiting,
   onRemove,
 }: {
   title: string;
   offline: boolean;
-  /** Rejects when it didn't work: the question stays, and says so. */
-  onRemove: () => Promise<void>;
+  /** A cancel or restore of it is on its way: removed first, that one would be refused. */
+  waiting: boolean;
+  onRemove: () => void;
 }) {
   const [asking, setAsking] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
   // The focus goes to the safe answer, and back to the button after it.
   const keep = useRef<HTMLButtonElement>(null);
   const ask = useRef<HTMLButtonElement>(null);
@@ -28,17 +27,6 @@ export function RemoveExtra({
     else if (asked.current) ask.current?.focus();
     asked.current = asking;
   }, [asking]);
-
-  async function remove() {
-    setRemoving(true);
-    setFailure(null);
-    try {
-      await onRemove();
-    } catch (error) {
-      setFailure(describeError(error).message);
-      setRemoving(false);
-    }
-  }
 
   if (!asking) {
     return (
@@ -51,7 +39,7 @@ export function RemoveExtra({
         <button
           ref={ask}
           type="button"
-          disabled={offline}
+          disabled={offline || waiting}
           aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
           onClick={() => setAsking(true)}
           className={`${quietButton} ${redTone}`}
@@ -64,19 +52,14 @@ export function RemoveExtra({
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm font-medium">Remove this extra {title}? This can't be undone.</p>
-      {failure !== null && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-          Couldn't remove it. {failure}
-        </p>
-      )}
       <div className="grid auto-cols-fr grid-flow-col gap-2">
         <button
           type="button"
-          disabled={removing || offline}
-          onClick={() => void remove()}
+          disabled={offline || waiting}
+          onClick={onRemove}
           className={`${quietButton} ${redTone}`}
         >
-          {removing ? 'Removing…' : 'Remove'}
+          Remove
         </button>
         <button
           ref={keep}

@@ -19,7 +19,7 @@
 //   change goes through once you have (signing in reloads the app, which sends
 //   the queue).
 // - Any other 4xx can't be fixed by asking again. A 404 means the series was
-//   deleted or no longer has that date. The change is dropped, so the calendar
+//   deleted or no longer has that date, or the extra class was removed. The change is dropped, so the calendar
 //   stops showing it, the weeks are fetched again, and the screen says so.
 //   An error from the app itself is dropped the same way, since a change that
 //   can never be sent would hold every change behind it.
@@ -73,7 +73,7 @@ export interface QueueEntry extends QueuedChange {
 
 /** A change the server refused for good. */
 export interface DroppedChange extends QueuedChange {
-  /** A 404: the series was deleted, or no longer has that date. */
+  /** A 404: the series was deleted or no longer has that date, or the extra was removed. */
   gone: boolean;
 }
 

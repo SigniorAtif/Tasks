@@ -160,7 +160,7 @@ export function CalendarScreen({
   const [openedGhost, setOpenedGhost] = useState<Occurrence | null>(null);
 
   // A queued change the server refused for good: a 404 when its series was
-  // deleted or no longer has that date, or anything else the server said no to.
+  // deleted or no longer has that date, an extra was removed, or anything else the server said no to.
   useEffect(
     () => onChangeDropped(queryClient, (dropped) => toast({ text: droppedNotice(dropped) })),
     [queryClient, toast],
@@ -204,12 +204,16 @@ export function CalendarScreen({
       toast({ text: `Couldn't put ${occ.title} back. ${describeError(error).message}` }),
     );
 
-  // Removes an extra class. The sheet asked first, and stays open when it fails.
+  // Removes an extra class. The sheet asked first, and is closed by now.
   const removeIt = async (occ: Occurrence) => {
     const id = extraIdOf(occ);
     if (id === undefined) return;
-    await removeExtra(queryClient, id);
-    toast({ text: `Extra ${occ.title} removed` });
+    try {
+      await removeExtra(queryClient, id);
+      toast({ text: `Extra ${occ.title} removed` });
+    } catch (error) {
+      toast({ text: `Couldn't remove the extra ${occ.title}. ${describeError(error).message}` });
+    }
   };
 
   // The session ended while the screen was open.
@@ -366,7 +370,7 @@ export function CalendarScreen({
           onChange={(change) => queueChange(opened, change)}
           onMove={(move) => moveIt(opened, move)}
           onPutBack={() => void putBack(opened)}
-          onRemove={() => removeIt(opened)}
+          onRemove={() => void removeIt(opened)}
         />
       )}
       {openedGhost !== null && (

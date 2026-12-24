@@ -426,6 +426,16 @@ describe('moving one occurrence', () => {
     ]);
   });
 
+  it('stays when a weekly class becomes a one-off: that move was another class', async () => {
+    const { client, ds } = await withTimetable();
+    await client.patch(occurrencePath(ds.id, '2026-10-14'), move('2026-10-17'));
+    const once = { rule: { freq: 'once' }, startDate: '2026-11-10', untilDate: '2026-11-10' };
+    expect((await client.patch(`/api/v1/series/${ds.id}`, once)).status).toBe(200);
+    expect((await week(client, '2026-10-17', '2026-10-17')).occurrences).toMatchObject([
+      { seriesId: ds.id, originalDate: '2026-10-14', moved: true },
+    ]);
+  });
+
   it('goes with the piece that takes over when the class is split', async () => {
     const { client, ds } = await withTimetable();
     await client.patch(occurrencePath(ds.id, WEDNESDAY), move());
