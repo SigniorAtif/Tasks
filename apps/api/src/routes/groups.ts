@@ -8,6 +8,9 @@ import {
   type GroupList,
   impactQuerySchema,
   paths,
+  type SwapPreview,
+  swapGroupSchema,
+  swapPreviewQuerySchema,
   updateGroupSchema,
 } from '@tasks/core';
 import type { Hono } from 'hono';
@@ -19,6 +22,7 @@ import {
   updateGroup,
 } from '../calendar/groups.ts';
 import { groupImpact } from '../calendar/impact.ts';
+import { previewSwap, swapGroup } from '../calendar/swap.ts';
 import type { Database } from '../db/client.ts';
 import type { AppEnv } from '../http/context.ts';
 import { validationFailed } from '../http/errors.ts';
@@ -68,6 +72,30 @@ export function groupsRoutes(app: Hono<AppEnv>, deps: { db: Database; now: () =>
     const impact = await c.var.asUser((scope) => groupImpact(scope, id, query.data.lastDay, today));
     if (!impact) throw noSuchRow('group');
     return c.json(impact);
+  });
+
+  // What copying the group for the next semester would make, and what would overlap.
+  app.get(`${one}/swap`, async (c) => {
+    const id = rowId(c.req.param('id'), 'group');
+    const query = swapPreviewQuerySchema.safeParse(c.req.query());
+    if (!query.success) throw validationFailed(query.error);
+    const { startsOn } = query.data;
+    const today = await todayOf(deps.db, c.get('user').id, deps.now());
+    const preview = await c.var.asUser((scope) => previewSwap(scope, id, startsOn, today));
+    if (!preview) throw noSuchRow('group');
+    const body: SwapPreview = preview;
+    return c.json(body);
+  });
+
+  // Makes the copy, and answers like creating a group does.
+  app.post(`${one}/swap`, async (c) => {
+    const id = rowId(c.req.param('id'), 'group');
+    const swap = await jsonBody(c, swapGroupSchema);
+    const made = await c.var.asUser((scope) => swapGroup(scope, id, swap));
+    if (!made) throw noSuchRow('group');
+    if (!made.created) return c.json(made.row, 200);
+    c.header('Location', `${paths.groups}/${made.row.id}`);
+    return c.json(made.row, 201);
   });
 
   app.delete(one, async (c) => {
