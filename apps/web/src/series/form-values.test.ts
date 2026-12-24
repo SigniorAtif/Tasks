@@ -7,6 +7,7 @@ import {
   checkCreateSeries,
   checkGroup,
   checkUpdateSeries,
+  correctsAll,
   fieldMessage,
   firstProblemField,
   impactAsk,
@@ -22,6 +23,7 @@ import {
   toFullUpdate,
   toSplit,
   valuesFromSeries,
+  withFirstDay,
   withGroupChosen,
 } from './form-values.ts';
 
@@ -324,6 +326,26 @@ describe('Applies from', () => {
     expect(toSplit(later, initial, ID)).toEqual({ from: TODAY, id: ID });
     expect(toSplit(initial, initial, ID)).toBeUndefined();
     expect(toSplit({ ...later, appliesFrom: lab.startDate }, initial, ID)).toBeUndefined();
+  });
+
+  it('always says the day for a class whose timing changed before', () => {
+    const initial = valuesFromSeries(lab, TODAY);
+    const corrected = { ...initial, startTime: '15:00', appliesFrom: lab.startDate };
+    expect(toSplit(corrected, initial, ID, true)).toEqual({ from: lab.startDate, id: ID });
+  });
+
+  it('follows the first day of a class that has not begun, until the user picks a day', () => {
+    const january = valuesFromSeries({ ...lab, startDate: '2027-01-04' }, TODAY);
+    expect(withFirstDay(january, '2026-12-28').appliesFrom).toBe('2026-12-28');
+    const picked = { ...january, appliesFrom: '2027-01-11' };
+    expect(withFirstDay(picked, '2026-12-28').appliesFrom).toBe('2027-01-11');
+    expect(withFirstDay(valuesFromSeries(lab, TODAY), '2026-07-09').appliesFrom).toBe(TODAY);
+  });
+
+  it('is not "from the first day" while its year is being typed', () => {
+    const initial = valuesFromSeries(lab, TODAY);
+    expect(correctsAll({ ...initial, appliesFrom: '0202-10-13' })).toBe(false);
+    expect(correctsAll({ ...initial, appliesFrom: lab.startDate })).toBe(true);
   });
 
   it('has to be a date', () => {

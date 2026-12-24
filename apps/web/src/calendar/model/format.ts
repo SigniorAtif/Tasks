@@ -191,3 +191,11 @@ export function reasonLabel(reason: CancelReason | null): string | null {
 function userReason(occ: Occurrence): string | null {
   return occ.cancelOrigin === 'holiday' ? null : reasonLabel(occ.cancelReason);
 }
+
+/**
+ * A date box's value while its year is still being typed: typing 2026 sets
+ * 0002-11-20, then 0020-…, then 0202-… before 2026-11-20. Asking about those
+ * would flash a count for the year 2. No class is dated before the year 1000.
+ */
+export const halfTyped = (date: ISODate | undefined): boolean =>
+  date !== undefined && date !== '' && date < '1000';

@@ -59,7 +59,9 @@ import {
   toFullUpdate,
   toSplit,
   valuesFromSeries,
+  withFirstDay,
   withGroupChosen,
+  withoutNewTiming,
 } from './form-values.ts';
 import { earlierTiming } from './series-list.ts';
 
@@ -143,7 +145,8 @@ export function SeriesForm({
   // the first day, last day and timing as typed, would hide is said before saving.
   const rowPath = series === null ? null : `${paths.series}/${series.id}`;
   const typed = {
-    startDate: values.startDate,
+    // The class began with its first piece, even when its newest timing hasn't yet.
+    startDate: earlier[0]?.startDate ?? values.startDate,
     untilDate: (once ? values.startDate : values.untilDate) || null,
   };
   const archiveOn =
@@ -192,7 +195,7 @@ export function SeriesForm({
   /** `split` for the request, when the timing changes from a later day on. */
   function splitOf(next: SeriesFormValues): Pick<UpdateSeries, 'split'> {
     if (series === null) return {};
-    const split = toSplit(next, initial, pendingId('split'));
+    const split = toSplit(next, initial, pendingId('split'), earlier.length > 0);
     return split === undefined ? {} : { split };
   }
   function save(event: FormEvent<HTMLFormElement>) {
@@ -202,7 +205,9 @@ export function SeriesForm({
 
   /** Save, with Archive's last day. */
   async function archive(day: ISODate) {
-    const next = { ...values, untilDate: day };
+    // A class that ends yesterday can't change its timing today: that edit is left out.
+    const kept = toSplit(values, initial, '') ? withoutNewTiming(values, initial) : values;
+    const next = { ...kept, untilDate: day };
     setValues(next);
     clearProblem('untilDate');
     setArchiving(true);
@@ -496,7 +501,7 @@ export function SeriesForm({
             ref={register('appliesFrom')}
             type="date"
             value={values.appliesFrom}
-            min={values.startDate}
+            min={earlier.length === 0 ? values.startDate : undefined}
             onChange={(e) => set('appliesFrom', e.target.value)}
             className={inputClass}
             {...describedBy('series-applies-from', {
@@ -529,7 +534,10 @@ export function SeriesForm({
               ref={register('startDate')}
               type="date"
               value={values.startDate}
-              onChange={(e) => set('startDate', e.target.value)}
+              onChange={(e) => {
+                setValues((v) => withFirstDay(v, e.target.value));
+                clearProblem('startDate');
+              }}
               className={inputClass}
               {...describedBy('series-start-date', {
                 error: errors.startDate,

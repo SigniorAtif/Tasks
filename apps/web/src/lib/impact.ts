@@ -5,15 +5,8 @@
 
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import type { Impact, ISODate, SeriesImpact, SeriesImpactQuery } from '@tasks/core';
-import { dateLabel } from '../calendar/model/format.ts';
+import { dateLabel, halfTyped } from '../calendar/model/format.ts';
 import { apiGet } from './api.ts';
-
-/**
- * A date box's value while its year is still being typed: typing 2026 sets
- * 0002-11-20, then 0020-…, then 0202-… before 2026-11-20. Asking about those
- * would flash a count for the year 2. No class is dated before the year 1000.
- */
-const halfTyped = (date: ISODate | undefined) => date !== undefined && date < '1000';
 
 /**
  * What the change in `ask` would hide in the row at `rowPath` (`/api/v1/groups/<id>`,
@@ -31,7 +24,7 @@ export function impactQuery<T extends Impact = Impact>(
     // be out of date (a new cancel, another last day) and flash before the refetch.
     gcTime: 0,
     queryFn:
-      rowPath === null || ask === undefined || halfTyped(ask.lastDay) || halfTyped(ask.firstDay)
+      rowPath === null || ask === undefined || [ask.lastDay, ask.firstDay, ask.from].some(halfTyped)
         ? skipToken
         : ({ signal }) => {
             // String() writes the days as `MO,FR`, the way the query string has them.

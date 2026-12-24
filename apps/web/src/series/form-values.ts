@@ -19,10 +19,12 @@ import {
   type ScheduleGroup,
   type Series,
   type SeriesImpactQuery,
+  TIMING_FIELDS,
   type UpdateSeries,
   updateSeriesSchema,
   type Weekday,
 } from '@tasks/core';
+import { halfTyped } from '../calendar/model/format.ts';
 import { sortedByName } from '../groups/group-list.ts';
 import type { FieldError } from '../lib/api.ts';
 import {
@@ -338,9 +340,6 @@ export function changedFields(
   return changes as UpdateSeries;
 }
 
-/** The fields that are a class's timing: changing one asks which day it applies from. */
-const TIMING = ['rule', 'startTime', 'durationMin'] as const;
-
 /**
  * Whether the edit changes the timing of a class that repeats, before and after. A
  * one-off has a single day, so there's no "from then on".
@@ -348,25 +347,48 @@ const TIMING = ['rule', 'startTime', 'durationMin'] as const;
 export function changesTiming(values: SeriesFormValues, initial: SeriesFormValues): boolean {
   if (values.interval === NEVER || initial.interval === NEVER) return false;
   const changes = changedFields(values, initial, values.groupId);
-  return TIMING.some((field) => changes[field] !== undefined);
+  return TIMING_FIELDS.some((field) => changes[field] !== undefined);
 }
 
 /**
  * The part of a `PATCH` that starts a new timing on a day, in a new piece with this id.
- * `undefined` when the timing is the same, or corrected from the first day on.
+ * `undefined` when the timing is the same, or corrected from the first day on. A class
+ * whose timing already changed once (`retimed`) always says the day: other days can make
+ * the newer timing begin earlier than the old ones did.
  */
 export function toSplit(
   values: SeriesFormValues,
   initial: SeriesFormValues,
   id: string,
+  retimed = false,
 ): UpdateSeries['split'] {
-  if (!changesTiming(values, initial) || correctsAll(values)) return undefined;
+  if (!changesTiming(values, initial) || (correctsAll(values) && !retimed)) return undefined;
   return { from: values.appliesFrom, id };
 }
 
-/** Whether "Applies from" is the first day or earlier: a correction, past classes included. */
+/**
+ * Whether "Applies from" is the first day or earlier: a correction, past classes included.
+ * Not while its year is still being typed (`0202-…`).
+ */
 export function correctsAll({ appliesFrom, startDate }: SeriesFormValues): boolean {
-  return appliesFrom !== '' && appliesFrom <= startDate;
+  return !halfTyped(appliesFrom) && appliesFrom !== '' && appliesFrom <= startDate;
+}
+
+/**
+ * A new first day. "Applies from" goes with it while the two are the same day, as they
+ * are for a class that hasn't begun.
+ */
+export function withFirstDay(values: SeriesFormValues, startDate: string): SeriesFormValues {
+  const together = values.appliesFrom === values.startDate;
+  return { ...values, startDate, appliesFrom: together ? startDate : values.appliesFrom };
+}
+
+/** The form with its timing as it was: what Archive saves, since an ended class can't get a new one. */
+export function withoutNewTiming(
+  values: SeriesFormValues,
+  { days, interval, startTime, durationMin }: SeriesFormValues,
+): SeriesFormValues {
+  return { ...values, days, interval, startTime, durationMin };
 }
 
 /**
