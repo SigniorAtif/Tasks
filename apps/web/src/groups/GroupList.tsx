@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
-import type { ISODate, ScheduleGroup } from '@tasks/core';
+import type { ISODate, ScheduleGroup, Series } from '@tasks/core';
 import { groupColor } from '../calendar/model/palette.ts';
+import { SeriesList } from '../series/SeriesList.tsx';
 import { groupSections, groupSummary } from './group-list.ts';
 
 /** "New group", beside the Groups screen's title. */
@@ -16,18 +17,22 @@ export function NewGroupLink() {
 }
 
 /**
- * Every group: the ones still running first, then the archived ones under
- * their own heading, each sorted by name. A row opens the group's form.
+ * Every group: the ones still running first, then the classes in no group and
+ * the archived groups under headings of their own. A row opens that group's or
+ * class's form.
  */
 export function GroupList({
   groups,
+  ungrouped,
   today,
 }: {
   groups: readonly ScheduleGroup[];
+  /** The classes in no group. */
+  ungrouped: readonly Series[];
   /** The user's day (`todayFor`): what counts as archived. */
   today: ISODate;
 }) {
-  if (groups.length === 0) {
+  if (groups.length === 0 && ungrouped.length === 0) {
     return (
       <div className="rounded-xl p-5 text-center ring-1 ring-slate-200 dark:ring-slate-800">
         <p className="font-medium">No groups yet</p>
@@ -45,9 +50,22 @@ export function GroupList({
       {active.length > 0 ? (
         <GroupRows groups={active} today={today} label="Groups" />
       ) : (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          No group is running now. The ones that have ended are below.
-        </p>
+        archived.length > 0 && (
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            No group is running now. The ones that have ended are below.
+          </p>
+        )
+      )}
+      {ungrouped.length > 0 && (
+        <section aria-labelledby="groups-none" className="flex flex-col gap-2">
+          <h2
+            id="groups-none"
+            className="px-1 text-sm font-semibold text-slate-600 dark:text-slate-400"
+          >
+            No group
+          </h2>
+          <SeriesList series={ungrouped} group={undefined} today={today} />
+        </section>
       )}
       {archived.length > 0 && (
         <section aria-labelledby="groups-archived" className="flex flex-col gap-2">

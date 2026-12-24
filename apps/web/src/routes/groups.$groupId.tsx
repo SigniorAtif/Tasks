@@ -3,15 +3,21 @@ import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { GoneScreen, ScreenFrame } from '../components/ScreenFrame.tsx';
 import { GroupForm } from '../groups/GroupForm.tsx';
 import { isUnauthenticated } from '../lib/api.ts';
-import { groupsQuery, meQuery } from '../lib/queries.ts';
+import { groupsQuery, meQuery, seriesListQuery } from '../lib/queries.ts';
 import { requireSession } from '../lib/require-session.ts';
 import { todayFor } from '../lib/time.ts';
+import { SeriesList } from '../series/SeriesList.tsx';
 
-// `/groups/<id>`: change one group. The Groups screen opens it from a row.
+// `/groups/<id>`: one group's classes, and the form to change it. The Groups screen opens it from a row.
 export const Route = createFileRoute('/groups/$groupId')({
   beforeLoad: ({ context }) => requireSession(context.queryClient),
   // The group comes from the list every screen shares (there's no "one group" read).
-  loader: ({ context }) => context.queryClient.ensureQueryData(groupsQuery),
+  loader: async ({ context }) => {
+    await Promise.all([
+      context.queryClient.ensureQueryData(groupsQuery),
+      context.queryClient.ensureQueryData(seriesListQuery),
+    ]);
+  },
   component: EditGroupRoute,
 });
 
@@ -25,6 +31,7 @@ function EditGroupRoute() {
 function EditGroupScreen({ groupId }: { groupId: string }) {
   const me = useSuspenseQuery(meQuery);
   const groups = useSuspenseQuery(groupsQuery);
+  const list = useSuspenseQuery(seriesListQuery);
   const group = groups.data.groups.find((g) => g.id === groupId);
 
   if (isUnauthenticated(me.error)) return <Navigate to="/login" replace />;
@@ -32,9 +39,22 @@ function EditGroupScreen({ groupId }: { groupId: string }) {
     return <GoneScreen title="This group doesn't exist any more" back="groups" />;
   }
 
+  const today = todayFor(me.data.profile);
+  const classes = list.data.series.filter((s) => s.groupId === groupId);
   return (
     <ScreenFrame title="Edit group" back="groups">
-      <GroupForm group={group} today={todayFor(me.data.profile)} />
+      {classes.length > 0 && (
+        // Folded away: a semester's twenty classes would push the form off the screen.
+        <details className="rounded-xl p-4 ring-1 ring-slate-200 dark:ring-slate-800">
+          <summary className="cursor-pointer rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+            {classes.length === 1 ? '1 class' : `${classes.length} classes`}
+          </summary>
+          <div className="mt-3">
+            <SeriesList series={classes} group={group} today={today} />
+          </div>
+        </details>
+      )}
+      <GroupForm group={group} today={today} />
     </ScreenFrame>
   );
 }

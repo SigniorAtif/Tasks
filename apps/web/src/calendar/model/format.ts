@@ -6,7 +6,7 @@
 // class in Bhubaneswar as 10:00 AM. The app is English-only for now, so the
 // locale is fixed, which also keeps the tests' expected strings stable.
 
-import type { CancelReason, IanaZone, ISODate, Occurrence } from '@tasks/core';
+import type { CancelReason, IanaZone, ISODate, Occurrence, WallTime } from '@tasks/core';
 import { Temporal } from 'temporal-polyfill';
 
 const WEEKDAYS_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -139,6 +139,12 @@ export function timeRangeLabel(start: number, end: number, zone: IanaZone): stri
   return from.period === to.period
     ? `${from.time}–${to.time} ${to.period}`
     : `${from.time} ${from.period}–${to.time} ${to.period}`;
+}
+
+/** A stored wall-clock time on a 12-hour clock: `08:00` → `8:00 AM`. It has no zone to convert. */
+export function wallTimeLabel(time: WallTime): string {
+  const hour = Number(time.slice(0, 2));
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${time.slice(3, 5)} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
 /** The short word a block shows for its state, or `null` for an ordinary one. */
