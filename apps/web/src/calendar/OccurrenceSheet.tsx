@@ -20,6 +20,7 @@ import { dayTimeLabel, longDayLabel, timeRangeLabel } from './model/format.ts';
 import type { Placement } from './model/placement.ts';
 import { type CancelButton, sheetActions } from './model/sheet.ts';
 import { NoteBox } from './NoteBox.tsx';
+import { ReportWrong } from './ReportWrong.tsx';
 
 export function OccurrenceSheet({
   occurrence,
@@ -210,6 +211,7 @@ export function OccurrenceSheet({
             >
               Edit all {occurrence.title}…
             </Link>
+            <ReportWrong occurrence={occurrence} offline={offline} />
           </>
         );
       }}

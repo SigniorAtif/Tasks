@@ -13,6 +13,7 @@ import { and, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import { occurrenceOverride } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
+import { recordStatus } from '../events/events.ts';
 import { groupOfSeries } from './groups.ts';
 import { type OverrideRow, toOverride } from './rows.ts';
 import { findSeries, lockChain } from './series.ts';
@@ -60,8 +61,17 @@ export async function changeExtra(
   id: string,
   change: ExtraChanges,
 ): Promise<Occurrence | undefined> {
-  const row = await update(scope, id, change);
-  return row && occurrenceOf(scope, row);
+  // Locked, so two cancels at once don't both find it on.
+  const [before] = await scope.tx
+    .select()
+    .from(occurrenceOverride)
+    .where(mine(scope, id))
+    .for('update');
+  const row = before && (await update(scope, id, change));
+  if (!row) return undefined;
+  const now = await occurrenceOf(scope, row);
+  await recordStatus(scope, await occurrenceOf(scope, before), now);
+  return now;
 }
 
 /** The extra's whole note. `undefined` if there's no such extra. */

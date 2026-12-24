@@ -13,6 +13,7 @@ import {
   type ColorToken,
   DEFAULT_COLOR_TOKEN,
   DEFAULT_PROFILE,
+  EVENT_NAMES,
   type Rule,
 } from '@tasks/core';
 import { sql } from 'drizzle-orm';
@@ -386,5 +387,25 @@ export const occurrenceOverride = pgTable(
       'occurrence_override_duration_min',
       sql`${table.durationMin} is null or ${table.durationMin} between 1 and 1440`,
     ),
+  ],
+);
+
+/**
+ * What the app counts for its own exit check (D-096): one row per event, only ever added.
+ * No note text and no class titles go in `props`; a report's own words do, since typing
+ * them there is the point.
+ */
+export const appEvents = pgTable(
+  'app_events',
+  {
+    id: id(),
+    userId: ownerId(),
+    at: instant('at').notNull().defaultNow(),
+    name: text('name', { enum: EVENT_NAMES }).notNull(),
+    props: jsonb('props').$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (table) => [
+    index('app_events_user_id_at_idx').on(table.userId, table.at),
+    check('app_events_name', sql`${table.name} in (${sqlList(EVENT_NAMES)})`),
   ],
 );

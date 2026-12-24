@@ -15,6 +15,7 @@ import { v7 as uuidv7 } from 'uuid';
 import type { z } from 'zod';
 import { series as seriesTable } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
+import { recordEvent } from '../events/events.ts';
 import { clashesIn } from './clashes.ts';
 import { createGroup, findGroup, listGroups, updateGroup } from './groups.ts';
 import { listSeries } from './series.ts';
@@ -96,5 +97,6 @@ export async function swapGroup(
   }));
   if (copies.length > 0) await scope.tx.insert(seriesTable).values(copies);
   if (lastDay !== undefined) await updateGroup(scope, id, { untilDate: lastDay });
+  if (made.created) await recordEvent(scope, 'swap', { from: id, to: newId });
   return { row: next, created: made.created };
 }

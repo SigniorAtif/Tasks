@@ -15,6 +15,7 @@ import {
   type Series,
 } from '@tasks/core';
 import type { UserScope } from '../db/user-scope.ts';
+import { recordStatus } from '../events/events.ts';
 import { AppError } from '../http/errors.ts';
 import { listDaysOffIn } from './days-off.ts';
 import { groupOfSeries } from './groups.ts';
@@ -47,7 +48,8 @@ export async function changeOccurrence(
   }
 
   // A move after the group's last day is hidden: nothing to cancel, or to write on.
-  if (on(before) === undefined) return undefined;
+  const was = on(before);
+  if (was === undefined) return undefined;
   if (change.note !== undefined) return write({ note: change.note });
 
   // Restore empties the fields, except on a day off: there it says "it's on", so the
@@ -55,7 +57,9 @@ export async function changeOccurrence(
   // offline may not know about the day off. (No day off reaches a moved one.)
   const restored = on(before && { ...before, status: null, cancelReason: null });
   const status = change.status ?? (restored?.cancelOrigin === 'holiday' ? 'scheduled' : null);
-  return write({ status, cancelReason: change.cancelReason ?? null });
+  const now = await write({ status, cancelReason: change.cancelReason ?? null });
+  if (now) await recordStatus(scope, was, now);
+  return now;
 }
 
 /** The whole note of one occurrence. `undefined` when there's no such occurrence. */
