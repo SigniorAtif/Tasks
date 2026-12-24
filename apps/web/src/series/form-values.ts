@@ -15,6 +15,7 @@ import {
   DEFAULT_COLOR_TOKEN,
   type ISODate,
   isArchived,
+  type Rule,
   type ScheduleGroup,
   type Series,
   type SeriesImpactQuery,
@@ -51,6 +52,9 @@ export const NEW_GROUP = 'new';
 /** Its value for "in no group". Not a real id either. */
 export const NO_GROUP = 'none';
 
+/** The "Repeats" select's value for a one-off: every 0 weeks. */
+export const NEVER = 0;
+
 /** What the form holds while the user types. */
 export interface SeriesFormValues {
   title: string;
@@ -61,9 +65,12 @@ export interface SeriesFormValues {
   groupId: string;
   /** Only used when `groupId` is `NEW_GROUP`. */
   newGroup: { name: string; colorToken: ColorToken };
-  days: Weekday[];
-  /** Every N weeks, 1 to 4. */
+  /** Its own colour, only used when `groupId` is `NO_GROUP`. */
+  colorToken: ColorToken;
+  /** Every N weeks, 1 to 4, or `NEVER`. */
   interval: number;
+  /** Not used when it never repeats: `startDate` is then the one day. */
+  days: Weekday[];
   /** `HH:MM` from `<input type="time">`, `''` until picked. */
   startTime: string;
   /** The minutes box, as typed: a string, so it can be empty while editing. */
@@ -81,8 +88,9 @@ export const FIELD_ORDER = [
   'groupId',
   'groupName',
   'groupColor',
-  'days',
+  'seriesColor',
   'interval',
+  'days',
   'startTime',
   'durationMin',
   'startDate',
@@ -99,6 +107,7 @@ export const LABELS: Record<FieldName, string> = {
   groupId: 'Group',
   groupName: 'Group name',
   groupColor: 'Colour',
+  seriesColor: 'Colour',
   days: 'Days',
   interval: 'Repeats',
   startTime: 'Starts at',
@@ -181,6 +190,7 @@ export function blankValues(
     location: '',
     groupId,
     newGroup: { name: '', colorToken: DEFAULT_COLOR_TOKEN },
+    colorToken: DEFAULT_COLOR_TOKEN,
     days: [],
     interval: 1,
     startTime: '',
@@ -188,6 +198,18 @@ export function blankValues(
     startDate: suggestedFirstDay(groupId, seriesList, today),
     untilDate: '',
   };
+}
+
+/** The Repeats and Days inputs for a saved rule. */
+function repeatsOf(rule: Rule): Pick<SeriesFormValues, 'interval' | 'days'> {
+  switch (rule.freq) {
+    case 'once':
+      return { interval: NEVER, days: [] };
+    case 'daily':
+      return { interval: 1, days: WEEKDAYS.map((w) => w.day) };
+    case 'weekly':
+      return { interval: rule.interval, days: [...rule.byDay] };
+  }
 }
 
 /**
@@ -203,13 +225,14 @@ export function valuesFromSeries(series: Series): SeriesFormValues {
     location: series.location ?? '',
     groupId: series.groupId ?? NO_GROUP,
     newGroup: { name: '', colorToken: DEFAULT_COLOR_TOKEN },
-    days: rule.freq === 'weekly' ? [...rule.byDay] : WEEKDAYS.map((w) => w.day),
-    interval: rule.freq === 'weekly' ? rule.interval : 1,
+    colorToken: series.colorToken ?? DEFAULT_COLOR_TOKEN,
+    ...repeatsOf(rule),
     // Postgres may send `HH:MM:SS`; the time input and the schema want `HH:MM`.
     startTime: series.startTime.slice(0, 5),
     durationMin: String(series.durationMin),
     startDate: series.startDate,
-    untilDate: series.untilDate ?? '',
+    // A one-off's last day is only its first again: the form doesn't show it.
+    untilDate: rule.freq === 'once' ? '' : (series.untilDate ?? ''),
   };
 }
 
@@ -222,16 +245,30 @@ function orderedDays(days: readonly Weekday[]): Weekday[] {
   return WEEKDAYS.map((w) => w.day).filter((day) => days.includes(day));
 }
 
-/** The fields create and update share. `groupId` is the real id, the new group's included. */
+/** The rule the Repeats and Days inputs describe. */
+function ruleOf(values: SeriesFormValues): Rule {
+  return values.interval === NEVER
+    ? { freq: 'once' }
+    : { freq: 'weekly', interval: values.interval, byDay: orderedDays(values.days) };
+}
+
+/**
+ * The fields create and update share. `groupId` is the real id, the new group's
+ * included, or `NO_GROUP`; the colour goes along only then, and is cleared in a
+ * group, which has its own.
+ */
 function seriesFields(values: SeriesFormValues, groupId: string) {
   const minutes = values.durationMin.trim();
+  const rule = ruleOf(values);
+  const lastDay = rule.freq === 'once' ? values.startDate : values.untilDate;
   return {
-    groupId,
+    groupId: groupId === NO_GROUP ? null : groupId,
+    colorToken: groupId === NO_GROUP ? values.colorToken : null,
     title: values.title,
     location: values.location.trim() === '' ? null : values.location,
-    rule: { freq: 'weekly' as const, interval: values.interval, byDay: orderedDays(values.days) },
+    rule,
     startDate: values.startDate,
-    untilDate: values.untilDate === '' ? null : values.untilDate,
+    untilDate: lastDay === '' ? null : lastDay,
     startTime: values.startTime,
     // An empty box is "no number", which the schema refuses, not 0.
     durationMin: minutes === '' ? Number.NaN : Number(minutes),
@@ -331,6 +368,7 @@ const SERIES_FIELDS: FieldMap<FieldName> = {
     subject: 'subject',
     location: 'location',
     groupId: 'groupId',
+    colorToken: 'seriesColor',
     rule: 'days',
     'rule.byDay': 'days',
     'rule.interval': 'interval',
