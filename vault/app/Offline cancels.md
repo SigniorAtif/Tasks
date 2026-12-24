@@ -204,8 +204,8 @@ The calendar listens for drops while it's on screen:
 *From `apps/web/src/calendar/CalendarScreen.tsx`:*
 ```tsx
   useEffect(
-    () => onChangeDropped(queryClient, (dropped) => setToast({ text: droppedNotice(dropped) })),
-    [queryClient],
+    () => onChangeDropped(queryClient, (dropped) => toast({ text: droppedNotice(dropped) })),
+    [queryClient, toast],
   );
 ```
 

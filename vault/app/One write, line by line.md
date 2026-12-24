@@ -127,7 +127,8 @@ sequenceDiagram
    ```tsx
    // apps/web/src/series/SeriesForm.tsx
          if (createBody !== null) {
-           await createSeries.mutateAsync(createBody);
+           const { id } = await createSeries.mutateAsync(createBody);
+        saved = { id, look: true };
    // apps/web/src/lib/mutations.ts
    export function createSeries(input: CreateSeries): Promise<Series> {
      return apiSend<Series>('POST', paths.series, input);
