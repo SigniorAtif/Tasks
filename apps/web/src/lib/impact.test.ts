@@ -1,9 +1,39 @@
 import { QueryClient, skipToken } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hiddenChangesWarning, impactQuery, seriesChangeWarnings } from './impact.ts';
+import {
+  hasWaitingChange,
+  hiddenChangesWarning,
+  impactQuery,
+  newLastDay,
+  seriesChangeWarnings,
+} from './impact.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('newLastDay', () => {
+  it('is the typed day, unless it is the saved one or none', () => {
+    expect(newLastDay('2026-11-27', '')).toBe('2026-11-27');
+    expect(newLastDay('2026-11-27', '2026-12-04')).toBe('2026-11-27');
+    expect(newLastDay('2026-11-27', '2026-11-27')).toBeUndefined();
+    expect(newLastDay('', '2026-11-27')).toBeUndefined();
+    expect(newLastDay(null, null)).toBeUndefined();
+  });
+});
+
+describe('hasWaitingChange', () => {
+  const queued = [{ seriesId: 'physics' }];
+
+  it('finds a change to one of the classes, whichever piece it names', () => {
+    expect(hasWaitingChange(queued, ['old-physics', 'physics'])).toBe(true);
+    expect(hasWaitingChange(queued, ['run'])).toBe(false);
+    expect(hasWaitingChange([], undefined)).toBe(false);
+  });
+
+  it('is careful while the classes are unknown', () => {
+    expect(hasWaitingChange(queued, undefined)).toBe(true);
+  });
 });
 
 describe('hiddenChangesWarning', () => {

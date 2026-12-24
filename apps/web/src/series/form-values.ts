@@ -13,6 +13,7 @@ import {
   createGroupSchema,
   createSeriesSchema,
   DEFAULT_COLOR_TOKEN,
+  firstDayOfRule,
   type ISODate,
   isArchived,
   type Rule,
@@ -24,7 +25,7 @@ import {
   updateSeriesSchema,
   type Weekday,
 } from '@tasks/core';
-import { halfTyped } from '../calendar/model/format.ts';
+import { dateLabel, halfTyped } from '../calendar/model/format.ts';
 import { sortedByName } from '../groups/group-list.ts';
 import type { FieldError } from '../lib/api.ts';
 import {
@@ -36,6 +37,7 @@ import {
   problemsFor,
   schemaErrors,
 } from '../lib/form-problems.ts';
+import { newLastDay } from '../lib/impact.ts';
 
 /** The days, Monday first (B11), as the toggle buttons show them. */
 export const WEEKDAYS: readonly { day: Weekday; short: string; long: string }[] = [
@@ -408,10 +410,14 @@ export function impactAsk(
   values: SeriesFormValues,
   initial: SeriesFormValues,
 ): SeriesImpactQuery | undefined {
-  const { startDate, untilDate, rule, groupId } = changedFields(values, initial, values.groupId);
+  const { startDate, rule, groupId } = changedFields(values, initial, values.groupId);
+  const lastDay = newLastDay(
+    toFullUpdate(values, values.groupId).untilDate,
+    toFullUpdate(initial, initial.groupId).untilDate,
+  );
   const ask: SeriesImpactQuery = {};
   if (startDate) ask.firstDay = startDate;
-  if (untilDate) ask.lastDay = untilDate;
+  if (lastDay) ask.lastDay = lastDay;
   if (groupId && groupId !== NEW_GROUP) ask.groupId = groupId;
   if (rule?.freq === 'weekly' && rule.byDay.length > 0) {
     ask.byDay = rule.byDay;
@@ -421,6 +427,24 @@ export function impactAsk(
     }
   }
   return Object.keys(ask).length > 0 ? ask : undefined;
+}
+
+/**
+ * Said under Group when the class could never show there: its first class comes after the
+ * group's last day. `began` is the first day of a class whose timing has changed since.
+ */
+export function neverShowsWarning(
+  values: SeriesFormValues,
+  group: Pick<ScheduleGroup, 'name' | 'untilDate'> | undefined,
+  began?: ISODate,
+): string | undefined {
+  const { rule, startDate } = toFullUpdate(values, values.groupId);
+  if (!group?.untilDate || !startDate || halfTyped(startDate)) return undefined;
+  const meets = rule && (rule.freq !== 'weekly' || rule.byDay.length > 0);
+  const first = began ?? (meets ? firstDayOfRule(rule, startDate) : startDate);
+  if (first <= group.untilDate) return undefined;
+  const ends = `${group.name} ends on ${dateLabel(group.untilDate)}`;
+  return `${ends}, before this class starts. It won't show on the calendar.`;
 }
 
 // ---------------------------------------------------------------------------

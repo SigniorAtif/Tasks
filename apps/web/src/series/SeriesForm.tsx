@@ -55,6 +55,7 @@ import {
   NEVER,
   NEW_GROUP,
   NO_GROUP,
+  neverShowsWarning,
   problemsFromErrors,
   type SeriesFormValues,
   selectableGroups,
@@ -209,17 +210,18 @@ function Form({
     startDate: earlier[0]?.startDate ?? values.startDate,
     untilDate: (once ? values.startDate : values.untilDate) || null,
   };
-  const archiveOn =
-    series === null
-      ? undefined
-      : archiveDay(
-          typed,
-          today,
-          groups.find((g) => g.id === values.groupId),
-        );
+  const group = groups.find((g) => g.id === values.groupId);
+  const archiveOn = series === null ? undefined : archiveDay(typed, today, group);
   const warnings = useSeriesChangeWarnings(rowPath, impactAsk(values, initial), once);
   const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
-  const hasHistory = useHasHistory(rowPath);
+  const groupWarning = [neverShowsWarning(values, group, earlier[0]?.startDate), warnings.group]
+    .filter(Boolean)
+    .join(' ');
+  const pieces = series === null ? [] : [...earlier, series];
+  const hasHistory = useHasHistory(
+    rowPath,
+    pieces.map((piece) => piece.id),
+  );
 
   const choices = selectableGroups(groups, today, series?.groupId ?? undefined);
   const makingGroup = values.groupId === NEW_GROUP;
@@ -400,7 +402,7 @@ function Form({
         label={LABELS.groupId}
         hint={values.groupId === NO_GROUP ? HINTS.noGroup : undefined}
         error={errors.groupId}
-        warning={warnings.group ?? ''}
+        warning={groupWarning}
       >
         <select
           id="series-group"
@@ -411,7 +413,7 @@ function Form({
           {...describedBy('series-group', {
             hint: values.groupId === NO_GROUP ? HINTS.noGroup : undefined,
             error: errors.groupId,
-            warning: warnings.group,
+            warning: groupWarning || undefined,
           })}
         >
           {choices.map((group) => (

@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { archiveDay, type ISODate, paths, type ScheduleGroup } from '@tasks/core';
 import { type FormEvent, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ import { ApiError, describeSaveError } from '../lib/api.ts';
 import { hasProblems } from '../lib/form-problems.ts';
 import { useHasHistory, useHiddenChangesWarning } from '../lib/impact.ts';
 import { newId, useCreateGroup, useDeleteGroup, useUpdateGroup } from '../lib/mutations.ts';
+import { seriesListQuery } from '../lib/queries.ts';
 import { useFormProblems } from '../lib/use-form-problems.ts';
 import { useSyncStatus } from '../lib/use-sync-status.ts';
 import {
@@ -87,7 +89,11 @@ export function GroupForm({
   const archiveOn = group === null ? undefined : archiveDay({ untilDate: typedLastDay }, today);
   const hiddenByTyped = useHiddenChangesWarning(rowPath, values.untilDate, initial.untilDate);
   const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
-  const hasHistory = useHasHistory(rowPath);
+  const allSeries = useQuery({ ...seriesListQuery, enabled: group !== null });
+  const hasHistory = useHasHistory(
+    rowPath,
+    allSeries.data?.series.filter((s) => s.groupId === group?.id).map((s) => s.id),
+  );
 
   function set<K extends GroupField>(key: K, value: GroupFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
