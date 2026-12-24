@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
+import { useSyncStatus } from '../lib/use-sync-status.ts';
 
 const itemClass =
   'block rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 dark:hover:bg-slate-800';
@@ -10,6 +11,7 @@ const itemClass =
  */
 export function AddMenu() {
   const panelId = useId();
+  const offline = useSyncStatus().state === 'offline';
   return (
     <>
       <button
@@ -32,10 +34,23 @@ export function AddMenu() {
         <Link to="/series/new" className={itemClass}>
           Add a class
         </Link>
+        <Link to="/extras/new" className={itemClass}>
+          Add extra class…
+          {offline && <NeedsConnection />}
+        </Link>
         <Link to="/days-off/new" className={itemClass}>
           Days off…
+          {offline && <NeedsConnection />}
         </Link>
       </nav>
     </>
+  );
+}
+
+function NeedsConnection() {
+  return (
+    <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">
+      Needs a connection
+    </span>
   );
 }

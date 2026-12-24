@@ -1,5 +1,5 @@
-// Where one occurrence is placed by hand: the date, start time and duration of the
-// Move form, and the words and errors that go with them.
+// Where one occurrence is placed by hand: the date, start time and duration that the
+// Move form and the extra class form ask for, and the words and errors that go with them.
 
 import { type ISODate, type Occurrence, updateOccurrenceSchema, type WallTime } from '@tasks/core';
 import { Temporal } from 'temporal-polyfill';

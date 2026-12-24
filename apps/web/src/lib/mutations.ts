@@ -14,9 +14,11 @@ import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-q
 import {
   type CalendarResponse,
   type CreateDaysOff,
+  type CreateExtra,
   type CreateGroup,
   type CreateSeries,
   type DaysOffList,
+  extraIdOf,
   type ISODate,
   type Occurrence,
   paths,
@@ -122,24 +124,42 @@ export interface DaysOffToRemove {
 export const deleteDaysOff = ({ batchId, day }: DaysOffToRemove) =>
   deleteRow(`${paths.daysOff}/${batchId}${day === undefined ? '' : `/${day}`}`);
 
-/** A change to one occurrence, named by its series and the date the rule generated (D-022). */
-export interface OccurrenceChange {
+/** Which occurrence: its series and the date the rule generated (D-022), or an extra's id. */
+export interface OccurrenceName {
   seriesId: string;
-  originalDate: ISODate;
+  /** `null` for an extra. */
+  originalDate: ISODate | null;
+  extraId?: string | undefined;
+}
+
+/** What to call `occ` in a change to it. */
+export const occurrenceName = (occ: Occurrence): OccurrenceName => ({
+  seriesId: occ.seriesId,
+  originalDate: occ.originalDate,
+  ...(occ.extra && { extraId: extraIdOf(occ) }),
+});
+
+/** A change to one occurrence. */
+export interface OccurrenceChange extends OccurrenceName {
   change: UpdateOccurrence;
 }
 
 /**
  * `PATCH /api/v1/occurrences/:seriesId/:originalDate`: cancel, restore, change the
- * reason, move or put back. Answers with the occurrence as the server now computes it. Sending the
+ * reason, move or put back. An extra has an address of its own, `/api/v1/extras/:id`. Answers with the occurrence as the server now computes it. Sending the
  * same change twice is harmless.
  */
 export function changeOccurrence({
   seriesId,
   originalDate,
+  extraId,
   change,
 }: OccurrenceChange): Promise<Occurrence> {
-  return apiSend<Occurrence>('PATCH', `${paths.occurrences}/${seriesId}/${originalDate}`, change);
+  const path =
+    extraId === undefined
+      ? `${paths.occurrences}/${seriesId}/${originalDate}`
+      : `${paths.extras}/${extraId}`;
+  return apiSend<Occurrence>('PATCH', path, change);
 }
 
 /**
@@ -150,10 +170,26 @@ export async function moveOccurrence(
   queryClient: QueryClient,
   { occurrence, move }: { occurrence: Occurrence; move: Placement | null },
 ): Promise<Occurrence> {
-  const { seriesId, originalDate } = occurrence;
-  if (originalDate === null) throw new Error('An extra has no original date to move it by');
   try {
-    return await changeOccurrence({ seriesId, originalDate, change: { move } });
+    return await changeOccurrence({ ...occurrenceName(occurrence), change: { move } });
+  } finally {
+    await queryClient.invalidateQueries({ queryKey: ['calendar'] });
+  }
+}
+
+/** `POST /api/v1/extras`: the same `id` again corrects it, so a retry never adds a second one. */
+export function useSaveExtra() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateExtra) => apiSend<Occurrence>('POST', paths.extras, input),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+  });
+}
+
+/** `DELETE /api/v1/extras/:id`. One already gone counts as removed: a retry says so too. */
+export async function removeExtra(queryClient: QueryClient, id: string): Promise<void> {
+  try {
+    await deleteRow(`${paths.extras}/${id}`);
   } finally {
     await queryClient.invalidateQueries({ queryKey: ['calendar'] });
   }

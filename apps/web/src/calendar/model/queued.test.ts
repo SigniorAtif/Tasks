@@ -73,6 +73,22 @@ describe('withQueuedChanges', () => {
   });
 });
 
+describe('an extra class', () => {
+  it('takes only the change that names it, by its own id', () => {
+    const other = occurrence({ key: 'x:e2', originalDate: null, extra: true });
+    const change: ShownChange = {
+      seriesId: 's',
+      originalDate: null,
+      extraId: 'e1',
+      change: SKIP,
+      waiting: true,
+    };
+    const shown = withQueuedChanges([TUE, EXTRA, other], [change]);
+    expect(shown.occurrences.map((o) => o.status)).toEqual(['scheduled', 'cancelled', 'scheduled']);
+    expect([...shown.waitingKeys]).toEqual(['x:e1']);
+  });
+});
+
 describe('droppedNotice', () => {
   const dropped = { seriesId: 's', originalDate: '2026-10-06', title: 'DS', change: SKIP };
 

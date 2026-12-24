@@ -17,13 +17,19 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query';
 import { Navigate } from '@tanstack/react-router';
-import type { CancelChange, DateWindow, ISODate, Occurrence } from '@tasks/core';
+import {
+  type CancelChange,
+  type DateWindow,
+  extraIdOf,
+  type ISODate,
+  type Occurrence,
+} from '@tasks/core';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { LoadingLine } from '../components/LoadingLine.tsx';
 import { useToast } from '../components/toast-context.ts';
 import { dayNotes } from '../days-off/days-off.ts';
 import { describeError, isUnauthenticated } from '../lib/api.ts';
-import { moveOccurrence } from '../lib/mutations.ts';
+import { moveOccurrence, occurrenceName, removeExtra } from '../lib/mutations.ts';
 import { onChangeDropped, queueOccurrenceChange } from '../lib/occurrence-queue.ts';
 import { calendarQuery, groupsQuery, meQuery } from '../lib/queries.ts';
 import { cancelQuip, everyClassCancelled, quip } from '../lib/quips.ts';
@@ -163,18 +169,16 @@ export function CalendarScreen({
   // Queues the change; the calendar shows it at once. A cancel of a class that
   // was on offers Undo, which queues exactly what Restore sends.
   const queueChange = (occ: Occurrence, change: CancelChange) => {
-    const { seriesId, originalDate, title } = occ;
-    if (originalDate === null) return;
-    queueOccurrenceChange(queryClient, { seriesId, originalDate, title, change });
+    const named = { ...occurrenceName(occ), title: occ.title };
+    queueOccurrenceChange(queryClient, { ...named, change });
     if (change.status !== 'cancelled' || occ.status === 'cancelled') return;
     const cancelled = applyChange(occ, change);
     toast({
-      text: `${title} · ${statusLabel(cancelled)}`,
+      text: `${occ.title} · ${statusLabel(cancelled)}`,
       quip: cancelQuip(cancelled, shown.occurrences, quipDay),
       action: {
         label: 'Undo',
-        onClick: () =>
-          queueOccurrenceChange(queryClient, { seriesId, originalDate, title, change: RESTORE }),
+        onClick: () => queueOccurrenceChange(queryClient, { ...named, change: RESTORE }),
       },
     });
   };
@@ -199,6 +203,14 @@ export function CalendarScreen({
     moveIt(occ, null).catch((error: unknown) =>
       toast({ text: `Couldn't put ${occ.title} back. ${describeError(error).message}` }),
     );
+
+  // Removes an extra class. The sheet asked first, and stays open when it fails.
+  const removeIt = async (occ: Occurrence) => {
+    const id = extraIdOf(occ);
+    if (id === undefined) return;
+    await removeExtra(queryClient, id);
+    toast({ text: `Extra ${occ.title} removed` });
+  };
 
   // The session ended while the screen was open.
   if (isUnauthenticated(calendar.error) || isUnauthenticated(groups.error)) {
@@ -354,6 +366,7 @@ export function CalendarScreen({
           onChange={(change) => queueChange(opened, change)}
           onMove={(move) => moveIt(opened, move)}
           onPutBack={() => void putBack(opened)}
+          onRemove={() => removeIt(opened)}
         />
       )}
       {openedGhost !== null && (

@@ -119,15 +119,17 @@ describe('sheetActions', () => {
     });
   });
 
-  it('offers nothing on an extra class, which has no date of its own to change yet', () => {
+  it('cancels and restores an extra class like any other, and never moves it', () => {
     const extra = occurrence({ key: 'x:o1', originalDate: null, extra: true });
     expect(shown(sheetActions(extra, { attendance: true }, DAY))).toEqual({
       state: null,
-      cancel: [],
+      cancel: ['Prof', 'Me'],
       restore: false,
       changeReason: [],
       move: false,
     });
+    const skipped = { ...cancelled('skipped'), originalDate: null, extra: true };
+    expect(shown(sheetActions(skipped, { attendance: true }, DAY)).restore).toBe(true);
   });
 });
 

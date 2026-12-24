@@ -12,6 +12,7 @@ import type { CancelChange, IanaZone, ISODate, Occurrence, ScheduleGroup } from 
 import { useEffect, useRef, useState } from 'react';
 import { neutralTone, OFFLINE_NOTE_ID, quietButton } from '../components/form-controls.tsx';
 import { Sheet } from '../components/Sheet.tsx';
+import { RemoveExtra } from '../extras/RemoveExtra.tsx';
 import { useSyncStatus } from '../lib/use-sync-status.ts';
 import { MoveForm } from './MoveForm.tsx';
 import { dayTimeLabel, longDayLabel, timeRangeLabel } from './model/format.ts';
@@ -28,6 +29,7 @@ export function OccurrenceSheet({
   onChange,
   onMove,
   onPutBack,
+  onRemove,
 }: {
   /** As the calendar shows it: with any queued change already applied. */
   occurrence: Occurrence;
@@ -49,6 +51,8 @@ export function OccurrenceSheet({
   onMove: (move: Placement) => Promise<void>;
   /** Put a moved one back. A failure is told in a toast, since the sheet closes at once. */
   onPutBack: () => void;
+  /** Remove an extra class for good. Rejects when it didn't work. */
+  onRemove: () => Promise<void>;
 }) {
   const offline = useSyncStatus().state === 'offline';
   const [moving, setMoving] = useState(false);
@@ -74,6 +78,7 @@ export function OccurrenceSheet({
             {longDayLabel(occurrence.date)} · {time}
           </p>
           {occurrence.location && <p>{occurrence.location}</p>}
+          {occurrence.extra && <p>Extra class</p>}
           {slot !== null && <p>Moved from {dayTimeLabel(slot, zone)}</p>}
         </>
       }
@@ -180,6 +185,17 @@ export function OccurrenceSheet({
                   )}
                 </div>
               </div>
+            )}
+
+            {occurrence.extra && (
+              <RemoveExtra
+                title={occurrence.title}
+                offline={offline}
+                onRemove={async () => {
+                  await onRemove();
+                  close();
+                }}
+              />
             )}
 
             <Link

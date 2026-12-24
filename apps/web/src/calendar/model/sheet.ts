@@ -27,7 +27,7 @@ export interface SheetActions {
   restore: CancelChange | null;
   /** The reasons it could switch to, while cancelled in a group that tracks attendance. */
   changeReason: CancelButton[];
-  /** Whether it can be moved: only while it's on. */
+  /** Whether it can be moved: only while it's on. An extra is removed and added again. */
   move: boolean;
 }
 
@@ -66,21 +66,15 @@ const NOTHING: SheetActions = {
  * and nothing else.
  */
 export function sheetActions(
-  occ: Pick<
-    Occurrence,
-    'status' | 'cancelReason' | 'cancelOrigin' | 'holidayLabel' | 'originalDate'
-  >,
+  occ: Pick<Occurrence, 'status' | 'cancelReason' | 'cancelOrigin' | 'holidayLabel' | 'extra'>,
   group: Pick<ScheduleGroup, 'attendance'>,
   day: ISODate,
 ): SheetActions {
-  // An extra has no original date to name it by; changing one arrives with extras in v0.3b.
-  if (occ.originalDate === null) return NOTHING;
-
   if (occ.status !== 'cancelled') {
     return {
       ...NOTHING,
       cancel: group.attendance ? [prof(day), me(day)] : [NOT_TODAY],
-      move: true,
+      move: !occ.extra,
     };
   }
   // A day off did it: only "it's on after all" makes sense, not another reason.
