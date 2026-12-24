@@ -3,8 +3,15 @@
 // and the answer is computed again by core's engine, the same way the
 // calendar computes it.
 
-import { type ISODate, type Occurrence, occurrenceOn, occursOn } from '@tasks/core';
+import {
+  type ISODate,
+  type ModifiedOverride,
+  type Occurrence,
+  occurrenceOn,
+  occursOn,
+} from '@tasks/core';
 import type { UserScope } from '../db/user-scope.ts';
+import { listDaysOffIn } from './days-off.ts';
 import { groupOfSeries } from './groups.ts';
 import { type OccurrenceChanges, setCancellation } from './overrides.ts';
 import { lockChain } from './series.ts';
@@ -30,7 +37,14 @@ export async function changeOccurrence(
   const series = chain.find((piece) => occursOn(piece, originalDate, group));
   if (!series) return undefined;
 
-  const override = await setCancellation(scope, series.id, originalDate, change);
-  // Holidays and days off (`day_exception`) arrive in v0.3b, as in the calendar route.
-  return occurrenceOn({ series, group, override, dayExceptions: [] }, originalDate);
+  const dayExceptions = await listDaysOffIn(scope, { from: originalDate, to: originalDate });
+  const on = (override: ModifiedOverride | undefined) =>
+    occurrenceOn({ series, group, override, dayExceptions }, originalDate);
+
+  // Restore empties the fields, except on a day off: there it says "it's on", so the
+  // day off can't cancel it again. Decided here, since a phone that made the change
+  // offline may not know about the day off.
+  const dayOff = on(undefined)?.cancelOrigin === 'holiday';
+  const status = change.status ?? (dayOff ? 'scheduled' : null);
+  return on(await setCancellation(scope, series.id, originalDate, { ...change, status }));
 }

@@ -50,6 +50,13 @@
       "when": 1798152096179,
       "tag": "0006_one_next_piece",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798153380240,
+      "tag": "0007_days_off",
+      "breakpoints": true
     }
   ]
 }

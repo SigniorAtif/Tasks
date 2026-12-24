@@ -140,6 +140,7 @@ describe('putOccurrence', () => {
     from,
     to,
     occurrences,
+    daysOff: [],
   });
 
   it("puts the server's answer into every cached window that shows it, without refetching", () => {

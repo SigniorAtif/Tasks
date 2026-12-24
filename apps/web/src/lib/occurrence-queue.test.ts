@@ -81,6 +81,7 @@ function setup() {
     from: '2026-10-05',
     to: '2026-10-11',
     occurrences: [DS],
+    daysOff: [],
   });
   client.mount();
   const dropped: DroppedChange[] = [];
@@ -162,7 +163,7 @@ describe('replaying the queue', () => {
     const readWeek = (): Promise<CalendarResponse> => {
       reads += 1;
       const occurrences = reads === 1 ? [DS] : [answerTo(SKIP)];
-      const answer = { from: '2026-10-05', to: '2026-10-11', occurrences };
+      const answer = { from: '2026-10-05', to: '2026-10-11', occurrences, daysOff: [] };
       return new Promise((resolve) => setTimeout(() => resolve(answer), reads === 1 ? 5_000 : 0));
     };
     client.fetchQuery({ queryKey: WEEK, queryFn: readWeek, staleTime: 0 }).catch(() => {});

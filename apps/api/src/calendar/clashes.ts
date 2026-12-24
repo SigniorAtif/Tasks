@@ -15,6 +15,7 @@ import {
   type Series,
 } from '@tasks/core';
 import type { UserScope } from '../db/user-scope.ts';
+import { listDaysOffIn } from './days-off.ts';
 import { listGroups } from './groups.ts';
 import { listOverridesIn } from './overrides.ts';
 import { listSeries } from './series.ts';
@@ -29,8 +30,8 @@ export async function clashesIn(
   // From the evening before: a class that runs past midnight reaches into the first day.
   const wider = { from: dayBefore(window.from), to: window.to };
   const overrides = await listOverridesIn(scope, wider);
-  // Holidays and days off (`day_exception`) arrive later in v0.3b.
-  const occurrences = expand({ groups, series, overrides, dayExceptions: [], window: wider });
+  const dayExceptions = await listDaysOffIn(scope, wider);
+  const occurrences = expand({ groups, series, overrides, dayExceptions, window: wider });
   return findClashes(occurrences, new Set(asked), series, window.from);
 }
 

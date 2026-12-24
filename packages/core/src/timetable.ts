@@ -44,8 +44,8 @@ const WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'] as const satisfies r
 
 // The fields borrow the API's own rules (lengths, defaults, the palette), so a
 // file can never hold something `POST /api/v1/groups` or `/series` would refuse.
-// (The series schema ends in a transform, so its fields live on `.in`.)
-const group = createGroupSchema.shape;
+// (Both schemas end in a transform, so their fields live on `.in`.)
+const group = createGroupSchema.in.shape;
 const series = createSeriesSchema.in.shape;
 
 const isTime = (value: string) => wallTimeSchema.safeParse(value).success;
@@ -167,7 +167,8 @@ export function timetableToRows(
   const seriesRows: CreateSeries[] = [];
   for (const { classes, activeFrom, activeTo, ...fields } of file.groups) {
     const groupId = newId();
-    groups.push({ id: groupId, ...fields, untilDate: activeTo });
+    const observesHolidays = fields.observesHolidays ?? fields.attendance;
+    groups.push({ id: groupId, ...fields, observesHolidays, untilDate: activeTo });
     for (const row of classes) {
       seriesRows.push({
         id: newId(),

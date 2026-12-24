@@ -130,17 +130,23 @@ export const ruleSchema = z.discriminatedUnion('freq', [
  * `POST /api/v1/groups`. A group is a folder: it has no first day, only an
  * optional last day (ADR v0.3).
  */
-export const createGroupSchema = z.object({
-  id: newIdSchema,
-  name: text(80),
-  colorToken: colorTokenSchema.default(DEFAULT_COLOR_TOKEN),
-  /** Last day, inclusive. `null` = open-ended (a semester whose last day isn't known yet). */
-  untilDate: isoDateSchema.nullable().default(null),
-  observesHolidays: z.boolean().default(true),
-  attendance: z.boolean().default(true),
-  attendanceThresholdPct: z.number().int().min(0).max(100).default(75),
-  attendanceTrackingFrom: isoDateSchema.nullable().default(null),
-});
+export const createGroupSchema = z
+  .object({
+    id: newIdSchema,
+    name: text(80),
+    colorToken: colorTokenSchema.default(DEFAULT_COLOR_TOKEN),
+    /** Last day, inclusive. `null` = open-ended (a semester whose last day isn't known yet). */
+    untilDate: isoDateSchema.nullable().default(null),
+    /** Left out, it follows `attendance`: a holiday calls off classes, not a run. */
+    observesHolidays: z.boolean().optional(),
+    attendance: z.boolean().default(true),
+    attendanceThresholdPct: z.number().int().min(0).max(100).default(75),
+    attendanceTrackingFrom: isoDateSchema.nullable().default(null),
+  })
+  .transform(({ observesHolidays, ...group }) => ({
+    ...group,
+    observesHolidays: observesHolidays ?? group.attendance,
+  }));
 
 /**
  * `POST /api/v1/groups/:id/swap`: copies the group into a new one for the next semester,
@@ -278,6 +284,42 @@ export const calendarQuerySchema = z
   });
 
 // ---------------------------------------------------------------------------
+// Days off
+// ---------------------------------------------------------------------------
+
+/** The longest batch of days off: a summer break fits, a wrong year doesn't. */
+export const MAX_DAYS_OFF = 120;
+
+const daysOffFields = z.object({
+  from: isoDateSchema,
+  to: isoDateSchema,
+  /** `not_held` for a holiday, `skipped` for "I'm away". */
+  effect: z.enum(['not_held', 'skipped']),
+});
+
+/** Both days real (each has its own error otherwise), in order, and not too many. */
+function checkDaysOff({ from, to }: { from: string; to: string }, ctx: z.RefinementCtx): void {
+  if (!isRealDate(from) || !isRealDate(to)) return;
+  if (to < from) {
+    ctx.addIssue({ code: 'custom', path: ['to'], message: 'must be on or after the first day' });
+  } else if (daysInclusive(from, to) > MAX_DAYS_OFF) {
+    const message = `can be at most ${MAX_DAYS_OFF} days after the first day`;
+    ctx.addIssue({ code: 'custom', path: ['to'], message });
+  }
+}
+
+/** `GET /api/v1/days-off/preview?from=2026-11-07&to=2026-11-09&effect=not_held`. */
+export const daysOffPreviewSchema = daysOffFields.superRefine(checkDaysOff);
+
+/**
+ * `POST /api/v1/days-off`: one row per day of the range, under the client's `batchId`.
+ * The same `batchId` again replaces the batch, so a retry never makes a second one.
+ */
+export const createDaysOffSchema = daysOffFields
+  .extend({ batchId: newIdSchema, label: text(60) })
+  .superRefine(checkDaysOff);
+
+// ---------------------------------------------------------------------------
 // What a change would hide
 // ---------------------------------------------------------------------------
 
@@ -345,6 +387,7 @@ export type CreateSeries = z.input<typeof createSeriesSchema>;
 export type UpdateSeries = z.input<typeof updateSeriesSchema>;
 export type CalendarQuery = z.input<typeof calendarQuerySchema>;
 export type UpdateOccurrence = z.input<typeof updateOccurrenceSchema>;
+export type CreateDaysOff = z.input<typeof createDaysOffSchema>;
 
 /**
  * A series' impact question as the server reads it: the days as a list, the
