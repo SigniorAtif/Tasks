@@ -27,7 +27,7 @@ import type { z } from 'zod';
 import { series } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
 import { groupOfSeries } from './groups.ts';
-import { moveOverrides } from './overrides.ts';
+import { forgetMoves, moveOverrides } from './overrides.ts';
 import { toSeries } from './rows.ts';
 import { alreadyCreated, type Created, guardedWrite, idTaken, refused } from './writes.ts';
 
@@ -141,7 +141,11 @@ export async function updateSeries(
     corrected.startDate = firstDayOfRule(timing.rule, split.from);
   }
   await write(corrected, [last.id]);
-  return findSeries(scope, last.id);
+  const updated = await findSeries(scope, last.id);
+  if (updated?.rule.freq === 'once' && updated.startDate !== last.startDate) {
+    await forgetMoves(scope, last.id);
+  }
+  return updated;
 }
 
 /** Writes `set`, if there's anything in it, to these pieces. `sent` is what the request changes. */

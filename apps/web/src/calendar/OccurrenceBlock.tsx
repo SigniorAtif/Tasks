@@ -35,8 +35,7 @@ export function OccurrenceBlock({
 }) {
   const { occ } = block;
   const cancelled = occ.status === 'cancelled';
-  // The drawn height, as time-grid.css computes it (less a 2 px gap below).
-  const heightPx = (block.endMin - block.startMin) * pxPerMin - 2;
+  const heightPx = drawnHeight(block, pxPerMin);
   const short = heightPx < SHORT_BLOCK_PX;
   const described = blockDescription(occ, zone, group?.name);
   const description = waiting ? `${described}, waiting to sync` : described;
@@ -103,11 +102,13 @@ export function GhostBlock({
   block,
   zone,
   group,
+  pxPerMin,
   onOpen,
 }: {
   block: Positioned;
   zone: IanaZone;
   group: GridGroup | undefined;
+  pxPerMin: number;
   onOpen: ((occurrence: Occurrence) => void) | undefined;
 }) {
   const { occ } = block;
@@ -118,6 +119,7 @@ export function GhostBlock({
       className="tg-block"
       data-layer={block.layer}
       data-ghost
+      data-short={drawnHeight(block, pxPerMin) < SHORT_BLOCK_PX || undefined}
       data-cut-before={block.continuesBefore || undefined}
       data-cut-after={block.continuesAfter || undefined}
       style={placeOf(block, group)}
@@ -130,6 +132,10 @@ export function GhostBlock({
     </button>
   );
 }
+
+/** A block's height, as time-grid.css computes it (less a 2 px gap below). */
+const drawnHeight = (block: Positioned, pxPerMin: number) =>
+  (block.endMin - block.startMin) * pxPerMin - 2;
 
 /** Where a block sits and its colour, for time-grid.css. */
 const placeOf = (block: Positioned, group: GridGroup | undefined) =>

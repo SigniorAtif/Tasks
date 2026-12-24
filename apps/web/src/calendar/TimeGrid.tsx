@@ -141,6 +141,7 @@ export function TimeGrid({
               const shared = {
                 block,
                 zone,
+                pxPerMin,
                 group: occ.groupId === null ? undefined : groups[occ.groupId],
               };
               return block.ghost ? (
@@ -150,7 +151,6 @@ export function TimeGrid({
                   key={occ.key}
                   {...shared}
                   waiting={waitingKeys?.has(occ.key) ?? false}
-                  pxPerMin={pxPerMin}
                   onOpen={onOpen}
                 />
               );

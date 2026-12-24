@@ -2,13 +2,13 @@
 // request that changes something on the server: it isn't cached like a read,
 // but TanStack Query tracks whether it's running or failed, and what to do
 // once it worked. Usually that's marking the cached reads the change makes out
-// of date ("invalidating" them), so they're fetched again. A change to one
-// occurrence instead gets the occurrence back and puts it straight into the
-// cached calendar weeks, with no refetch.
+// of date ("invalidating" them), so they're fetched again. A cancel or
+// restore of one occurrence instead gets the occurrence back and puts it
+// straight into the cached calendar weeks, with no refetch.
 //
 // Writes are online-only (D-048): nothing is queued while offline, and the
-// screens disable their buttons instead. The one exception is a change to one
-// occurrence, which is queued (occurrence-queue.ts) so it works with no signal.
+// screens disable their buttons instead. The one exception is the cancel or
+// restore of one occurrence, which is queued (occurrence-queue.ts) so it works with no signal.
 
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -149,11 +149,11 @@ export function changeOccurrence({
 export async function moveOccurrence(
   queryClient: QueryClient,
   { occurrence, move }: { occurrence: Occurrence; move: Placement | null },
-): Promise<void> {
+): Promise<Occurrence> {
   const { seriesId, originalDate } = occurrence;
   if (originalDate === null) throw new Error('An extra has no original date to move it by');
   try {
-    await changeOccurrence({ seriesId, originalDate, change: { move } });
+    return await changeOccurrence({ seriesId, originalDate, change: { move } });
   } finally {
     await queryClient.invalidateQueries({ queryKey: ['calendar'] });
   }
@@ -165,11 +165,16 @@ export async function moveOccurrence(
  * nothing is fetched again.
  */
 export function putOccurrence(queryClient: QueryClient, occurrence: Occurrence): void {
+  const replaced = (list: Occurrence[]) =>
+    list.map((o) => (o.key === occurrence.key ? occurrence : o));
   queryClient.setQueriesData<CalendarResponse>({ queryKey: ['calendar'] }, (window) => {
-    if (!window?.occurrences.some((o) => o.key === occurrence.key)) return window;
+    // A moved one can be in two weeks: where it is, and the mark where it was.
+    const shown = [...(window?.occurrences ?? []), ...(window?.ghosts ?? [])];
+    if (!window || !shown.some((o) => o.key === occurrence.key)) return window;
     return {
       ...window,
-      occurrences: window.occurrences.map((o) => (o.key === occurrence.key ? occurrence : o)),
+      occurrences: replaced(window.occurrences),
+      ghosts: replaced(window.ghosts),
     };
   });
 }

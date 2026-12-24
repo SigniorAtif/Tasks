@@ -249,6 +249,12 @@
   background: transparent;
 }
 
+/* Even a short one says so: the title gives way first. */
+.tg-block[data-ghost] .tg-tag {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
 .tg-block[data-ghost]:hover {
   background-color: color-mix(in oklab, var(--c) 8%, transparent);
 }

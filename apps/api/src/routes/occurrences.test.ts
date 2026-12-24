@@ -15,6 +15,7 @@ import {
   calendarTestApp,
   groupBody,
   json,
+  newId,
   seriesBody,
   signIn,
 } from '../test/calendar.ts';
@@ -405,6 +406,24 @@ describe('moving one occurrence', () => {
 
     await client.patch(`/api/v1/series/${ds.id}`, { untilDate: '2026-10-06' });
     expect(await onCalendar(client, ds.id, WEDNESDAY, SATURDAY)).toBeDefined();
+  });
+
+  it('gives way when a one-off gets a new date: it happens once', async () => {
+    const { client } = await withTimetable();
+    const once = { rule: { freq: 'once' as const }, startDate: '2026-11-05', untilDate: null };
+    const body = seriesBody(null, { ...once, id: newId(), title: 'Dentist', colorToken: 'red' });
+    const dentist = await json<Series>(await client.post('/api/v1/series', body));
+    await client.patch(occurrencePath(dentist.id, '2026-11-05'), move('2026-11-07'));
+    const path = `/api/v1/series/${dentist.id}`;
+    // A new time leaves the move alone.
+    await client.patch(path, { startTime: '16:00' });
+    expect((await week(client, '2026-11-07', '2026-11-07')).occurrences).toHaveLength(1);
+
+    await client.patch(path, { startDate: '2026-11-10', untilDate: '2026-11-10' });
+    const { occurrences } = await week(client, '2026-11-02', '2026-11-15');
+    expect(occurrences.filter((o) => o.title === 'Dentist').map((o) => o.date)).toEqual([
+      '2026-11-10',
+    ]);
   });
 
   it('goes with the piece that takes over when the class is split', async () => {

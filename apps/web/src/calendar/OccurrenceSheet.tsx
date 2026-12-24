@@ -9,7 +9,7 @@
 
 import { Link } from '@tanstack/react-router';
 import type { CancelChange, IanaZone, ISODate, Occurrence, ScheduleGroup } from '@tasks/core';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { neutralTone, OFFLINE_NOTE_ID, quietButton } from '../components/form-controls.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { useSyncStatus } from '../lib/use-sync-status.ts';
@@ -27,6 +27,7 @@ export function OccurrenceSheet({
   onClose,
   onChange,
   onMove,
+  onPutBack,
 }: {
   /** As the calendar shows it: with any queued change already applied. */
   occurrence: Occurrence;
@@ -42,13 +43,22 @@ export function OccurrenceSheet({
   /** An action was tapped: queue this change. The sheet then closes itself. */
   onChange: (change: CancelChange) => void;
   /**
-   * Move it, or put it back with `null`. Rejects when the server says no: the form shows
-   * why. The sheet closes itself once it worked.
+   * Move it. Rejects when the server says no: the form shows why. The sheet closes itself
+   * once it worked.
    */
-  onMove: (move: Placement | null) => Promise<void>;
+  onMove: (move: Placement) => Promise<void>;
+  /** Put a moved one back. A failure is told in a toast, since the sheet closes at once. */
+  onPutBack: () => void;
 }) {
   const offline = useSyncStatus().state === 'offline';
   const [moving, setMoving] = useState(false);
+  // Back from the Move form, the focus returns to the button that opened it.
+  const wasMoving = useRef(false);
+  const moveButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!moving && wasMoving.current) moveButton.current?.focus();
+    wasMoving.current = moving;
+  }, [moving]);
 
   const actions = group ? sheetActions(occurrence, group, today) : null;
 
@@ -144,8 +154,10 @@ export function OccurrenceSheet({
                 )}
                 <div className="grid auto-cols-fr grid-flow-col gap-2">
                   <button
+                    ref={moveButton}
                     type="button"
-                    disabled={offline}
+                    // The server refuses it until it has the restore that waits.
+                    disabled={offline || waiting}
                     aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
                     onClick={() => setMoving(true)}
                     className={`${quietButton} ${neutralTone}`}
@@ -158,8 +170,7 @@ export function OccurrenceSheet({
                       disabled={offline}
                       aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
                       onClick={() => {
-                        // Not awaited: a failure is told in a toast.
-                        void onMove(null).catch(() => {});
+                        onPutBack();
                         close();
                       }}
                       className={`${quietButton} ${neutralTone}`}

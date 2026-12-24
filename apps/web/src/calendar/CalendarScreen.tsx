@@ -139,6 +139,11 @@ export function CalendarScreen({
     [calendar.data, queued],
   );
 
+  const ghosts = useMemo(
+    () => withQueuedChanges(calendar.data?.ghosts ?? NO_OCCURRENCES, queued).occurrences,
+    [calendar.data, queued],
+  );
+
   const notes = useMemo(() => dayNotes(calendar.data?.daysOff ?? []), [calendar.data]);
   const dayNote = view === 'day' ? notes[anchor] : undefined;
 
@@ -176,16 +181,18 @@ export function CalendarScreen({
 
   // Moves it, or puts it back, and offers Undo, which places it where it was before.
   const moveIt = async (occ: Occurrence, move: Placement | null) => {
-    await moveOccurrence(queryClient, { occurrence: occ, move });
+    const now = await moveOccurrence(queryClient, { occurrence: occ, move });
     const before = occ.moved || occ.slot !== null ? placementOf(occ) : null;
     const undo = () =>
       void moveOccurrence(queryClient, { occurrence: occ, move: before }).catch(() =>
-        toast({ text: `Couldn't undo that. ${occ.title} is still where you put it.` }),
+        toast({ text: `Couldn't undo that. Check ${occ.title} on the calendar.` }),
       );
+    const back = now.status === 'cancelled' ? `is back: ${statusLabel(now)}` : 'is back';
     toast({
-      text: move === null ? `${occ.title} is back` : `${occ.title} moved to ${dayLabel(move.date)}`,
-      // A cancelled class can go back to its slot, but can't be moved out of it again.
-      ...(occ.status === 'scheduled' && { action: { label: 'Undo', onClick: undo } }),
+      text: `${occ.title} ${move === null ? back : `moved to ${dayLabel(move.date)}`}`,
+      // Back in its slot it can be cancelled, by hand or by a day off, and a cancelled
+      // class can't be moved out again.
+      ...(now.status === 'scheduled' && { action: { label: 'Undo', onClick: undo } }),
     });
   };
   const putBack = (occ: Occurrence) =>
@@ -320,7 +327,7 @@ export function CalendarScreen({
           days={days}
           zone={zone}
           occurrences={shown.occurrences}
-          ghosts={calendar.data?.ghosts}
+          ghosts={ghosts}
           waitingKeys={shown.waitingKeys}
           groups={groupsById}
           dayNotes={notes}
@@ -345,7 +352,8 @@ export function CalendarScreen({
           today={quipDay}
           onClose={() => setOpened(null)}
           onChange={(change) => queueChange(opened, change)}
-          onMove={(move) => (move === null ? putBack(opened) : moveIt(opened, move))}
+          onMove={(move) => moveIt(opened, move)}
+          onPutBack={() => void putBack(opened)}
         />
       )}
       {openedGhost !== null && (

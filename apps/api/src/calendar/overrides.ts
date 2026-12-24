@@ -154,10 +154,27 @@ export async function setOverride(
 }
 
 /**
+ * Undoes every move of this series' occurrences, for a one-off that got a new date: it
+ * happens once, so it can't also be where it was moved to before.
+ */
+export async function forgetMoves(scope: UserScope, seriesId: string): Promise<void> {
+  const ofSeries = and(
+    eq(occurrenceOverride.userId, scope.userId),
+    eq(occurrenceOverride.seriesId, seriesId),
+    eq(occurrenceOverride.kind, 'modified'),
+  );
+  await scope.tx
+    .update(occurrenceOverride)
+    .set({ newDate: null, newStartTime: null, durationMin: null })
+    .where(ofSeries);
+  await scope.tx.delete(occurrenceOverride).where(and(ofSeries, saysNothing));
+}
+
+/**
  * Hands overrides from one piece of a split series to another. With `since`, those of the
  * occurrences from that day on, for the piece that continues it. Those on days the new
- * timing never produces go too: they're hidden there, and show again if the old timing
- * comes back. Extras stay: they have a date of their own, which a split doesn't touch.
+ * timing never produces go too: moves still show, and the others are hidden there until the
+ * old timing comes back. Extras stay: they have a date of their own, which a split doesn't touch.
  * Without `since`, every one, extras too, for a piece that is about to go.
  */
 export async function moveOverrides(

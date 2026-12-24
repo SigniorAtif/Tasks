@@ -144,6 +144,16 @@ describe('putOccurrence', () => {
     daysOff: [],
   });
 
+  it('also replaces the mark a moved class left in another week', () => {
+    const client = new QueryClient();
+    const moved = occurrence({ date: '2026-10-14', moved: true });
+    const key = ['calendar', '2026-10-05', '2026-10-11'];
+    client.setQueryData(key, { ...week('2026-10-05', '2026-10-11', []), ghosts: [moved] });
+    const cancelled = { ...moved, status: 'cancelled' as const };
+    putOccurrence(client, cancelled);
+    expect(client.getQueryData<CalendarResponse>(key)?.ghosts).toEqual([cancelled]);
+  });
+
   it("puts the server's answer into every cached window that shows it, without refetching", () => {
     const client = new QueryClient();
     const other = occurrence({ key: 's:2026-10-07', date: '2026-10-07' });
