@@ -67,6 +67,7 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 5. The fourth slice: [[Days off]]: one row per day, an engine run twice to get a preview, and a Restore that means something else on a holiday.
 6. The fifth slice: [[Moving one class]]: a class that stays where you put it, and the mark it leaves behind.
 7. The sixth slice: [[Extra classes]]: a class no rule makes, why it has an id of its own, and a create that a retry corrects.
+8. The seventh slice: [[Notes on one class]]: a text box with no Save button, and a queue where only the newest version waits.
 
 ## Foundations, in order (bottom-up)
 

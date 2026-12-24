@@ -88,7 +88,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 |---|---|---|
 | daemon (`dockerd`) | A background service; Docker's does the real work, the `docker` command just asks it | [[Containers and images]] |
 | day boundary (`dayBoundary`) | The wall time your day starts at: midnight by default (04:00 until migration `0004`); set later, a late night still counts as yesterday (D-035) | [[The user's day]] |
-| debounce | Wait until something stops happening, then act once; our notes save a second after the typing stops, not on every key | [[Swap, days off and series choices]] |
+| debounce | Wait until something stops happening, then act once; our notes save a second after the typing stops, not on every key | [[Notes on one class]], [[Swap, days off and series choices]] |
 | default deny | With RLS on, a row is hidden unless a policy lets it through; no policy, or no user set, means no rows | [[Row-level security]] |
 | default parameter | The value an argument takes when the caller leaves it out: `epochMs = Date.now()` | [[The user's day]] |
 | defence in depth | Two independent guards on the same risk, so one bug isn't enough (app filters plus RLS) | [[Row-level security]] |
@@ -321,7 +321,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | SQLSTATE | Postgres' five-character error code, stable unlike the message: `23505` unique, `23503` foreign key, `23514` check, `42501` not allowed | [[Calendar API]] |
 | `sr-only` | A Tailwind class that hides text from the eye and leaves it for screen readers | [[Quips]] |
 | SSH | Encrypted remote login; the deploy job uses it to run `deploy.sh` on the server | [[Deploy and CI]] |
-| SSRF | Server-side request forgery: tricking a server that fetches URLs into reaching places only it can see; our notes' links are never fetched | [[Swap, days off and series choices]] |
+| SSRF | Server-side request forgery: tricking a server that fetches URLs into reaching places only it can see; our notes' links are never fetched | [[Notes on one class]], [[Swap, days off and series choices]] |
 | `staleTime` | How long TanStack Query treats an answer as fresh and won't refetch it; the calendar uses a minute. An invalidated answer is stale whatever its age | [[Calendar grid]], [[Server state and caching]], [[Offline reads]] |
 | status code | The 3-digit result of a request (200, 401, 404, 500) | [[HTTP basics]] |
 | `steal` (Web Locks) | Take a lock from its holder at once; the holder's request rejects, and its code must notice and stop | [[Web Locks and BroadcastChannel]] |

@@ -114,11 +114,10 @@ After the write, the route doesn't build the answer by hand. It asks the engine:
   // …
   const restored = on(before && { ...before, status: null, cancelReason: null });
   const status = change.status ?? (restored?.cancelOrigin === 'holiday' ? 'scheduled' : null);
-  const cancelReason = change.cancelReason ?? null;
-  return on(await setOverride(scope, series.id, originalDate, { status, cancelReason }));
+  return write({ status, cancelReason: change.cancelReason ?? null });
 ```
 
-`on(override)` is a small helper that calls core's `occurrenceOn` for this class and date. (The lines about `restored` matter only on a holiday: [[Days off]].) `occurrenceOn` runs the same layers `expand()` runs, for one date. So the answer is byte for byte what `GET /api/v1/calendar` would show, and a test checks exactly that, including for an occurrence moved to another day.
+`write` saves the fields and hands the row that comes back to `on`. `on(override)` is a small helper that calls core's `occurrenceOn` for this class and date. (The lines about `restored` matter only on a holiday: [[Days off]].) `occurrenceOn` runs the same layers `expand()` runs, for one date. So the answer is byte for byte what `GET /api/v1/calendar` would show, and a test checks exactly that, including for an occurrence moved to another day.
 
 The phone then puts that answer straight into its cache, in every cached week that shows it. The queued change's `onSuccess` calls this ([[Offline cancels]]):
 
