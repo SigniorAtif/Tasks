@@ -6,6 +6,7 @@ import { queryOptions } from '@tanstack/react-query';
 import {
   type CalendarResponse,
   type DateWindow,
+  type DaysOffList,
   type GroupList,
   type Healthz,
   type Me,
@@ -43,6 +44,12 @@ export const groupsQuery = queryOptions({
 export const seriesListQuery = queryOptions({
   queryKey: ['series'],
   queryFn: ({ signal }) => apiGet<SeriesList>(paths.series, { signal }),
+});
+
+/** Every day off, for the screen that lists them. The calendar carries its own weeks'. */
+export const daysOffQuery = queryOptions({
+  queryKey: ['days-off'],
+  queryFn: ({ signal }) => apiGet<DaysOffList>(paths.daysOff, { signal }),
 });
 
 /**

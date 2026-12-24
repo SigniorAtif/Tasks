@@ -92,7 +92,7 @@ describe('statusLabel and blockDescription', () => {
       cancelOrigin: 'holiday',
       holidayLabel: 'Holiday (example)',
     });
-    expect(statusLabel(holiday)).toBe('Cancelled');
+    expect(statusLabel(holiday)).toBe('Holiday (example)');
     expect(blockDescription(holiday, ist)).toBe(
       'Data Structures, 10:00–11:00 AM, cancelled: Holiday (example)',
     );

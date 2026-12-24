@@ -64,7 +64,10 @@ const NOTHING: SheetActions = { state: null, cancel: [], restore: null, changeRe
  * and nothing else.
  */
 export function sheetActions(
-  occ: Pick<Occurrence, 'status' | 'cancelReason' | 'originalDate'>,
+  occ: Pick<
+    Occurrence,
+    'status' | 'cancelReason' | 'cancelOrigin' | 'holidayLabel' | 'originalDate'
+  >,
   group: Pick<ScheduleGroup, 'attendance'>,
   day: ISODate,
 ): SheetActions {
@@ -74,6 +77,10 @@ export function sheetActions(
   if (occ.status !== 'cancelled') {
     return { ...NOTHING, cancel: group.attendance ? [prof(day), me(day)] : [NOT_TODAY] };
   }
+  // A day off did it: only "it's on after all" makes sense, not another reason.
+  if (occ.cancelOrigin === 'holiday') {
+    return { ...NOTHING, state: dayOffInWords(occ), restore: RESTORE };
+  }
   return {
     state: reasonInWords(occ.cancelReason, group.attendance),
     cancel: [],
@@ -82,6 +89,11 @@ export function sheetActions(
       ? [prof(day), me(day)].filter((b) => b.change.cancelReason !== occ.cancelReason)
       : [],
   };
+}
+
+/** "Holiday: Diwali" or "Away: Trip home". */
+function dayOffInWords(occ: Pick<Occurrence, 'cancelReason' | 'holidayLabel'>): string {
+  return `${occ.cancelReason === 'skipped' ? 'Away' : 'Holiday'}: ${occ.holidayLabel ?? ''}`;
 }
 
 function reasonInWords(reason: CancelReason | null, attendance: boolean): string {
