@@ -91,7 +91,7 @@ function dayOffFor(
   date: ISODate,
 ): DayException | undefined {
   const day = days.get(date);
-  return (g?.observesHolidays ? day?.not_held : undefined) ?? day?.skipped;
+  return (dayOffHits('not_held', g) ? day?.not_held : undefined) ?? day?.skipped;
 }
 ```
 

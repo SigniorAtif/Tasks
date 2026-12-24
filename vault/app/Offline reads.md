@@ -128,7 +128,13 @@ async function startApp() {
 
 *From `apps/web/src/lib/persist.ts` (shortened):*
 ```ts
-const PERSISTED_KEYS: ReadonlySet<unknown> = new Set(['me', 'groups', 'series', 'calendar']);
+const PERSISTED_KEYS: ReadonlySet<unknown> = new Set([
+  'me',
+  'groups',
+  'series',
+  'days-off',
+  'calendar',
+]);
 // …
 export function shouldPersistQuery(
   query: Pick<Query, 'queryKey' | 'state'>,

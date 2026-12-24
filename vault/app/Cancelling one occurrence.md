@@ -111,12 +111,13 @@ After the write, the route doesn't build the answer by hand. It asks the engine:
 
 *From `apps/api/src/calendar/occurrences.ts`:*
 ```ts
-  const override = await setCancellation(scope, series.id, originalDate, change);
-  // Holidays and days off (`day_exception`) arrive in v0.3b, as in the calendar route.
-  return occurrenceOn({ series, group, override, dayExceptions: [] }, originalDate);
+  // …
+  const dayOff = on(undefined)?.cancelOrigin === 'holiday';
+  const status = change.status ?? (dayOff ? 'scheduled' : null);
+  return on(await setCancellation(scope, series.id, originalDate, { ...change, status }));
 ```
 
-`occurrenceOn` runs the same layers `expand()` runs, for one date. So the answer is byte for byte what `GET /api/v1/calendar` would show, and a test checks exactly that, including for an occurrence moved to another day.
+`on(override)` is a small helper that calls core's `occurrenceOn` for this class and date. (The two lines about `dayOff` matter only on a holiday: [[Days off]].) `occurrenceOn` runs the same layers `expand()` runs, for one date. So the answer is byte for byte what `GET /api/v1/calendar` would show, and a test checks exactly that, including for an occurrence moved to another day.
 
 The phone then puts that answer straight into its cache, in every cached week that shows it. The queued change's `onSuccess` calls this ([[Offline cancels]]):
 
