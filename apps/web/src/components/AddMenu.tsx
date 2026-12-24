@@ -33,6 +33,7 @@ export function AddMenu() {
       >
         <Link to="/series/new" className={itemClass}>
           Add a class
+          {offline && <NeedsConnection />}
         </Link>
         <Link to="/extras/new" className={itemClass}>
           Add extra class…
