@@ -59,15 +59,36 @@ export interface SeriesChangeWarnings {
   firstDay?: string | undefined;
   lastDay?: string | undefined;
   timing?: string | undefined;
+  group?: string | undefined;
 }
 
-/** The warning for each part of `ask` that hides something. */
+/**
+ * The warning for each part of `ask` that hides something. When the edit makes the
+ * class happen `once`, that's a single warning, under its only date.
+ */
 export function seriesChangeWarnings(
   impact: SeriesImpact,
   ask: SeriesImpactQuery,
+  once = false,
 ): SeriesChangeWarnings {
-  const { firstDay, lastDay, byDay } = ask;
+  const { firstDay, lastDay, byDay, groupId } = ask;
   const warnings: SeriesChangeWarnings = {};
+  if (groupId !== undefined) {
+    warnings.group = warning(
+      impact.changesAfterGroup,
+      "after this group's last day",
+      'The old group',
+    );
+  }
+  if (once) {
+    const { changesBefore, changesAfter, changesOffTiming } = impact;
+    warnings.firstDay = warning(
+      changesBefore + changesAfter + changesOffTiming,
+      'on other days',
+      'Undoing this edit',
+    );
+    return warnings;
+  }
   if (firstDay !== undefined) {
     const lines = [
       warning(impact.changesBefore, `before ${dateLabel(firstDay)}`, 'An earlier date'),
@@ -122,8 +143,9 @@ export function useHasHistory(rowPath: string | null): boolean | undefined {
 export function useSeriesChangeWarnings(
   rowPath: string | null,
   ask: SeriesImpactQuery | undefined,
+  once: boolean,
 ): SeriesChangeWarnings {
   const { data } = useQuery(impactQuery<SeriesImpact>(rowPath, ask));
   if (data === undefined || ask === undefined) return {};
-  return seriesChangeWarnings(data, ask);
+  return seriesChangeWarnings(data, ask, once);
 }

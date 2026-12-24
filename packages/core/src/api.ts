@@ -5,8 +5,9 @@
 // Rules for changing this file inside /api/v1: only add things (new fields,
 // new codes). Clients ignore fields they don't know and treat an unknown error
 // code like `internal_error`.
-// One exception so far: ADR v0.3 removed the group's `activeFrom`, `activeTo` and
-// `archivedAt`, while the only client was our PWA, served from the same image.
+// Two exceptions so far, both while the only client was our PWA, served from the
+// same image. ADR v0.3 removed the group's `activeFrom`, `activeTo` and `archivedAt`.
+// ADR v0.3b let `groupId` be `null` and gave the rule a kind with no `interval`.
 
 import type {
   IanaZone,
@@ -133,15 +134,17 @@ export interface Impact {
 }
 
 /**
- * A series' answer, which can also weigh a new first day (`?firstDay=`) and a new
- * timing (`?byDay=&interval=`). Each change is counted once, by the date it shows
+ * A series' answer, which can also weigh a new first day (`?firstDay=`), a new group
+ * (`?groupId=`) and a new timing (`?byDay=&interval=`). Each change is counted once, by the date it shows
  * on, so the form can word each warning.
  */
 export interface SeriesImpact extends Impact {
   /** Before a later `firstDay`: "1 change before 1 Oct will stop showing". 0 without one. */
   changesBefore: number;
+  /** After the last day of the group in `groupId`, within the class's own. 0 without one. */
+  changesAfterGroup: number;
   /**
-   * Between the two, on a day the class no longer meets: one the new timing doesn't
+   * Between those, on a day the class no longer meets: one the new timing doesn't
    * produce, or, every 2 or more weeks, one a new first day moves it off (its weeks
    * count from the first day's week). 0 without either. From v0.3b a new timing
    * applies from a chosen day (ADR v0.3b), and this counts only the changes from then on.

@@ -119,6 +119,11 @@ describe('starting values', () => {
       expect(blankValues(TODAY, [sem3], series).startDate).toBe('2027-01-04');
     });
 
+    it('leaves out one-offs: an orientation day is not when the classes start', () => {
+      const orientation: Series = { ...startingOn('2026-12-28'), rule: { freq: 'once' } };
+      expect(suggestedFirstDay(GROUP_ID, [...series, orientation], TODAY)).toBe('2027-01-04');
+    });
+
     it('counts a series starting today', () => {
       expect(suggestedFirstDay(GROUP_ID, [...series, startingOn(TODAY)], TODAY)).toBe(TODAY);
     });
@@ -238,7 +243,7 @@ describe('a class in no group', () => {
     expect(valuesFromSeries(saved)).toMatchObject({ groupId: NO_GROUP, colorToken: 'pink' });
   });
 
-  it('moves in and out of a group with the colour going along', () => {
+  it('changes group with the colour going along', () => {
     const inGroup = valuesFromSeries(lab);
     expect(changedFields({ ...inGroup, groupId: NO_GROUP }, inGroup, NO_GROUP)).toEqual({
       groupId: null,
@@ -267,7 +272,7 @@ describe('a one-off', () => {
     expect(checkCreateSeries(body)).toEqual({ fields: {}, other: [] });
   });
 
-  it('moves to another day with both dates', () => {
+  it('gets another day with both dates', () => {
     const initial = valuesFromSeries(dentist);
     expect(initial).toMatchObject({ interval: NEVER, untilDate: '' });
     expect(changedFields(initial, initial, GROUP_ID)).toEqual({});
@@ -305,6 +310,15 @@ describe('what the impact read is asked about an edit', () => {
       byDay: ['TH'],
       interval: 1,
     });
+  });
+
+  it('asks about another group, but not about a new one or none, which end nothing', () => {
+    const initial = valuesFromSeries(lab);
+    expect(impactAsk({ ...initial, groupId: archived.id }, initial)).toEqual({
+      groupId: archived.id,
+    });
+    expect(impactAsk({ ...initial, groupId: NEW_GROUP }, initial)).toBeUndefined();
+    expect(impactAsk({ ...initial, groupId: NO_GROUP }, initial)).toBeUndefined();
   });
 
   it('asks nothing about a change that hides nothing or is not filled in', () => {

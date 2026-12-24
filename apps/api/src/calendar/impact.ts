@@ -57,7 +57,7 @@ export async function groupImpact(
 }
 
 /**
- * What giving one series a new last day, first day or weekly timing would hide,
+ * What giving one series a new last day, first day, group or weekly timing would hide,
  * and whether deleting it would lose anything. `today` is the user's day.
  * `undefined` if there's no such series.
  */
@@ -70,11 +70,14 @@ export async function seriesImpact(
   const series = await findSeries(scope, id);
   if (!series) return undefined;
   const group = await groupOfSeries(scope, series);
-  const groups = group ? [group] : [];
+  // A group that isn't the user's changes nothing here: saving it is what gets refused.
+  const newGroup = ask.groupId === undefined ? undefined : await findGroup(scope, ask.groupId);
+  const nextGroup = newGroup ?? group;
   const overrides = await listOverridesOf(scope, [id]);
   const { byDay, interval } = ask;
   const next = {
     ...series,
+    groupId: nextGroup?.id ?? null,
     startDate: ask.firstDay ?? series.startDate,
     untilDate: ask.lastDay ?? series.untilDate,
     rule:
@@ -82,13 +85,20 @@ export async function seriesImpact(
         ? series.rule
         : { freq: 'weekly' as const, interval, byDay },
   };
-  const hidden = stopShowing(overrides, { groups, series: [series] }, { groups, series: [next] });
+  const hidden = stopShowing(
+    overrides,
+    { groups: group ? [group] : [], series: [series] },
+    { groups: nextGroup ? [nextGroup] : [], series: [next] },
+  );
+  const groupEnds = nextGroup?.untilDate ?? null;
 
   // Each change once, by the date it shows on: before the new first day, after
-  // the new last day, or else on a day the new timing doesn't produce.
+  // the new last day, after the new group's, or else on a day the new timing
+  // doesn't produce.
   const counts: SeriesImpact = {
     changesAfter: 0,
     changesBefore: 0,
+    changesAfterGroup: 0,
     changesOffTiming: 0,
     hasHistory: overrides.length > 0 || metBefore(series, group, today),
   };
@@ -96,6 +106,7 @@ export async function seriesImpact(
     const date = o.kind === 'extra' ? o.newDate : o.originalDate;
     if (date < next.startDate) counts.changesBefore += 1;
     else if (next.untilDate !== null && date > next.untilDate) counts.changesAfter += 1;
+    else if (groupEnds !== null && date > groupEnds) counts.changesAfterGroup += 1;
     else counts.changesOffTiming += 1;
   }
   return counts;

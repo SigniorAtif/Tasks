@@ -186,7 +186,7 @@ const seriesFields = {
   rule: ruleSchema,
   /** The first day it can happen, and the anchor for "every N weeks". */
   startDate: isoDateSchema,
-  /** The last day it can happen, inclusive. `null` = until its group ends. */
+  /** The last day it can happen, inclusive. `null` = until its group ends, if it's in one. */
   untilDate: isoDateSchema.nullable(),
   startTime: wallTimeSchema,
   /** Up to a whole day. */
@@ -267,11 +267,13 @@ export const impactQuerySchema = z.object({ lastDay: isoDateSchema.optional() })
  * `GET /api/v1/series/:id/impact`: a series can also be asked about a new first day
  * (`?firstDay=2026-10-01`), since moving it later hides what came before, and a new
  * weekly timing (`?byDay=MO,FR&interval=2`, always the two together), which hides
- * what was on the days it no longer produces.
+ * what was on the days it no longer produces. A new group (`?groupId=`) hides what
+ * comes after that group's last day.
  */
 export const seriesImpactQuerySchema = impactQuerySchema
   .extend({
     firstDay: isoDateSchema.optional(),
+    groupId: idSchema.optional(),
     byDay: z
       .string()
       .transform((days) => days.split(','))

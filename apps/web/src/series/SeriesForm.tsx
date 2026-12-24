@@ -139,11 +139,7 @@ export function SeriesForm({
           today,
           groups.find((g) => g.id === values.groupId),
         );
-  const warnings = useSeriesChangeWarnings(rowPath, impactAsk(values, initial));
-  // A one-off has one date, so both ends' warnings are about it.
-  const dayWarning = once
-    ? [warnings.firstDay, warnings.lastDay].filter(Boolean).join(' ') || undefined
-    : warnings.firstDay;
+  const warnings = useSeriesChangeWarnings(rowPath, impactAsk(values, initial), once);
   const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
   const hasHistory = useHasHistory(rowPath);
 
@@ -193,7 +189,7 @@ export function SeriesForm({
     setArchiving(false);
   }
 
-  /** Checks and sends `next`, then goes back to the calendar. */
+  /** Checks and sends `next`, then goes to `back`. */
   async function submit(next: SeriesFormValues) {
     if (busy || !online) return;
     reset();
@@ -308,6 +304,7 @@ export function SeriesForm({
         label={LABELS.groupId}
         hint={values.groupId === NO_GROUP ? HINTS.noGroup : undefined}
         error={errors.groupId}
+        warning={warnings.group ?? ''}
       >
         <select
           id="series-group"
@@ -318,6 +315,7 @@ export function SeriesForm({
           {...describedBy('series-group', {
             hint: values.groupId === NO_GROUP ? HINTS.noGroup : undefined,
             error: errors.groupId,
+            warning: warnings.group,
           })}
         >
           {choices.map((group) => (
@@ -463,8 +461,8 @@ export function SeriesForm({
         <Field
           id="series-start-date"
           label={once ? 'Day' : LABELS.startDate}
-          error={errors.startDate}
-          warning={dayWarning ?? ''}
+          error={once ? errors.startDate?.replace(LABELS.startDate, 'Day') : errors.startDate}
+          warning={warnings.firstDay ?? ''}
         >
           <input
             id="series-start-date"
@@ -475,7 +473,7 @@ export function SeriesForm({
             className={inputClass}
             {...describedBy('series-start-date', {
               error: errors.startDate,
-              warning: dayWarning,
+              warning: warnings.firstDay,
             })}
           />
         </Field>

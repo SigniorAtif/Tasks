@@ -140,11 +140,11 @@ export function selectableGroups(
 }
 
 /** Where each series sits and when it starts: all a first-day suggestion needs. */
-export type SeriesFirstDays = readonly Pick<Series, 'groupId' | 'startDate'>[];
+export type SeriesFirstDays = readonly Pick<Series, 'groupId' | 'startDate' | 'rule'>[];
 
 /**
  * The first day a new series in this group suggests: the earliest first day of a
- * series already in it that is still to come, else today. Adding a semester's
+ * repeating series already in it that is still to come, else today. Adding a semester's
  * twenty classes then means typing its first day once.
  */
 export function suggestedFirstDay(
@@ -153,7 +153,7 @@ export function suggestedFirstDay(
   today: ISODate,
 ): ISODate {
   const upcoming = seriesList
-    .filter((s) => s.groupId === groupId && s.startDate >= today)
+    .filter((s) => s.groupId === groupId && s.rule.freq !== 'once' && s.startDate >= today)
     .map((s) => s.startDate)
     .sort();
   return upcoming[0] ?? today;
@@ -327,18 +327,20 @@ export function changedFields(
 }
 
 /**
- * What the series impact read is asked about an edit: the first day, last day
- * and timing Save would send, the three changes that can hide cancels. A cleared
- * last day hides nothing, and an empty first day or no days isn't a change yet.
+ * What the series impact read is asked about an edit: the first day, last day,
+ * timing and group Save would send, the four changes that can hide cancels. A
+ * cleared last day, a new group or none hides nothing, and an empty first day or
+ * no days isn't a change yet.
  */
 export function impactAsk(
   values: SeriesFormValues,
   initial: SeriesFormValues,
 ): SeriesImpactQuery | undefined {
-  const { startDate, untilDate, rule } = changedFields(values, initial, values.groupId);
+  const { startDate, untilDate, rule, groupId } = changedFields(values, initial, values.groupId);
   const ask: SeriesImpactQuery = {};
   if (startDate) ask.firstDay = startDate;
   if (untilDate) ask.lastDay = untilDate;
+  if (groupId && groupId !== NEW_GROUP) ask.groupId = groupId;
   if (rule?.freq === 'weekly' && rule.byDay.length > 0) {
     ask.byDay = rule.byDay;
     ask.interval = rule.interval;
