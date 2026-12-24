@@ -12,7 +12,7 @@ import {
   SaveRow,
 } from '../components/form-controls.tsx';
 import { useToast } from '../components/toast-context.ts';
-import { ApiError, apiGet, describeSaveError, type ErrorText } from '../lib/api.ts';
+import { ApiError, apiGet, describeSaveError } from '../lib/api.ts';
 import { hasProblems } from '../lib/form-problems.ts';
 import { useHiddenChangesWarning } from '../lib/impact.ts';
 import { newId, undoSwap, useSwapGroup } from '../lib/mutations.ts';
@@ -51,8 +51,9 @@ export function SwapForm({ group, today }: { group: ScheduleGroup; today: ISODat
   // Made once and kept, so Save again after a lost answer can't make a second copy (D-042).
   const [pendingId] = useState(newId);
   const swap = useSwapGroup();
-  // Set at the first tap: the list refetched after a save already has the new last day.
   const sending = useRef(false);
+  // Whether some try, answered or not, asked to end the old group.
+  const askedToEnd = useRef(false);
 
   const rowPath = `${paths.groups}/${group.id}`;
   const { startsOn } = values;
@@ -72,11 +73,12 @@ export function SwapForm({ group, today }: { group: ScheduleGroup; today: ISODat
     event.preventDefault();
     if (sending.current || !online) return;
     reset();
-    const body = swapBody(values, group, pendingId);
+    const body = swapBody(values, group, pendingId, askedToEnd.current);
     const found = checkSwap(body);
     if (hasProblems(found)) return showProblems(found);
 
     sending.current = true;
+    if (body.lastDay !== undefined) askedToEnd.current = true;
     try {
       const made = await swap.mutateAsync({ id: group.id, swap: body });
       toast({
@@ -104,12 +106,18 @@ export function SwapForm({ group, today }: { group: ScheduleGroup; today: ISODat
   /** The new group goes, and the old one gets the last day it had. */
   async function undo(made: ScheduleGroup) {
     try {
-      const ended = oldLastDay(values, group) !== undefined;
-      await undoSwap(queryClient, { made: made.id, old: ended ? group : undefined });
-      await router.navigate({ to: '/groups/$groupId', params: { groupId: group.id } });
+      await undoSwap(queryClient, { made: made.id, old: askedToEnd.current ? group : undefined });
       toast({ text: `${made.name} is gone again` });
+      // Off the screen of a group that isn't there. Any other screen is left alone.
+      if (router.state.location.pathname === `/groups/${made.id}`) {
+        await router.navigate({ to: '/groups/$groupId', params: { groupId: group.id } });
+      }
     } catch {
-      toast({ text: `Couldn't undo that. ${made.name} is on the Groups screen: delete it there.` });
+      // Both steps can be repeated, so one that got halfway is simply done again.
+      toast({
+        text: "Couldn't undo that",
+        action: { label: 'Try again', onClick: () => void undo(made) },
+      });
     }
   }
 
@@ -117,7 +125,9 @@ export function SwapForm({ group, today }: { group: ScheduleGroup; today: ISODat
     <form noValidate onSubmit={(event) => void save(event)} className="flex flex-col gap-5">
       <FormBanner
         ref={banner}
-        failure={failure === null ? null : describeSwapError(failure)}
+        failure={
+          failure === null ? null : describeSaveError(failure, "This group doesn't exist any more")
+        }
         other={problems.other}
       />
       <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -189,6 +199,11 @@ export function SwapForm({ group, today }: { group: ScheduleGroup; today: ISODat
         {preview.data !== undefined && (
           <p className="font-medium">{previewSentence(preview.data, startsOn, group)}</p>
         )}
+        {preview.isError && (
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Couldn't load the preview, so overlaps aren't shown. You can still create it.
+          </p>
+        )}
         {preview.data !== undefined && preview.data.clashes.length > 0 && (
           <ClashList clashes={preview.data.clashes} today={today} />
         )}
@@ -203,17 +218,4 @@ export function SwapForm({ group, today }: { group: ScheduleGroup; today: ISODat
       />
     </form>
   );
-}
-
-/** A retry that asks for something else than the copy its lost first try made. */
-function describeSwapError(error: unknown): ErrorText {
-  if (error instanceof ApiError && error.code === 'conflict') {
-    return {
-      title: 'That copy was already made',
-      message:
-        'An earlier try got through, with what you had typed then. It is on the Groups screen.',
-      small: undefined,
-    };
-  }
-  return describeSaveError(error, "This group doesn't exist any more");
 }

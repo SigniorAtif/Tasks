@@ -143,14 +143,21 @@ describe('starting the next semester', () => {
     expect(old.untilDate).toBe('2027-01-03');
   });
 
-  it('sent again makes nothing new, and says so when it asks for something else', async () => {
+  it('sent again makes nothing new, and takes in what was corrected in between', async () => {
     const { client, group } = await semester();
     const swap = swapTo();
     await client.post(`${GROUPS}/${group.id}/swap`, swap);
     expect((await client.post(`${GROUPS}/${group.id}/swap`, swap)).status).toBe(200);
     expect(await classesOf(client, swap.id)).toHaveLength(2);
-    const later = { ...swap, startsOn: '2027-01-11' };
-    expect((await client.post(`${GROUPS}/${group.id}/swap`, later)).status).toBe(409);
+    const later = { ...swap, name: 'Sem 4', startsOn: '2027-01-11', lastDay: '2027-01-10' };
+    const again = await client.post(`${GROUPS}/${group.id}/swap`, later);
+    expect(await json<ScheduleGroup>(again)).toMatchObject({ id: swap.id, name: 'Sem 4' });
+    const copies = await classesOf(client, swap.id);
+    expect(copies.map((s) => s.startDate)).toEqual(['2027-01-11', '2027-01-11']);
+    const old = async () => json<ScheduleGroup>(await client.get(`${GROUPS}/${group.id}`));
+    expect((await old()).untilDate).toBe('2027-01-10');
+    await client.post(`${GROUPS}/${group.id}/swap`, { ...later, lastDay: group.untilDate });
+    expect((await old()).untilDate).toBe(group.untilDate);
   });
 
   it('makes a group with no classes from one with none', async () => {

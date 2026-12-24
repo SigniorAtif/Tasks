@@ -1,6 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute, Navigate } from '@tanstack/react-router';
-import { useState } from 'react';
 import { GoneScreen, ScreenFrame } from '../components/ScreenFrame.tsx';
 import { SwapForm } from '../groups/SwapForm.tsx';
 import { isUnauthenticated } from '../lib/api.ts';
@@ -19,10 +18,7 @@ function SwapScreen() {
   const { groupId } = Route.useParams();
   const me = useSuspenseQuery(meQuery);
   const groups = useSuspenseQuery(groupsQuery);
-  const found = groups.data.groups.find((g) => g.id === groupId);
-  // As the screen first found it: the refetch after the swap already has the new last
-  // day, and Undo needs the old one.
-  const [group] = useState(found);
+  const group = groups.data.groups.find((g) => g.id === groupId);
 
   if (isUnauthenticated(me.error)) return <Navigate to="/login" replace />;
   if (group === undefined) {

@@ -29,12 +29,15 @@ export function clashWindow(firstDay: ISODate, today: ISODate): DateWindow {
 /**
  * What the classes in `asked` (series ids) overlap, first overlap first. Cancelled
  * occurrences don't count, back-to-back ones don't overlap, and a class whose timing
- * changed never clashes with itself: `series` says which rows are one class.
+ * changed never clashes with itself: `series` says which rows are one class. `since`:
+ * only overlaps that begin on that day or later, for occurrences expanded from the day
+ * before, whose late evening can run into it.
  */
 export function findClashes(
   occurrences: readonly Occurrence[],
   asked: ReadonlySet<string>,
   series: readonly Pick<Series, 'id' | 'previousSeriesId'>[],
+  since?: ISODate,
 ): Clash[] {
   const classOf = new Map<string, string>();
   for (const chain of chainsOf(series)) for (const s of chain) classOf.set(s.id, chain[0].id);
@@ -49,6 +52,10 @@ export function findClashes(
   let open: Occurrence[] = [];
   for (const next of happening) {
     open = open.filter((earlier) => earlier.end > next.start);
+    if (since !== undefined && next.date < since) {
+      open.push(next);
+      continue;
+    }
     for (const earlier of open) {
       // Something that lasts no time at all, or the same class, isn't an overlap.
       if (next.end === next.start || classId(earlier) === classId(next)) continue;

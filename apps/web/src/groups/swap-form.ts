@@ -51,9 +51,17 @@ export function oldLastDay(values: SwapFormValues, group: ScheduleGroup): ISODat
   return dayBefore(values.startsOn);
 }
 
-/** `POST /api/v1/groups/:id/swap`. */
-export function swapBody(values: SwapFormValues, group: ScheduleGroup, id: string): SwapGroup {
-  const lastDay = oldLastDay(values, group);
+/**
+ * `POST /api/v1/groups/:id/swap`. `endedBefore`: an earlier try, whose answer never came,
+ * asked to end the old group. Then the last day is said either way, to put it back.
+ */
+export function swapBody(
+  values: SwapFormValues,
+  group: ScheduleGroup,
+  id: string,
+  endedBefore = false,
+): SwapGroup {
+  const lastDay = oldLastDay(values, group) ?? (endedBefore ? group.untilDate : undefined);
   const { name, startsOn } = values;
   return { id, name, startsOn, ...(lastDay === undefined ? {} : { lastDay }) };
 }

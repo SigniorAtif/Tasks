@@ -10,11 +10,11 @@ import {
   seriesToCopy,
   type swapGroupSchema,
 } from '@tasks/core';
+import { and, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { z } from 'zod';
 import { series as seriesTable } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
-import { AppError } from '../http/errors.ts';
 import { clashesIn } from './clashes.ts';
 import { createGroup, findGroup, listGroups, updateGroup } from './groups.ts';
 import { listSeries } from './series.ts';
@@ -80,12 +80,14 @@ export async function swapGroup(
     attendanceTrackingFrom: null,
   });
   const series = await listSeries(scope);
+  let next = made.row;
   if (!made.created) {
-    // A retry whose first answer was lost. If it asks for something else now, saying
-    // "done" would hide that the copy isn't what was asked for.
-    const copies = series.filter((s) => s.groupId === newId);
-    if (made.row.name === name && copies.every((s) => s.startDate === startsOn)) return made;
-    throw new AppError('conflict', { detail: 'That copy was already made, with other details.' });
+    // A retry whose first answer was lost. What was corrected in between counts, so the
+    // copies nobody has seen yet are made again.
+    await scope.tx
+      .delete(seriesTable)
+      .where(and(eq(seriesTable.userId, scope.userId), eq(seriesTable.groupId, newId)));
+    next = (await updateGroup(scope, newId, { name })) ?? next;
   }
 
   const copies = seriesToCopy(series.filter((s) => s.groupId === id)).map((s) => ({
@@ -94,5 +96,5 @@ export async function swapGroup(
   }));
   if (copies.length > 0) await scope.tx.insert(seriesTable).values(copies);
   if (lastDay !== undefined) await updateGroup(scope, id, { untilDate: lastDay });
-  return made;
+  return { row: next, created: made.created };
 }

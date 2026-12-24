@@ -89,6 +89,31 @@ describe('findClashes', () => {
     expect(clashes([night, { ...later, previousSeriesId: null }], ['n2'])).toHaveLength(1);
   });
 
+  it('with `since`, finds what runs into that day, and nothing before it', () => {
+    const late = series({ ...run, id: 'late', startTime: '23:00', durationMin: 120 });
+    const once = { rule: { freq: 'once' as const }, durationMin: 30 };
+    const day = '2026-10-08';
+    const early = series({
+      ...run,
+      ...once,
+      id: 'early',
+      startDate: day,
+      untilDate: day,
+      startTime: '00:30',
+    });
+    const occurrences = expand({
+      groups: [group()],
+      series: [late, early],
+      overrides: [],
+      dayExceptions: [],
+      window: { from: '2026-10-07', to: day },
+    });
+    const since = (from: string) =>
+      findClashes(occurrences, new Set(['early']), [late, early], from).length;
+    expect(since(day)).toBe(1);
+    expect(since('2026-10-09')).toBe(0);
+  });
+
   it('finds what comparing every pair finds', () => {
     fc.assert(
       fc.property(world, (w) => {

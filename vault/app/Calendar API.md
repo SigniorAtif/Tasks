@@ -297,7 +297,9 @@ The first fix, in `routes/calendar.ts`, was a **pipe**: `z.object({ from: isoDat
 export const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'must be a date like 2026-10-13', abort: true })
-  .refine(isRealDate, 'is not a real date');
+  .refine(isRealDate, 'is not a real date')
+  // Typing a year in a date box passes through 0002, 0020 and 0202.
+  .refine((date) => date >= '1900', 'needs a year like 2026');
 // …
 export const calendarQuerySchema = z
   .object({ from: isoDateSchema, to: isoDateSchema })

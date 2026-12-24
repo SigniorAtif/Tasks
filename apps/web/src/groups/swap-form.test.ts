@@ -56,6 +56,17 @@ describe('the swap form', () => {
     expect(swapBody({ ...values, endOld: false }, open, ID)).not.toHaveProperty('lastDay');
   });
 
+  it('puts the last day back when an earlier try may have changed it', () => {
+    const values = { name: 'Sem 4', startsOn: '2027-01-04', endOld: false };
+    expect(swapBody(values, open, ID, true).lastDay).toBeNull();
+    expect(swapBody({ ...values, endOld: true }, open, ID, true).lastDay).toBe('2027-01-03');
+  });
+
+  it('refuses a year that is still being typed', () => {
+    const values = { name: 'Sem 4', startsOn: '0202-01-04', endOld: true };
+    expect(Object.keys(checkSwap(swapBody(values, open, ID)).fields)).toEqual(['startsOn']);
+  });
+
   it('says what is wrong on the field itself', () => {
     const values = { ...swapValues(open, '2026-12-25'), name: ' ', startsOn: '' };
     const found = checkSwap(swapBody(values, open, ID));

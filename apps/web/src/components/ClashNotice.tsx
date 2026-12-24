@@ -1,6 +1,7 @@
 import type { Clash, ISODate } from '@tasks/core';
 import { useEffect, useRef } from 'react';
 import { clashSentence } from '../lib/clashes.ts';
+import { neutralTone, quietButton } from './form-controls.tsx';
 
 /** The clashes as a list, for the notice after a save and the swap's preview. */
 export function ClashList({ clashes, today }: { clashes: readonly Clash[]; today: ISODate }) {
@@ -50,11 +51,7 @@ export function ClashNotice({
         >
           {clashes.length === 1 ? 'Keep both' : 'Keep them all'}
         </button>
-        <button
-          type="button"
-          onClick={onEdit}
-          className="rounded-lg px-4 py-3 font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
-        >
+        <button type="button" onClick={onEdit} className={`${quietButton} ${neutralTone}`}>
           Edit
         </button>
       </div>

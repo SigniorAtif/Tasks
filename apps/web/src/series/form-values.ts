@@ -123,14 +123,7 @@ export const LABELS: Record<FieldName, string> = {
 };
 
 /** The changes that can make a class overlap another. A new title or room can't. */
-const PLACES_IT = [
-  'rule',
-  'startTime',
-  'durationMin',
-  'startDate',
-  'untilDate',
-  'groupId',
-] as const;
+const PLACES_IT = ['rule', 'startTime', 'durationMin', 'startDate', 'untilDate'] as const;
 
 /** Whether saving `changes` calls for a look at what the class overlaps. */
 export const canClash = (changes: UpdateSeries): boolean =>

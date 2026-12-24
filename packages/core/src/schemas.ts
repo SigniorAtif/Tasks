@@ -42,7 +42,9 @@ function isRealDate(value: string): boolean {
 export const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'must be a date like 2026-10-13', abort: true })
-  .refine(isRealDate, 'is not a real date');
+  .refine(isRealDate, 'is not a real date')
+  // Typing a year in a date box passes through 0002, 0020 and 0202.
+  .refine((date) => date >= '1900', 'needs a year like 2026');
 
 /** `HH:MM` on a 24-hour clock. Seconds aren't accepted: the calendar works in minutes. */
 export const wallTimeSchema = z
@@ -143,14 +145,15 @@ export const createGroupSchema = z.object({
 /**
  * `POST /api/v1/groups/:id/swap`: copies the group into a new one for the next semester,
  * whose classes all begin on `startsOn`. With `lastDay`, the old group ends then, in the
- * same step.
+ * same step. The same `id` again, with something else asked, makes the copy again.
  */
 export const swapGroupSchema = z.object({
   /** The new group's id. */
   id: newIdSchema,
   name: text(80),
   startsOn: isoDateSchema,
-  lastDay: isoDateSchema.optional(),
+  /** The old group's last day from now on. Left out, it stays as it is. */
+  lastDay: isoDateSchema.nullable().optional(),
 });
 
 /** `GET /api/v1/groups/:id/swap?startsOn=2027-01-05`: what that swap would make. */

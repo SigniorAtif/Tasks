@@ -7,6 +7,7 @@ import {
   chainOf,
   clashWindow,
   type DateWindow,
+  dayBefore,
   expand,
   findClashes,
   type ISODate,
@@ -25,10 +26,12 @@ export async function clashesIn(
   asked: readonly string[],
   { groups, series }: { groups: ScheduleGroup[]; series: Series[] },
 ): Promise<Clash[]> {
-  const overrides = await listOverridesIn(scope, window);
+  // From the evening before: a class that runs past midnight reaches into the first day.
+  const wider = { from: dayBefore(window.from), to: window.to };
+  const overrides = await listOverridesIn(scope, wider);
   // Holidays and days off (`day_exception`) arrive later in v0.3b.
-  const occurrences = expand({ groups, series, overrides, dayExceptions: [], window });
-  return findClashes(occurrences, new Set(asked), series);
+  const occurrences = expand({ groups, series, overrides, dayExceptions: [], window: wider });
+  return findClashes(occurrences, new Set(asked), series, window.from);
 }
 
 /** What the class `id` overlaps in the 16 weeks ahead; `undefined` if there's no such series. */

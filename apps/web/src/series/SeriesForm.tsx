@@ -9,7 +9,7 @@ import {
   type Series,
   type UpdateSeries,
 } from '@tasks/core';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { dateLabel } from '../calendar/model/format.ts';
 import { ClashNotice } from '../components/ClashNotice.tsx';
 import {
@@ -101,9 +101,23 @@ export function SeriesForm(props: SeriesFormProps) {
   // Edit starts the form again from the class as it was just saved.
   const [round, setRound] = useState(0);
 
+  // The clash check takes a moment. Someone who left meanwhile isn't pulled back.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  // The Edit button that had the focus is gone: start from the first field.
+  useEffect(() => {
+    if (round > 0) document.getElementById('series-title')?.focus();
+  }, [round]);
+
   const leave = () => router.navigate(backTarget(back));
   async function saved(id: string, look: boolean) {
     const clashes = look ? await clashesAfterSave(id) : [];
+    if (!here.current) return;
     if (clashes.length === 0) await leave();
     else setOverlap({ id, clashes });
   }

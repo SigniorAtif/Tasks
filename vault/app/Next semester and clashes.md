@@ -74,7 +74,7 @@ One entry stands for two classes, however often they overlap: "Chem Lab overlaps
 
 ## Why the server does it
 
-The phone holds only the weeks you've looked at ([[Offline cache and lists]]). A class that starts in January clashes in January, which it may never have loaded. The server has every series, so it expands 16 weeks and sweeps.
+The phone holds only the weeks you've looked at ([[Offline cache and lists]]). A class that starts in January clashes in January, which it may never have loaded. The server has every series, so it expands 16 weeks and sweeps. It starts one evening early: a class from 23:00 to 01:00 belongs to the day before, and still reaches into the first day.
 
 The check comes **after** the save and never stops it. A lab over an evening run is your choice to make. If the check fails, the form closes as usual:
 
@@ -94,13 +94,15 @@ Swallowing an error is usually a mistake. Here the class **is** saved, and an er
 
 `swapGroup` creates the group, inserts the copies and, if you ticked the box, gives the old group its last day. All of it runs in one transaction ([[Transactions]]): never a new group with half its classes.
 
-The phone makes the new group's id once, when the form opens. Tap Create twice, and the second request finds a group with that id. If it asks for the same name and the same day, the answer is the group already made. If you changed the date in between, the answer is `409 conflict`, and the form says an earlier try got through. "Done" would be a lie: the copy has the old date.
+The phone makes the new group's id once, when the form opens. Say the answer to Create is lost on a bad connection, you change the start from 4 to 11 Jan, and tap Create again. The second request finds a group with that id, so no second group is made. But answering "done" would be a lie: its classes start on the 4th. So the server throws away the copied classes and copies them again, from the 11th. Nobody has seen the first copies, so nothing of yours can be lost.
+
+The old group's last day needs the same care. If the first try ended Sem 3 and you then untick the box, the second request has to say "put the last day back", because leaving it out means "don't touch it". The form remembers that some try asked for it, and from then on always says which last day it wants.
 
 ## Undo from another screen
 
 After Create you land on the new group's classes, with 8 seconds to undo. But the form that made the copy is gone from the screen by then, so it can't draw a toast. The toast moved to the **root layout**, the component around every screen, and any screen reaches it through a React **context**: a value that a component provides and everything inside it can read, without passing it down by hand.
 
-Undo gives the old group its last day back first, and deletes the copy second. If the connection drops between the two, both groups are there and nothing is lost. The other way around, you could end up with the copy gone and the old semester still ended.
+Undo gives the old group its last day back first, and deletes the copy second. If the connection drops between the two, both groups are there and nothing is lost. The other way around, you could end up with the copy gone and the old semester still ended. If either step fails, the toast offers **Try again**: both can be repeated safely.
 
 ## Check yourself
 
