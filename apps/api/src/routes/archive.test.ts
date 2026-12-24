@@ -278,6 +278,17 @@ describe('PATCH /api/v1/series/:id: new days hide, never erase', () => {
     });
     expect(await lastWeek(client, ds.id)).toMatchObject({ '2026-11-25': 'cancelled' });
   });
+
+  it('keeps the changes a later first day hides, and the earlier day brings them back', async () => {
+    const { client, ds } = await withTimetable();
+    await cancel(client, ds.id, '2026-11-25');
+
+    await client.patch(`${SERIES}/${ds.id}`, { startDate: '2026-11-26' });
+    expect(await lastWeek(client, ds.id)).toEqual({ '2026-11-27': 'scheduled' });
+
+    await client.patch(`${SERIES}/${ds.id}`, { startDate: '2026-07-13' });
+    expect(await lastWeek(client, ds.id)).toMatchObject({ '2026-11-25': 'cancelled' });
+  });
 });
 
 describe('Archive: a last day, which hides and never erases', () => {
