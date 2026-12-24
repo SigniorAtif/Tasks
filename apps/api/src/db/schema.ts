@@ -346,6 +346,8 @@ export const occurrenceOverride = pgTable(
     status: text('status', { enum: ['scheduled', 'cancelled'] }),
     cancelReason: text('cancel_reason').$type<CancelReason>(),
     durationMin: integer('duration_min'),
+    /** An extra's own room. `null` = the series', an empty text = none. */
+    location: text('location'),
     confirmedAt: instant('confirmed_at'),
     note: text('note'),
     createdAt: createdAt(),

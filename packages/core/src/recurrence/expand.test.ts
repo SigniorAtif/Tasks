@@ -4,6 +4,7 @@ import type { Occurrence } from '../types.ts';
 import {
   type ExpandInput,
   expand,
+  extraOccurrence,
   findOrphans,
   ghosts,
   occurrenceOn,
@@ -481,6 +482,29 @@ describe('bad input fails loudly', () => {
     for (const tzid of ['+05:30', '-04:00']) {
       expect(() => run({ series: [series({ tzid })], window: firstWeek })).toThrow(/IANA/);
     }
+  });
+});
+
+describe('extras', () => {
+  const day = { from: '2026-10-10', to: '2026-10-10' };
+  const inC301 = series({ location: 'C-301' });
+  const roomOf = (location: string | null) =>
+    run({
+      series: [inC301],
+      overrides: [extra('m1', 's', '2026-10-10', '09:00', { location })],
+      window: day,
+    })[0]?.location;
+
+  it("meet in the class's room unless they have their own, or none", () => {
+    expect(roomOf(null)).toBe('C-301');
+    expect(roomOf('Lab 2')).toBe('Lab 2');
+    expect(roomOf('')).toBe('');
+  });
+
+  it('are the same computed alone as in the calendar', () => {
+    const makeUp = extra('m1', 's', '2026-10-10', '09:00', { durationMin: 90 });
+    const [occ] = run({ series: [inC301], overrides: [makeUp], window: day });
+    expect(extraOccurrence(inC301, makeUp)).toEqual(occ);
   });
 });
 

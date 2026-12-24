@@ -46,6 +46,11 @@ export const paths = {
    */
   occurrences: '/api/v1/occurrences',
   /**
+   * `POST` adds an extra class; `PATCH /api/v1/extras/:id` cancels or restores it, and both
+   * answer with the `Occurrence`; `DELETE /api/v1/extras/:id` removes it.
+   */
+  extras: '/api/v1/extras',
+  /**
    * `GET` lists every day off, `POST` saves a batch of them; `DELETE /:batchId` and
    * `/:batchId/:day` remove a batch or one day of it. `GET /preview?from=&to=&effect=`
    * says what a batch would do (`DaysOffEffect`).

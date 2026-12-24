@@ -19,6 +19,7 @@ import { listDaysOffIn } from './days-off.ts';
 import { groupOfSeries } from './groups.ts';
 import { listOverridesOn, type OccurrenceChanges, setOverride } from './overrides.ts';
 import { lockChain } from './series.ts';
+import { refused } from './writes.ts';
 
 /**
  * Cancels, restores, moves or puts back one occurrence, or changes its cancel reason, and
@@ -102,9 +103,7 @@ function placement(
   }
   const { date, startTime, durationMin } = move;
   if (group && group.untilDate !== null && date > group.untilDate) {
-    throw new AppError('validation_failed', {
-      errors: [{ path: 'move.date', message: "must be on or before the group's last day" }],
-    });
+    throw refused('move.date', "must be on or before the group's last day");
   }
   // Moved to where the timetable has it anyway: that's putting it back.
   const same = startTime === series.startTime && durationMin === series.durationMin;

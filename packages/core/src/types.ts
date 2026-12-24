@@ -146,6 +146,8 @@ export interface ExtraOverride extends OverrideFields {
   originalDate: null;
   newDate: ISODate;
   newStartTime: WallTime;
+  /** Its own room. `null` = the series', an empty text = none. */
+  location: string | null;
 }
 
 export type OccurrenceOverride = ModifiedOverride | ExtraOverride;

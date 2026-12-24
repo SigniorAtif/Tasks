@@ -128,6 +128,10 @@ export function occurrenceOn(
   return resolve(s, g, original, o, daysOffByDate(input.dayExceptions)).occurrence;
 }
 
+/** The occurrence an extra of `series` is, as `expand()` would compute it. */
+export const extraOccurrence = (series: Series, extra: ExtraOverride): Occurrence =>
+  resolveExtra(series, extra).occurrence;
+
 /**
  * Overrides whose original date their series no longer generates, for example after a series
  * moved from Mondays to Tuesdays. They're never rendered; the UI shows them before a change
@@ -357,7 +361,7 @@ function resolveExtra(s: Series, ov: ExtraOverride): Resolved {
       colorToken: ownColor(s),
       title: s.title,
       subject: s.subject,
-      location: s.location,
+      location: ov.location ?? s.location,
       originalDate: null,
       status: cancelled ? 'cancelled' : 'scheduled',
       cancelReason: cancelled ? ov.cancelReason : null,

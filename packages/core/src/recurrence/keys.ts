@@ -1,4 +1,4 @@
-import type { ISODate, OccurrenceKey } from '../types.ts';
+import type { ISODate, Occurrence, OccurrenceKey } from '../types.ts';
 
 /**
  * The identity of a generated occurrence: its series and the local date the rule produced
@@ -9,3 +9,7 @@ export const occurrenceKey = (seriesId: string, originalDate: ISODate): Occurren
 
 /** The identity of an extra occurrence (one the rule never generated): its override's id. */
 export const extraKey = (overrideId: string): OccurrenceKey => `x:${overrideId}`;
+
+/** The id an extra is changed and removed by; `undefined` for any other occurrence. */
+export const extraIdOf = (occ: Pick<Occurrence, 'key' | 'extra'>): string | undefined =>
+  occ.extra ? occ.key.slice('x:'.length) : undefined;

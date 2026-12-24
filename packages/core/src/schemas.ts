@@ -404,6 +404,32 @@ export const updateOccurrenceSchema = z
     }
   });
 
+const cancelFields = z.object({
+  status: z.enum(['cancelled']).nullable(),
+  cancelReason: z.enum(['not_held', 'skipped']).nullable(),
+});
+
+/** `PATCH /api/v1/extras/:id`: cancel or restore an extra class, as in `updateOccurrenceSchema`. */
+export const updateExtraSchema = cancelFields.refine(
+  ({ status, cancelReason }) => cancelReason === null || status === 'cancelled',
+  { path: ['cancelReason'], message: 'must be null unless status is cancelled' },
+);
+
+/**
+ * `POST /api/v1/extras`: one more class than the timetable has, such as a make-up lecture.
+ * The same `id` again replaces where it was put, so a retry never adds a second one.
+ */
+export const createExtraSchema = z.object({
+  id: newIdSchema,
+  /** The class it belongs to. */
+  seriesId: idSchema,
+  date: isoDateSchema,
+  startTime: wallTimeSchema,
+  durationMin: z.number().int().min(1).max(1440),
+  /** Left out or `null`: the class's room. Empty: no room. */
+  location: z.string().trim().max(80).nullable().default(null),
+});
+
 /** The body that cancels one occurrence, restores it or changes its reason. */
 export interface CancelChange {
   status: 'cancelled' | null;
@@ -418,6 +444,7 @@ export type CreateSeries = z.input<typeof createSeriesSchema>;
 export type UpdateSeries = z.input<typeof updateSeriesSchema>;
 export type CalendarQuery = z.input<typeof calendarQuerySchema>;
 export type UpdateOccurrence = z.input<typeof updateOccurrenceSchema>;
+export type CreateExtra = z.input<typeof createExtraSchema>;
 export type CreateDaysOff = z.input<typeof createDaysOffSchema>;
 
 /**

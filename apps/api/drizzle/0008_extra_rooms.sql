@@ -1,0 +1,1 @@
+ALTER TABLE "occurrence_override" ADD COLUMN "location" text;
