@@ -51,13 +51,13 @@ Saving on every key would be a request per letter. Waiting for the typing to sto
 *From `apps/web/src/calendar/NoteBox.tsx`:*
 ```tsx
   useEffect(() => {
-    if (typed === null) return;
+    if (typed === null || !settled) return;
     const timer = setTimeout(() => latest.current(), SAVE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [typed]);
+  }, [typed, settled]);
 ```
 
-Each key changes `typed`. React then runs the cleanup from last time (`clearTimeout`) and starts a new timer. Only a timer nobody cancels for a second gets to save.
+Each key changes `typed`. React then runs the cleanup from last time (`clearTimeout`) and starts a new timer. Only a timer nobody cancels for a second gets to save. (`settled` waits for one more thing, explained below.)
 
 One second is a long time if you type and close at once. So it also saves when the box goes away (the sheet closed, or you opened Move), and when the app goes to the background. On a phone that last moment may be all the warning a page gets before it's killed.
 
@@ -66,6 +66,20 @@ One second is a long time if you type and close at once. So it also saves when t
 Three answers can exist at once: what you typed since the sheet opened, the version waiting in the queue, and the server's. The newest wins, in that order.
 
 There's a fourth case. The block says there's a note, but the whole text isn't on this phone, and there's no signal. An empty box would be a trap: type one word, and it would replace a note you can't see. So there's no box, only the first words and "It needs a connection".
+
+### Two devices, one note
+
+You wrote "Quiz today" on the laptop. The phone's calendar is a day old and shows no note. You open the class on a slow connection and type "Bring the manual" before the laptop's note arrives.
+
+Saving what you typed would wipe out the quiz, and you'd never know it had been there. So when the server's answer arrives after the typing began, the box compares it with the texts it already knows: the one it began from, and those it sent itself. A text it has never seen was written somewhere else, and then it keeps both:
+
+```
+Quiz today
+
+Bring the manual
+```
+
+You can delete the half you don't need. The timer holds back until that answer is in (`settled`). If the read fails, or there's no signal, there's nothing to compare with, and what you typed is saved.
 
 ## Only the newest version waits
 
@@ -95,7 +109,7 @@ The answer to a note's request is the occurrence, with the new first words. It g
 
 ## Too long
 
-3,000 words is the limit, checked by the server and by the box. Over it, the box says how long the text is and stops saving. Closing the sheet keeps the text in memory, so opening the class again brings it back. Reloading the app loses it: it never fitted, and it was never saved.
+3,000 words is the limit, checked by the server and by the box. Over it, the box says so and stops saving. Closing the sheet keeps the text in memory, so opening the class again brings it back. Reloading the app loses it: it never fitted, and it was never saved.
 
 ## Links
 

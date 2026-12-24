@@ -242,7 +242,7 @@ export function withQueuedChanges(
   const shown = occurrences.map((occ) => {
     let result = occ;
     for (const q of queued) {
-      if (!names(q, occ)) continue;
+      if (!isAbout(q, occ)) continue;
       result = applyChange(result, q.change);
       if (q.waiting) waitingKeys.add(occ.key);
     }
@@ -253,7 +253,7 @@ export function withQueuedChanges(
 ```
 
 What to notice:
-- `names(q, occ)` asks whether the change is about this class: the same series and original date, or the same id for an extra class ([[Extra classes]]).
+- `isAbout(q, occ)` asks whether the change is about this class: the same series and original date, or the same id for an extra class ([[Extra classes]]).
 - The input is the cached week, exactly as the server sent it, and nothing is written back to the cache.
 - Changes are applied oldest first, so for one class the newest decides what you see, the same order the server will get them in.
 - `applyChange` is a local guess. A cancel sets the status, the reason and `cancelOrigin: 'user'`, and clears any holiday label, as the engine does for a cancel you made. A restore sets the class back to scheduled. The server's answer replaces the guess once it arrives.
