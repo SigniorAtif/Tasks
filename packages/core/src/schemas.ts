@@ -140,6 +140,22 @@ export const createGroupSchema = z.object({
   attendanceTrackingFrom: isoDateSchema.nullable().default(null),
 });
 
+/**
+ * `POST /api/v1/groups/:id/swap`: copies the group into a new one for the next semester,
+ * whose classes all begin on `startsOn`. With `lastDay`, the old group ends then, in the
+ * same step.
+ */
+export const swapGroupSchema = z.object({
+  /** The new group's id. */
+  id: newIdSchema,
+  name: text(80),
+  startsOn: isoDateSchema,
+  lastDay: isoDateSchema.optional(),
+});
+
+/** `GET /api/v1/groups/:id/swap?startsOn=2027-01-05`: what that swap would make. */
+export const swapPreviewQuerySchema = swapGroupSchema.pick({ startsOn: true });
+
 /** `PATCH /api/v1/groups/:id`: only the fields being changed. */
 export const updateGroupSchema = z
   .object({
@@ -321,6 +337,7 @@ export const updateOccurrenceSchema = z
 // What callers send (before defaults and normalising), for the PWA's forms and tests.
 export type CreateGroup = z.input<typeof createGroupSchema>;
 export type UpdateGroup = z.input<typeof updateGroupSchema>;
+export type SwapGroup = z.input<typeof swapGroupSchema>;
 export type CreateSeries = z.input<typeof createSeriesSchema>;
 export type UpdateSeries = z.input<typeof updateSeriesSchema>;
 export type CalendarQuery = z.input<typeof calendarQuerySchema>;

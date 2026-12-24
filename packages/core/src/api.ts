@@ -9,6 +9,7 @@
 // same image. ADR v0.3 removed the group's `activeFrom`, `activeTo` and `archivedAt`.
 // ADR v0.3b let `groupId` be `null` and gave the rule a kind with no `interval`.
 
+import type { Clash } from './recurrence/clash.ts';
 import type {
   IanaZone,
   Instant,
@@ -30,10 +31,11 @@ export const paths = {
   me: '/api/v1/me',
   /**
    * `GET` lists, `POST` creates; `/api/v1/groups/:id` for `GET`, `PATCH`, `DELETE`;
-   * `GET /api/v1/groups/:id/impact` for what a new last day would hide (`Impact`).
+   * `GET /api/v1/groups/:id/impact` for what a new last day would hide (`Impact`);
+   * `GET` and `POST /api/v1/groups/:id/swap` to look at and make the next semester's copy.
    */
   groups: '/api/v1/groups',
-  /** Same shape as `groups`. */
+  /** Same shape as `groups`, and `GET /api/v1/series/:id/clashes` (`ClashList`) for `swap`. */
   series: '/api/v1/series',
   /** `GET ?from=YYYY-MM-DD&to=YYYY-MM-DD`: the expanded occurrences (B6). */
   calendar: '/api/v1/calendar',
@@ -150,6 +152,19 @@ export interface SeriesImpact extends Impact {
    * the changes from that day on.
    */
   changesOffTiming: number;
+}
+
+/** `GET /api/v1/series/:id/clashes`: what the class overlaps in the 16 weeks ahead. */
+export interface ClashList {
+  clashes: Clash[];
+}
+
+/** `GET /api/v1/groups/:id/swap`: what copying the group would make. */
+export interface SwapPreview extends ClashList {
+  /** How many classes the new group would get. */
+  classes: number;
+  /** One-offs, which stay with the old group. */
+  oneOffs: number;
 }
 
 /** Stable, machine-readable error codes. Clients branch on these, never on `title` or `detail`. */
