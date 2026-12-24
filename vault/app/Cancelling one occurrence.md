@@ -17,7 +17,7 @@ You tap **Me** on Wednesday's Data Structures. What row, if any, does the server
 | `packages/core/src/recurrence/expand.ts` | `occurrenceOn`: one occurrence by its original date, computed exactly as `expand()` would |
 | `apps/api/src/routes/occurrences.ts` | The route: checks the path, parses the body, answers 200 or 404 |
 | `apps/api/src/calendar/occurrences.ts` | `changeOccurrence`: finds the series and group, checks the date, writes, computes the answer |
-| `apps/api/src/calendar/overrides.ts` | `setCancellation`: the upsert, then "delete it if it says nothing" |
+| `apps/api/src/calendar/overrides.ts` | `setOverride`: the upsert, then "delete it if it says nothing" |
 | `apps/web/src/calendar/model/sheet.ts` | `sheetActions`: which buttons the sheet shows. Pure, tested in Node |
 | `apps/web/src/calendar/OccurrenceSheet.tsx` | The sheet: a native `<dialog>`, bottom sheet on a phone, centred from 768 px |
 | `apps/web/src/components/Toast.tsx` | The app's first toast, with one optional button |
@@ -112,12 +112,13 @@ After the write, the route doesn't build the answer by hand. It asks the engine:
 *From `apps/api/src/calendar/occurrences.ts`:*
 ```ts
   // …
-  const dayOff = on(undefined)?.cancelOrigin === 'holiday';
-  const status = change.status ?? (dayOff ? 'scheduled' : null);
-  return on(await setCancellation(scope, series.id, originalDate, { ...change, status }));
+  const restored = on(before && { ...before, status: null, cancelReason: null });
+  const status = change.status ?? (restored?.cancelOrigin === 'holiday' ? 'scheduled' : null);
+  const cancelReason = change.cancelReason ?? null;
+  return on(await setOverride(scope, series.id, originalDate, { status, cancelReason }));
 ```
 
-`on(override)` is a small helper that calls core's `occurrenceOn` for this class and date. (The two lines about `dayOff` matter only on a holiday: [[Days off]].) `occurrenceOn` runs the same layers `expand()` runs, for one date. So the answer is byte for byte what `GET /api/v1/calendar` would show, and a test checks exactly that, including for an occurrence moved to another day.
+`on(override)` is a small helper that calls core's `occurrenceOn` for this class and date. (The lines about `restored` matter only on a holiday: [[Days off]].) `occurrenceOn` runs the same layers `expand()` runs, for one date. So the answer is byte for byte what `GET /api/v1/calendar` would show, and a test checks exactly that, including for an occurrence moved to another day.
 
 The phone then puts that answer straight into its cache, in every cached week that shows it. The queued change's `onSuccess` calls this ([[Offline cancels]]):
 
@@ -140,14 +141,19 @@ Until now every write *invalidated* the calendar ([[Server state and caching]]):
 
 Which buttons show is one pure function of two things: the occurrence, and its group's attendance setting. (Since ticket #15 it takes a third, the user's day, which only picks the small line under Prof and Me: [[Quips]].) The occurrence is the one the calendar shows, with any queued change already applied ([[Offline cancels]]).
 
-*From `apps/web/src/calendar/model/sheet.ts`:*
+*From `apps/web/src/calendar/model/sheet.ts` (shortened):*
 ```ts
   if (occ.status !== 'cancelled') {
-    return { ...NOTHING, cancel: group.attendance ? [prof(day), me(day)] : [NOT_TODAY] };
+    return {
+      ...NOTHING,
+      cancel: group.attendance ? [prof(day), me(day)] : [NOT_TODAY],
+      move: true,
+    };
   }
+  // …
   return {
+    ...NOTHING,
     state: reasonInWords(occ.cancelReason, group.attendance),
-    cancel: [],
     restore: RESTORE,
     changeReason: group.attendance
       ? [prof(day), me(day)].filter((b) => b.change.cancelReason !== occ.cancelReason)
@@ -180,7 +186,7 @@ The screen makes the offer the moment you tap, not when the server answers:
 
 *From `apps/web/src/calendar/CalendarScreen.tsx`:*
 ```tsx
-  const queueChange = (occ: Occurrence, change: UpdateOccurrence) => {
+  const queueChange = (occ: Occurrence, change: CancelChange) => {
     const { seriesId, originalDate, title } = occ;
     if (originalDate === null) return;
     queueOccurrenceChange(queryClient, { seriesId, originalDate, title, change });

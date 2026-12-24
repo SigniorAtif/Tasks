@@ -82,10 +82,10 @@ E9, the first row, is short enough to read whole:
 
 ## Did the tests actually test anything? (mutation check)
 
-A test suite that can't fail is useless. To check ours, we disabled pass 2 of `expand` (occurrences moved into a window) and reran. Two example tests (O3, O4) and the additivity property failed, the property after 82 random cases. Then the code was restored. You can do this yourself with any line: break it, predict which tests fail, run them. It's the best way to learn what each test is for.
+A test suite that can't fail is useless. To check ours, we disabled the pass of `expand` that adds what was moved into a window and reran. Two example tests (O3, O4) and the additivity property failed, the property after 82 random cases. Then the code was restored. You can do this yourself with any line: break it, predict which tests fail, run them. It's the best way to learn what each test is for.
 
 ## Check yourself
 - Why are pure functions easier to test than a function that reads the database?
-- Window additivity caught a broken pass 2. Explain *why* it would: what happens to an occurrence moved from 10 Oct to 20 Oct when you expand 1–15 and 16–31 separately?
+- Window additivity caught the missing pass. Explain *why* it would: what happens to an occurrence moved from 10 Oct to 20 Oct when you expand 1–15 and 16–31 separately?
 - 100% branch coverage and a bug can coexist. Give an example.
 - What should you do before running `vitest -u` to update a golden file?

@@ -121,8 +121,8 @@ Step by step, with the files open:
    ```
 
    Drizzle's `and`, `or`, `eq` and `between` build the SQL `where user_id = $1 and (original_date between $2 and $3 or new_date between $4 and $5)`. The `or` is the "moved in or moved out" rule: last Friday's lab has its `original_date` outside this week but its `new_date` inside it, so the second `between` catches it. `eq(…userId, scope.userId)` is the app's own filter, on top of the RLS policy.
-6. **`COMMIT`**. The transaction lasted three short queries, and the pooled connection goes back as the owner, naming nobody.
-7. **`expand()`** from `@tasks/core` runs *after* the commit. It's pure computation, and no database connection should wait on it. `dayExceptions` is `[]` until v0.3b adds holidays.
+6. **`COMMIT`**. The transaction lasted four short queries, and the pooled connection goes back as the owner, naming nobody.
+7. **`expand()`** from `@tasks/core` runs *after* the commit. It's pure computation, and no database connection should wait on it. `ghosts()` lists the marks moved classes left in this window ([[Moving one class]]), and `daysOff` is for the day headers ([[Days off]]).
 
    *From `apps/api/src/routes/calendar.ts`:*
    ```ts
@@ -130,12 +130,16 @@ Step by step, with the files open:
          groups: await listGroups(scope),
          series: await listSeries(scope),
          overrides: await listOverridesIn(scope, window),
+         dayExceptions: await listDaysOffIn(scope, window),
        }));
 
        // Pure computation, after the transaction ended, so no connection waits on it.
-       // Holidays and days off (`day_exception`) arrive in v0.3b.
-       const occurrences = expand({ ...rows, window });
-       const body: CalendarResponse = { ...window, occurrences, daysOff: rows.dayExceptions };
+       const body: CalendarResponse = {
+         ...window,
+         occurrences: expand({ ...rows, window }),
+         ghosts: ghosts({ ...rows, window }),
+         daysOff: rows.dayExceptions,
+       };
        return c.json(body);
    ```
 

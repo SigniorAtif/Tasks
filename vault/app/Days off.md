@@ -92,11 +92,11 @@ Everywhere else, Restore empties the fields of the override, and an empty overri
 
 *From `apps/api/src/calendar/occurrences.ts`:*
 ```ts
-  const dayOff = on(undefined)?.cancelOrigin === 'holiday';
-  const status = change.status ?? (dayOff ? 'scheduled' : null);
+  const restored = on(before && { ...before, status: null, cancelReason: null });
+  const status = change.status ?? (restored?.cancelOrigin === 'holiday' ? 'scheduled' : null);
 ```
 
-`on(undefined)` asks the engine what this class would be with nothing said about it. The **server** decides, not the phone. The phone may be offline with an old copy of the week, and not know about a day off added on the laptop. It sends the same Restore as always, and the server gives it the right meaning.
+`on(…)` asks the engine what this class would be. `before` is what was said about it until now, so `restored` is the class with the cancel taken out. The **server** decides, not the phone. The phone may be offline with an old copy of the week, and not know about a day off added on the laptop. It sends the same Restore as always, and the server gives it the right meaning.
 
 ## Saving twice
 
