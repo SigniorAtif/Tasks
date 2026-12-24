@@ -3,7 +3,7 @@
    Geometry comes from CSS variables the components set, not from pixel
    numbers computed in React: `--px-per-min` on the grid, and on each block
    `--start` and `--len` (minutes), `--col`, `--cols` and `--span` (its columns,
-   from model/layout.ts) and `--c` (its group colour). So `top` is "start
+   from model/layout.ts) and `--c` (its group's colour, or its own). So `top` is "start
    minute × pixels per minute", and changing the zoom is one variable.
 
    Colours are the `--grid-*` and `--palette-*` variables in src/index.css,

@@ -159,7 +159,7 @@ describe('a series in no group', () => {
     ]);
   });
 
-  it('moves into a group and out again, and needs a colour to be out', async () => {
+  it('can change to a group and back to none, which needs a colour', async () => {
     const { client, group } = await withGroup();
     const dog = await create(client, dogBody({ colorToken: undefined }));
     expect(dog.colorToken).toBe('blue');
@@ -217,7 +217,7 @@ describe('a one-off', () => {
     expect(occurrences.map((o) => o.date)).toEqual(['2026-10-13']);
   });
 
-  it('moves to another day only with both dates', async () => {
+  it('gets another day only with both dates', async () => {
     const { client } = await withGroup();
     const dentist = await create(client, dentistBody());
 

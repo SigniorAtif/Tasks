@@ -13,6 +13,18 @@ const LABELS = {
 
 const labelsOf = (back: BackTo) => LABELS[typeof back === 'string' ? back : 'group'];
 
+/** A `BackTo` as a link's `?from=`: a group's id, `groups`, or nothing for the calendar. */
+export function fromParam(back: BackTo): string | undefined {
+  if (back === 'calendar') return undefined;
+  return back === 'groups' ? back : back.groupId;
+}
+
+/** What `fromParam` wrote, read back. */
+export function backFrom(from: string | undefined): BackTo {
+  if (from === undefined) return 'calendar';
+  return from === 'groups' ? from : { groupId: from };
+}
+
 /** The target as the router's `navigate` and `Link` take it. */
 export function backTarget(back: BackTo) {
   if (back === 'calendar') return { to: '/' } as const;

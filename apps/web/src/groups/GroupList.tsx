@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import type { ISODate, ScheduleGroup, Series } from '@tasks/core';
 import { groupColor } from '../calendar/model/palette.ts';
+import { RowBody, rowLinkClass, rowsClass } from '../components/rows.tsx';
 import { SeriesList } from '../series/SeriesList.tsx';
 import { groupSections, groupSummary } from './group-list.ts';
 
@@ -94,43 +95,19 @@ function GroupRows({
   muted?: boolean;
 }) {
   return (
-    <ul
-      aria-label={label}
-      className="divide-y divide-slate-200 overflow-hidden rounded-xl ring-1 ring-slate-200 dark:divide-slate-800 dark:ring-slate-800"
-    >
-      {groups.map((group) => {
-        const summary = groupSummary(group, today);
-        return (
-          <li key={group.id}>
-            <Link
-              to="/groups/$groupId"
-              params={{ groupId: group.id }}
-              className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 dark:hover:bg-slate-800"
-            >
-              <span
-                aria-hidden="true"
-                style={{ backgroundColor: groupColor(group.colorToken) }}
-                className={`size-4 shrink-0 rounded-full ${muted ? 'opacity-50' : ''}`}
-              />
-              <span className="min-w-0 flex-1">
-                <span
-                  className={`block truncate font-medium ${muted ? 'text-slate-600 dark:text-slate-400' : ''}`}
-                >
-                  {group.name}
-                </span>
-                {summary !== '' && (
-                  <span className="block text-sm text-slate-600 dark:text-slate-400">
-                    {summary}
-                  </span>
-                )}
-              </span>
-              <span aria-hidden="true" className="text-slate-400">
-                ›
-              </span>
-            </Link>
-          </li>
-        );
-      })}
+    <ul aria-label={label} className={rowsClass}>
+      {groups.map((group) => (
+        <li key={group.id}>
+          <Link to="/groups/$groupId" params={{ groupId: group.id }} className={rowLinkClass}>
+            <RowBody
+              color={groupColor(group.colorToken)}
+              title={group.name}
+              summary={groupSummary(group, today)}
+              muted={muted}
+            />
+          </Link>
+        </li>
+      ))}
     </ul>
   );
 }

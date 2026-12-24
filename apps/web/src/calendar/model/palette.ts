@@ -1,4 +1,4 @@
-// Group colours. A group stores a token such as `teal` (from @tasks/core's
+// Group colours, and those of classes in no group. Both store a token such as `teal` (from @tasks/core's
 // COLOR_TOKENS), never a hex value. Each token is a CSS variable,
 // `--palette-teal`, defined in src/index.css with one value for light mode and
 // one for dark, both checked for contrast. So the colours can be retuned in
@@ -17,10 +17,10 @@ export function isColorToken(value: unknown): value is ColorToken {
 }
 
 /**
- * The CSS colour for a group's token, ready for a `style`: `var(--palette-teal)`.
- * Anything else (no group, or a token this app version doesn't know yet) gets
+ * The CSS colour for a stored token, ready for a `style`: `var(--palette-teal)`.
+ * Anything else (none yet, or a token this app version doesn't know) gets
  * a neutral grey instead of no colour at all.
  */
-export function groupColor(token: string | undefined): string {
+export function groupColor(token: string | null | undefined): string {
   return isColorToken(token) ? `var(${paletteVar(token)})` : 'var(--palette-neutral)';
 }

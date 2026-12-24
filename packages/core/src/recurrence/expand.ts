@@ -285,7 +285,7 @@ function resolve(
       key: occurrenceKey(s.id, original.toString()),
       seriesId: s.id,
       groupId: s.groupId,
-      colorToken: s.groupId === null ? s.colorToken : null,
+      colorToken: ownColor(s),
       title: s.title,
       subject: s.subject,
       location: s.location,
@@ -306,6 +306,9 @@ function resolve(
   );
 }
 
+/** The series' own colour, or `null` in a group: the group's is used there. */
+const ownColor = (s: Series) => (s.groupId === null ? s.colorToken : null);
+
 /** An extra is exactly what the user placed. Day exceptions don't touch it. */
 function resolveExtra(s: Series, ov: ExtraOverride): Resolved {
   const cancelled = ov.status === 'cancelled';
@@ -314,7 +317,7 @@ function resolveExtra(s: Series, ov: ExtraOverride): Resolved {
       key: extraKey(ov.id),
       seriesId: s.id,
       groupId: s.groupId,
-      colorToken: s.groupId === null ? s.colorToken : null,
+      colorToken: ownColor(s),
       title: s.title,
       subject: s.subject,
       location: s.location,

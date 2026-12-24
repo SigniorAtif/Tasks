@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { GoneScreen, ScreenFrame } from '../components/ScreenFrame.tsx';
 import { GroupForm } from '../groups/GroupForm.tsx';
@@ -12,11 +12,11 @@ import { SeriesList } from '../series/SeriesList.tsx';
 export const Route = createFileRoute('/groups/$groupId')({
   beforeLoad: ({ context }) => requireSession(context.queryClient),
   // The group comes from the list every screen shares (there's no "one group" read).
-  loader: async ({ context }) => {
-    await Promise.all([
-      context.queryClient.ensureQueryData(groupsQuery),
-      context.queryClient.ensureQueryData(seriesListQuery),
-    ]);
+  // Only the groups are waited for: the calendar never loads the list of classes,
+  // so a phone that goes offline may not have it, and the groups should still open.
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(seriesListQuery);
+    return context.queryClient.ensureQueryData(groupsQuery);
   },
   component: EditGroupRoute,
 });
@@ -31,7 +31,7 @@ function EditGroupRoute() {
 function EditGroupScreen({ groupId }: { groupId: string }) {
   const me = useSuspenseQuery(meQuery);
   const groups = useSuspenseQuery(groupsQuery);
-  const list = useSuspenseQuery(seriesListQuery);
+  const list = useQuery(seriesListQuery);
   const group = groups.data.groups.find((g) => g.id === groupId);
 
   if (isUnauthenticated(me.error)) return <Navigate to="/login" replace />;
@@ -40,7 +40,7 @@ function EditGroupScreen({ groupId }: { groupId: string }) {
   }
 
   const today = todayFor(me.data.profile);
-  const classes = list.data.series.filter((s) => s.groupId === groupId);
+  const classes = (list.data?.series ?? []).filter((s) => s.groupId === groupId);
   return (
     <ScreenFrame title="Edit group" back="groups">
       {classes.length > 0 && (

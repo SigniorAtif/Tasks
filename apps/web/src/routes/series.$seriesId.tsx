@@ -1,18 +1,17 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { type BackTo, GoneScreen, ScreenFrame } from '../components/ScreenFrame.tsx';
+import { type BackTo, backFrom, GoneScreen, ScreenFrame } from '../components/ScreenFrame.tsx';
 import { isUnauthenticated } from '../lib/api.ts';
 import { groupsQuery, meQuery, seriesListQuery } from '../lib/queries.ts';
 import { requireSession } from '../lib/require-session.ts';
 import { todayFor } from '../lib/time.ts';
 import { SeriesForm } from '../series/SeriesForm.tsx';
 
-// `/series/<id>`: the form to change or delete one class. The calendar opens
-// it when a block is tapped (`occurrence.seriesId`).
+// `/series/<id>`: the form to change or delete one class. The calendar's
+// sheet opens it (`occurrence.seriesId`), and so do the lists of classes.
 export const Route = createFileRoute('/series/$seriesId')({
-  // Which list opened it: a group's id, or `groups` for the classes in no group.
-  // Nothing means the calendar.
+  // The screen that opened it, as `fromParam` writes it.
   validateSearch: (search: Record<string, unknown>): { from?: string } =>
     typeof search.from === 'string' ? { from: search.from } : {},
   beforeLoad: ({ context }) => requireSession(context.queryClient),
@@ -30,11 +29,9 @@ export const Route = createFileRoute('/series/$seriesId')({
 function EditSeriesRoute() {
   const { seriesId } = Route.useParams();
   const { from } = Route.useSearch();
-  let back: BackTo = 'calendar';
-  if (from !== undefined) back = from === 'groups' ? 'groups' : { groupId: from };
   // A new id is a new form: `key` starts it from scratch rather than keeping
   // the last series' half-typed values.
-  return <EditSeriesScreen key={seriesId} seriesId={seriesId} back={back} />;
+  return <EditSeriesScreen key={seriesId} seriesId={seriesId} back={backFrom(from)} />;
 }
 
 function EditSeriesScreen({ seriesId, back }: { seriesId: string; back: BackTo }) {
@@ -45,7 +42,7 @@ function EditSeriesScreen({ seriesId, back }: { seriesId: string; back: BackTo }
   const found = list.data.series.find((s) => s.id === seriesId);
   // The series as the screen first found it. After Delete, the refetched list
   // no longer has it; keep drawing the form for the moment until the app has
-  // gone back to the calendar, instead of flashing "doesn't exist".
+  // gone back, instead of flashing "doesn't exist".
   const [firstFound] = useState(found);
   const series = found ?? firstFound;
 
