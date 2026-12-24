@@ -41,9 +41,11 @@ export function OccurrenceBlock({
   const description = waiting ? `${described}, waiting to sync` : described;
   const status = statusLabel(occ);
   // The room and the note come last: each shows only if it fits whole, not half cut off.
+  // With one line left they share it.
   const lines = Math.floor((heightPx - PADDING_PX) / LINE_PX) - (status === null ? 2 : 3);
   const showLocation = occ.location !== null && occ.location !== '' && lines >= 1;
-  const showNote = occ.notePreview !== null && lines >= (showLocation ? 2 : 1);
+  const showNote = occ.notePreview !== null && lines >= 1;
+  const shareLine = showLocation && showNote && lines === 1;
 
   return (
     <button
@@ -71,8 +73,13 @@ export function OccurrenceBlock({
         {timeRangeLabel(Date.parse(occ.start), Date.parse(occ.end), zone)}
       </span>
       {status !== null && <span className={cancelled ? 'tg-pill' : 'tg-tag'}>{status}</span>}
-      {showLocation && <span className="tg-meta">{occ.location}</span>}
-      {showNote && <span className="tg-meta tg-note">{occ.notePreview}</span>}
+      {showLocation && !shareLine && <span className="tg-meta">{occ.location}</span>}
+      {showNote && (
+        <span className="tg-meta tg-note">
+          {shareLine && `${occ.location} · `}
+          {occ.notePreview}
+        </span>
+      )}
       {/* A dot: there's a note. The block's label reads it out. */}
       {occ.notePreview !== null && <span aria-hidden="true" className="tg-note-dot" />}
       {waiting && (

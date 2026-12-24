@@ -57,7 +57,7 @@ export function applyChange(occ: Occurrence, change: CancelChange | NoteChange):
 }
 
 /** Whether the queued change is about this occurrence. */
-export const names = (
+export const isAbout = (
   q: Omit<ShownChange, 'change' | 'waiting'>,
   occ: Pick<Occurrence, 'key' | 'seriesId' | 'originalDate' | 'extra'>,
 ): boolean =>
@@ -81,7 +81,7 @@ export function withQueuedChanges(
   const shown = occurrences.map((occ) => {
     let result = occ;
     for (const q of queued) {
-      if (!names(q, occ)) continue;
+      if (!isAbout(q, occ)) continue;
       result = applyChange(result, q.change);
       if (q.waiting) waitingKeys.add(occ.key);
     }

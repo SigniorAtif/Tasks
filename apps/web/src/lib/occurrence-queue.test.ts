@@ -176,6 +176,21 @@ describe('a queued note', () => {
     ]);
   });
 
+  it('fetches the weeks when a version goes while the queue is being sent', async () => {
+    const server = fakeServer();
+    const { client } = setup();
+    onlineManager.setOnline(false);
+    queueOccurrenceChange(client, toDS(SKIP));
+    queueOccurrenceChange(client, noted('Bring'));
+    server.otherwise = 'no reply yet';
+    onlineManager.setOnline(true);
+    await wait(0);
+    expect(client.getQueryState(WEEK)?.isInvalidated).toBe(false);
+    queueOccurrenceChange(client, noted('Bring the lab manual'));
+    expect(client.getQueryState(WEEK)?.isInvalidated).toBe(true);
+    expect(queuedChanges(client)).toHaveLength(2);
+  });
+
   it("is kept as the whole note once it's saved, for the next time the sheet opens", async () => {
     fakeServer();
     const { client } = setup();

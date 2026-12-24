@@ -31,11 +31,11 @@
 // change made offline in one could vanish. Sending a change twice would be
 // harmless (the request is idempotent, D-042); losing one isn't.
 
-import type { Mutation, QueryClient } from '@tanstack/react-query';
+import { type Mutation, onlineManager, type QueryClient } from '@tanstack/react-query';
 import type { CancelChange, NoteChange, Occurrence } from '@tasks/core';
 import { ApiError, isUnauthenticated, NetworkError } from './api.ts';
 import { changeOccurrence, type OccurrenceChange, putOccurrence } from './mutations.ts';
-import type { OccurrenceName } from './occurrence-name.ts';
+import { type OccurrenceName, occurrenceName } from './occurrence-name.ts';
 import { noteQuery } from './queries.ts';
 
 /** The mutation key every queued occurrence change shares. */
@@ -130,10 +130,12 @@ export function registerOccurrenceChanges(queryClient: QueryClient): void {
     onSuccess: (occurrence, { change, title: _title, ...name }) => {
       putOccurrence(queryClient, occurrence);
       if ('note' in change) {
-        const { queryKey } = noteQuery(name);
-        queryClient.setQueryData(queryKey, { note: change.note });
-        // As for the weeks below: a read that set off earlier would bring the old text back.
-        void queryClient.refetchQueries({ queryKey, fetchStatus: 'fetching' });
+        // Under the name it has now too: a split while this waited gave it another.
+        for (const { queryKey } of [noteQuery(name), noteQuery(occurrenceName(occurrence))]) {
+          queryClient.setQueryData(queryKey, { note: change.note });
+          // As for the weeks below: a read that set off earlier would bring the old text back.
+          void queryClient.refetchQueries({ queryKey, fetchStatus: 'fetching' });
+        }
       }
       // The class was split while this waited, so the weeks here still hold the old
       // piece's occurrence: this one isn't in them to replace.
@@ -189,17 +191,23 @@ export function queueOccurrenceChange(queryClient: QueryClient, change: QueuedCh
 }
 
 /**
- * Forgets the versions of this note that never set off. One between two tries stays: it
- * can't be called back any more, and it arrives before the newer one behind it.
+ * Forgets the versions of this note that are paused: offline, or behind another change. One
+ * between two tries stays: it can't be called back any more, and it arrives before the
+ * newer one behind it.
  */
 function dropOlderNotes(queryClient: QueryClient, newer: OccurrenceName): void {
   const cache = queryClient.getMutationCache();
+  let dropped = false;
   for (const mutation of cache.findAll(QUEUED_CHANGES)) {
     const queued = mutation.state.variables as QueuedChange;
     if (mutation.state.isPaused && 'note' in queued.change && sameName(queued, newer)) {
       cache.remove(mutation);
+      dropped = true;
     }
   }
+  // Reconnecting, TanStack Query sends the queue, waits for every change in it, and then
+  // fetches again. One removed meanwhile never ends that wait, so fetch the weeks here.
+  if (dropped && onlineManager.isOnline()) void refetchCalendar(queryClient);
 }
 
 const sameName = (a: OccurrenceName, b: OccurrenceName) =>

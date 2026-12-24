@@ -163,7 +163,7 @@ export function OccurrenceSheet({
                   <button
                     ref={moveButton}
                     type="button"
-                    // The server refuses it until it has the restore that waits.
+                    // The server refuses it until it has a restore that waits. The line above says so.
                     disabled={offline || waiting}
                     aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
                     onClick={() => setMoving(true)}

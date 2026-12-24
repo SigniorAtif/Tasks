@@ -19,7 +19,7 @@ import { AppError } from '../http/errors.ts';
 import { listDaysOffIn } from './days-off.ts';
 import { groupOfSeries } from './groups.ts';
 import { listOverridesOn, type OccurrenceChanges, setOverride } from './overrides.ts';
-import { lockChain } from './series.ts';
+import { findChain, lockChain } from './series.ts';
 import { refused } from './writes.ts';
 
 /**
@@ -34,7 +34,9 @@ export async function changeOccurrence(
   originalDate: ISODate,
   change: OccurrenceChanges,
 ): Promise<Occurrence | undefined> {
-  const found = await findOccurrence(scope, seriesId, originalDate);
+  // Locked, so a split at the same moment can't take the date to another piece in between.
+  const chain = await lockChain(scope, seriesId);
+  const found = await findOccurrence(scope, chain, seriesId, originalDate);
   if (!found) return undefined;
   const { series, group, before, on } = found;
   const write = async (fields: Parameters<typeof setOverride>[3]) =>
@@ -62,7 +64,8 @@ export async function noteOf(
   seriesId: string,
   originalDate: ISODate,
 ): Promise<OccurrenceNote | undefined> {
-  const found = await findOccurrence(scope, seriesId, originalDate);
+  const chain = await findChain(scope, seriesId);
+  const found = await findOccurrence(scope, chain, seriesId, originalDate);
   if (found?.on(found.before) === undefined) return undefined;
   return { note: found.before?.note ?? null };
 }
@@ -78,11 +81,10 @@ interface Found {
 
 async function findOccurrence(
   scope: UserScope,
+  chain: readonly [Series, ...Series[]] | undefined,
   seriesId: string,
   originalDate: ISODate,
 ): Promise<Found | undefined> {
-  // Locked, so a split at the same moment can't take the date to another piece in between.
-  const chain = await lockChain(scope, seriesId);
   if (!chain) return undefined;
   // Every piece is in the same group.
   const group = await groupOfSeries(scope, chain[0]);

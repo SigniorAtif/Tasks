@@ -70,9 +70,16 @@ export async function createSeries(scope: UserScope, input: NewSeries): Promise<
   return alreadyCreated(await findSeries(scope, input.id));
 }
 
+/** The series `id` belongs to, oldest piece first. `undefined` if there's no such series. */
+export async function findChain(
+  scope: UserScope,
+  id: string,
+): Promise<[Series, ...Series[]] | undefined> {
+  return chainOf(await listSeries(scope), id);
+}
+
 /**
- * The series `id` belongs to, oldest piece first. `undefined` if there's no such series.
- * The user's series stay locked until the transaction ends, so two splits of one series
+ * `findChain` for a change. The user's series stay locked until the transaction ends, so two splits of one series
  * can't both start from the same last piece, and a cancel can't land on a piece that a
  * split is ending.
  */
@@ -87,7 +94,7 @@ export async function lockChain(
     .orderBy(asc(series.id))
     .for('update');
   // Read after the lock, by its own statement: it sees what the one we waited for wrote.
-  return chainOf(await listSeries(scope), id);
+  return findChain(scope, id);
 }
 
 /**

@@ -6,14 +6,14 @@ import { occurrenceName } from '../lib/occurrence-name.ts';
 import { queueOccurrenceChange } from '../lib/occurrence-queue.ts';
 import { noteQuery } from '../lib/queries.ts';
 import { useQueuedChanges } from '../lib/use-queued-changes.ts';
-import { linksIn, tooLong } from './model/note.ts';
-import { names } from './model/queued.ts';
+import { boxText, linksIn, noteToSave, tooLong, withLateNote } from './model/note.ts';
+import { isAbout } from './model/queued.ts';
 
 /** How long after the last key a note saves itself. */
 const SAVE_AFTER_MS = 1_000;
 
 /** Texts too long to save when their sheet closed, so opening it again brings them back. */
-const unsaved = new Map<string, string>();
+const unsaved = new Map<string, { text: string; known: ReadonlySet<string> }>();
 
 /**
  * The note of one class. It saves itself a second after the last key, when the sheet
@@ -23,45 +23,77 @@ export function NoteBox({ occurrence, offline }: { occurrence: Occurrence; offli
   const queryClient = useQueryClient();
   const name = occurrenceName(occurrence);
   const saved = useQuery(noteQuery(name));
-  const waiting = useQueuedChanges().findLast((q) => 'note' in q.change && names(q, occurrence));
+  const waiting = useQueuedChanges().findLast((q) => 'note' in q.change && isAbout(q, occurrence));
 
   // What's stored, newest first: the version on its way, then the server's. Until either is
   // known, a class whose block shows no note has none. `undefined`: there's one, not here yet.
   const stored =
     waiting && 'note' in waiting.change
-      ? (waiting.change.note ?? '')
+      ? boxText(waiting.change.note)
       : saved.data !== undefined
-        ? (saved.data.note ?? '')
+        ? boxText(saved.data.note)
         : occurrence.notePreview === null
           ? ''
           : undefined;
 
   // What was typed since the sheet opened. `null`: nothing, so a newer answer may still show.
-  const [typed, setTyped] = useState<string | null>(() => unsaved.get(occurrence.key) ?? null);
+  const [kept] = useState(() => unsaved.get(occurrence.key));
+  const [typed, setTyped] = useState<string | null>(kept?.text ?? null);
   const text = typed ?? stored ?? '';
   const problem = tooLong(text);
+  // The texts this box began from or sent (`withLateNote`), and the last one of them.
+  const known = useRef(new Set(kept?.known));
+  const last = useRef<string | undefined>(undefined);
+
+  function type(next: string) {
+    if (typed === null) {
+      last.current = stored ?? '';
+      known.current.add(last.current);
+    }
+    // The server can't store this character, which a paste can bring along.
+    setTyped(next.replaceAll('\0', ''));
+  }
+
+  // The server's note arrived after the typing began. One written on another device isn't
+  // overwritten without having been seen.
+  const late = saved.data === undefined ? undefined : boxText(saved.data.note);
+  const superseded = waiting !== undefined;
+  useEffect(() => {
+    if (late === undefined) return;
+    const before = new Set(known.current);
+    // With a version on its way, the server's is the one that version was written over.
+    if (!superseded) {
+      setTyped((now) => (now === null ? null : withLateNote(now, late, before)));
+    }
+    known.current.add(late);
+  }, [late, superseded]);
 
   const save = () => {
-    if (typed === null || typed === stored) return;
-    if (tooLong(typed) !== null) {
-      unsaved.set(occurrence.key, typed);
-      return;
-    }
-    unsaved.delete(occurrence.key);
-    const note = typed.trim() === '' ? null : typed;
-    if (note === (stored || null)) return;
-    queueOccurrenceChange(queryClient, { ...name, title: occurrence.title, change: { note } });
+    if (typed === null) return;
+    const next = noteToSave(typed, last.current ?? stored ?? '');
+    if (next.do === 'keep') unsaved.set(occurrence.key, { text: typed, known: known.current });
+    else unsaved.delete(occurrence.key);
+    if (next.do !== 'save') return;
+    last.current = boxText(next.note);
+    known.current.add(last.current);
+    queueOccurrenceChange(queryClient, {
+      ...name,
+      title: occurrence.title,
+      change: { note: next.note },
+    });
   };
   // The newest `save`, for the moments below that outlive the render that set them up.
   const latest = useRef(save);
   useEffect(() => {
     latest.current = save;
   });
+  // Not while the server's note is still on its way: it may need to be kept too.
+  const settled = !saved.isFetching || saved.isFetchedAfterMount;
   useEffect(() => {
-    if (typed === null) return;
+    if (typed === null || !settled) return;
     const timer = setTimeout(() => latest.current(), SAVE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [typed]);
+  }, [typed, settled]);
   useEffect(() => {
     const whenHidden = () => {
       if (document.visibilityState === 'hidden') latest.current();
@@ -97,7 +129,7 @@ export function NoteBox({ occurrence, offline }: { occurrence: Occurrence; offli
         id="note"
         rows={2}
         value={text}
-        onChange={(e) => setTyped(e.target.value)}
+        onChange={(e) => type(e.target.value)}
         aria-invalid={problem !== null || undefined}
         aria-describedby={problem === null ? 'note-hint' : 'note-problem'}
         className={`${inputClass} field-sizing-content max-h-60 min-h-18 resize-none`}
@@ -107,9 +139,10 @@ export function NoteBox({ occurrence, offline }: { occurrence: Occurrence; offli
           Saves by itself, for this class only.
         </p>
       ) : (
-        <p id="note-problem" role="alert" className="mt-1 text-sm text-red-700 dark:text-red-400">
-          {problem}
-        </p>
+        <div id="note-problem" className="mt-1 text-sm text-red-700 dark:text-red-400">
+          {/* Only the limit is read out: the count changes with every word. */}
+          <span role="alert">{problem.limit}</span> {problem.now}
+        </div>
       )}
       {links.length > 0 && (
         <ul aria-label="Links in the note" className="mt-2 flex flex-col gap-1 text-sm">
