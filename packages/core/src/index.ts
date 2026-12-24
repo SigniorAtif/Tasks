@@ -14,6 +14,7 @@ export {
 } from './api.ts';
 export { archiveDay, dayBefore, isArchived, localDateOf } from './days.ts';
 export { COLOR_TOKENS, type ColorToken, DEFAULT_COLOR_TOKEN } from './palette.ts';
+export { chainOf, chainsOf, lastPiece } from './recurrence/chain.ts';
 export {
   assertValidRule,
   expandDates,
