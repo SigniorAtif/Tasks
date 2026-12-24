@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   blankValues,
   changedFields,
+  changesTiming,
   checkCreateSeries,
   checkGroup,
   checkUpdateSeries,
@@ -19,6 +20,7 @@ import {
   toCreateGroup,
   toCreateSeries,
   toFullUpdate,
+  toSplit,
   valuesFromSeries,
   withGroupChosen,
 } from './form-values.ts';
@@ -150,7 +152,7 @@ describe('starting values', () => {
   });
 
   it('fills the form from a series, leaving the subject empty when it is the title', () => {
-    expect(valuesFromSeries(lab)).toMatchObject({
+    expect(valuesFromSeries(lab, TODAY)).toMatchObject({
       title: 'Digital Systems Lab',
       subject: '',
       location: 'Lab 5',
@@ -164,7 +166,7 @@ describe('starting values', () => {
 
   it('shows a daily rule as every day of every week', () => {
     const run = { ...lab, rule: { freq: 'daily' as const, interval: 1 } };
-    expect(valuesFromSeries(run)).toMatchObject({
+    expect(valuesFromSeries(run, TODAY)).toMatchObject({
       days: ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'],
       interval: 1,
     });
@@ -208,7 +210,7 @@ describe('request bodies', () => {
   });
 
   it('sends only what changed in an edit', () => {
-    const initial = valuesFromSeries(lab);
+    const initial = valuesFromSeries(lab, TODAY);
     expect(changedFields(initial, initial, GROUP_ID)).toEqual({});
     expect(
       changedFields({ ...initial, location: 'Lab 3', durationMin: '90' }, initial, GROUP_ID),
@@ -216,7 +218,7 @@ describe('request bodies', () => {
   });
 
   it('sends the whole rule when the days change, and the new group id when it changes', () => {
-    const initial = valuesFromSeries(lab);
+    const initial = valuesFromSeries(lab, TODAY);
     expect(changedFields({ ...initial, days: ['TH', 'TU'] }, initial, NEW_GROUP_ID)).toEqual({
       groupId: NEW_GROUP_ID,
       rule: { freq: 'weekly', interval: 2, byDay: ['TU', 'TH'] },
@@ -224,7 +226,7 @@ describe('request bodies', () => {
   });
 
   it('does not resend a daily rule the user did not touch', () => {
-    const initial = valuesFromSeries({ ...lab, rule: { freq: 'daily', interval: 1 } });
+    const initial = valuesFromSeries({ ...lab, rule: { freq: 'daily', interval: 1 } }, TODAY);
     expect(changedFields({ ...initial, title: 'Lab' }, initial, GROUP_ID)).toEqual({
       title: 'Lab',
       // The subject was following the title, so it follows the new one.
@@ -240,16 +242,16 @@ describe('a class in no group', () => {
     expect(body).toMatchObject({ groupId: null, colorToken: 'pink' });
 
     const saved: Series = { ...lab, groupId: null, colorToken: 'pink' };
-    expect(valuesFromSeries(saved)).toMatchObject({ groupId: NO_GROUP, colorToken: 'pink' });
+    expect(valuesFromSeries(saved, TODAY)).toMatchObject({ groupId: NO_GROUP, colorToken: 'pink' });
   });
 
   it('changes group with the colour going along', () => {
-    const inGroup = valuesFromSeries(lab);
+    const inGroup = valuesFromSeries(lab, TODAY);
     expect(changedFields({ ...inGroup, groupId: NO_GROUP }, inGroup, NO_GROUP)).toEqual({
       groupId: null,
       colorToken: 'blue',
     });
-    const outside = valuesFromSeries({ ...lab, groupId: null, colorToken: 'pink' });
+    const outside = valuesFromSeries({ ...lab, groupId: null, colorToken: 'pink' }, TODAY);
     expect(changedFields({ ...outside, groupId: GROUP_ID }, outside, GROUP_ID)).toEqual({
       groupId: GROUP_ID,
       colorToken: null,
@@ -273,7 +275,7 @@ describe('a one-off', () => {
   });
 
   it('gets another day with both dates', () => {
-    const initial = valuesFromSeries(dentist);
+    const initial = valuesFromSeries(dentist, TODAY);
     expect(initial).toMatchObject({ interval: NEVER, untilDate: '' });
     expect(changedFields(initial, initial, GROUP_ID)).toEqual({});
     const moved = { ...initial, startDate: '2026-10-22' };
@@ -285,7 +287,7 @@ describe('a one-off', () => {
   });
 
   it('opens up again when it starts repeating', () => {
-    const initial = valuesFromSeries(dentist);
+    const initial = valuesFromSeries(dentist, TODAY);
     const weekly = { ...initial, interval: 1, days: ['TU' as const] };
     expect(changedFields(weekly, initial, GROUP_ID)).toEqual({
       rule: { freq: 'weekly', interval: 1, byDay: ['TU'] },
@@ -294,10 +296,60 @@ describe('a one-off', () => {
   });
 });
 
+describe('Applies from', () => {
+  const ID = '0199d6a0-0000-7000-8000-000000000004';
+
+  it('starts a new timing today, or on the first day of a class still to begin', () => {
+    expect(valuesFromSeries(lab, TODAY).appliesFrom).toBe(TODAY);
+    const january = valuesFromSeries({ ...lab, startDate: '2027-01-04' }, TODAY);
+    expect(january.appliesFrom).toBe('2027-01-04');
+  });
+
+  it('is asked for new days, interval, start time or length, and nothing else', () => {
+    const initial = valuesFromSeries(lab, TODAY);
+    const change = (fields: Partial<SeriesFormValues>) =>
+      changesTiming({ ...initial, ...fields }, initial);
+    expect(change({ days: ['FR'] })).toBe(true);
+    expect(change({ interval: 1 })).toBe(true);
+    expect(change({ startTime: '15:00' })).toBe(true);
+    expect(change({ durationMin: '90' })).toBe(true);
+    expect(change({ title: 'Lab', location: 'Lab 3', untilDate: '2026-11-20' })).toBe(false);
+    // Happening once has no "from then on".
+    expect(change({ interval: NEVER })).toBe(false);
+  });
+
+  it('splits from a later day, and corrects everything from the first', () => {
+    const initial = valuesFromSeries(lab, TODAY);
+    const later = { ...initial, startTime: '15:00' };
+    expect(toSplit(later, initial, ID)).toEqual({ from: TODAY, id: ID });
+    expect(toSplit(initial, initial, ID)).toBeUndefined();
+    expect(toSplit({ ...later, appliesFrom: lab.startDate }, initial, ID)).toBeUndefined();
+  });
+
+  it('has to be a date', () => {
+    const initial = valuesFromSeries(lab, TODAY);
+    const values = { ...initial, startTime: '15:00', appliesFrom: '' };
+    const split = toSplit(values, initial, ID);
+    expect(checkUpdateSeries({ ...toFullUpdate(values, GROUP_ID), split }).fields).toEqual({
+      appliesFrom: 'Applies from must be a date like 2026-10-13',
+    });
+  });
+
+  it('is part of the question what new days would hide', () => {
+    const initial = valuesFromSeries(lab, TODAY);
+    const friday = { ...initial, days: ['FR' as const] };
+    expect(impactAsk(friday, initial)).toEqual({ byDay: ['FR'], interval: 2, from: TODAY });
+    expect(impactAsk({ ...friday, appliesFrom: lab.startDate }, initial)).toEqual({
+      byDay: ['FR'],
+      interval: 2,
+    });
+  });
+});
+
 describe('what the impact read is asked about an edit', () => {
   it('asks about the first day, last day and timing Save would send', () => {
     // The lab: Thursdays every 2 weeks since 16 Jul, no last day.
-    const initial = valuesFromSeries(lab);
+    const initial = valuesFromSeries(lab, TODAY);
     expect(impactAsk(initial, initial)).toBeUndefined();
     expect(impactAsk({ ...initial, location: 'Lab 3' }, initial)).toBeUndefined();
     expect(
@@ -305,15 +357,22 @@ describe('what the impact read is asked about an edit', () => {
         { ...initial, startDate: '2026-10-01', untilDate: '2026-11-20', days: ['TH', 'TU'] },
         initial,
       ),
-    ).toEqual({ firstDay: '2026-10-01', lastDay: '2026-11-20', byDay: ['TU', 'TH'], interval: 2 });
+    ).toEqual({
+      firstDay: '2026-10-01',
+      lastDay: '2026-11-20',
+      byDay: ['TU', 'TH'],
+      interval: 2,
+      from: TODAY,
+    });
     expect(impactAsk({ ...initial, interval: 1 }, initial)).toEqual({
       byDay: ['TH'],
       interval: 1,
+      from: TODAY,
     });
   });
 
   it('asks about another group, but not about a new one or none, which end nothing', () => {
-    const initial = valuesFromSeries(lab);
+    const initial = valuesFromSeries(lab, TODAY);
     expect(impactAsk({ ...initial, groupId: archived.id }, initial)).toEqual({
       groupId: archived.id,
     });
@@ -322,7 +381,7 @@ describe('what the impact read is asked about an edit', () => {
   });
 
   it('asks nothing about a change that hides nothing or is not filled in', () => {
-    const initial = valuesFromSeries({ ...lab, untilDate: '2026-11-27' });
+    const initial = valuesFromSeries({ ...lab, untilDate: '2026-11-27' }, TODAY);
     // A cleared last day hides nothing; an empty first day and no days aren't a change yet.
     expect(
       impactAsk({ ...initial, untilDate: '', startDate: '', days: [] }, initial),

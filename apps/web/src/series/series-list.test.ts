@@ -1,6 +1,12 @@
 import type { Series } from '@tasks/core';
 import { describe, expect, it } from 'vitest';
-import { repeatLabel, seriesSections, seriesSummary } from './series-list.ts';
+import {
+  classesIn,
+  earlierTiming,
+  repeatLabel,
+  seriesSections,
+  seriesSummary,
+} from './series-list.ts';
 
 const TODAY = '2026-10-13';
 
@@ -53,6 +59,27 @@ describe('seriesSummary', () => {
     expect(seriesSummary({ ...pottery, untilDate: '2026-10-12' }, TODAY)).toMatch(
       / · Ended 12 Oct 2026$/,
     );
+  });
+});
+
+describe('a class whose timing changed', () => {
+  const before = { ...pottery, untilDate: '2026-10-11' };
+  const now: Series = {
+    ...pottery,
+    id: 'pottery-2',
+    startDate: '2026-10-13',
+    rule: { freq: 'weekly', interval: 1, byDay: ['TU'] },
+    previousSeriesId: 'pottery',
+  };
+
+  it('is one row, with the timing it has now', () => {
+    const chess = { ...pottery, id: 'chess', groupId: 'club' };
+    expect(classesIn([before, now, chess], null)).toEqual([now]);
+    expect(classesIn([before, now, chess], 'club')).toEqual([chess]);
+  });
+
+  it('says what it was before', () => {
+    expect(earlierTiming(before)).toBe('Mon, Wed · 6:30 PM, until 11 Oct 2026');
   });
 });
 
