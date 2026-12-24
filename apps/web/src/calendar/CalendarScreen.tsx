@@ -287,7 +287,6 @@ export function CalendarScreen({
       )}
 
       {allCancelled !== null && (
-        // Not a live region: the toast already announced the cancel that got here.
         <p className="mx-3 mb-2 text-sm text-slate-600 dark:text-slate-400">{allCancelled}</p>
       )}
 

@@ -24,5 +24,5 @@ CREATE POLICY day_exception_owner ON "day_exception"
   USING (user_id = app_current_user_id())
   WITH CHECK (user_id = app_current_user_id());--> statement-breakpoint
 -- No form ever set this: every group got the default, also those that aren't classes.
--- A holiday calls off lectures, not a run.
-UPDATE "schedule_group" SET "observes_holidays" = "attendance";
+-- A holiday calls off lectures, not a run. The others keep theirs: a timetable file can set it.
+UPDATE "schedule_group" SET "observes_holidays" = false WHERE NOT "attendance";

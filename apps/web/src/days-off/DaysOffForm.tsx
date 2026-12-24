@@ -56,7 +56,7 @@ export function DaysOffForm({ today }: { today: ISODate }) {
     queryFn: askable
       ? ({ signal }) =>
           apiGet<DaysOffEffect>(
-            `${paths.daysOff}/preview?${new URLSearchParams({ from, to, effect })}`,
+            `${paths.daysOff}/preview?${new URLSearchParams({ from, to, effect, batchId })}`,
             { signal },
           )
       : skipToken,
@@ -180,7 +180,7 @@ export function DaysOffForm({ today }: { today: ISODate }) {
         {preview.data !== undefined && (
           <p className="font-medium">{effectSentence(preview.data)}</p>
         )}
-        {preview.isError && (
+        {preview.isError && online && (
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Couldn't check which classes this cancels. You can still save it.
           </p>

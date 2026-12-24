@@ -11,7 +11,7 @@ import {
   type daysOffPreviewSchema,
   type ISODate,
 } from '@tasks/core';
-import { and, asc, between, eq } from 'drizzle-orm';
+import { and, asc, between, eq, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { dayException } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
@@ -50,14 +50,14 @@ export async function listDaysOffIn(scope: UserScope, window: DateWindow): Promi
 /** What saving these days off would do. */
 export async function previewDaysOff(
   scope: UserScope,
-  { from, to, effect }: DaysOffQuestion,
+  { from, to, effect, batchId }: DaysOffQuestion,
 ): Promise<DaysOffEffect> {
   const window = { from, to };
   const input = {
     groups: await listGroups(scope),
     series: await listSeries(scope),
     overrides: await listOverridesIn(scope, window),
-    dayExceptions: await listDaysOffIn(scope, window),
+    dayExceptions: (await listDaysOffIn(scope, window)).filter((d) => d.batchId !== batchId),
   };
   const days = daysOf(window).map((day) => ({ id: day, day, effect, label: '', batchId: '' }));
   return daysOffEffect(input, days, window);
@@ -71,6 +71,9 @@ export async function saveDaysOff(
   scope: UserScope,
   { batchId, from, to, effect, label }: NewDaysOff,
 ): Promise<DayException[]> {
+  // One save of a batch at a time: a second Save while the first is under way waits here,
+  // so its delete sees the first one's rows.
+  await scope.tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${batchId}, 0))`);
   await scope.tx.delete(dayException).where(inBatch(scope, batchId));
   const rows = await scope.tx
     .insert(dayException)

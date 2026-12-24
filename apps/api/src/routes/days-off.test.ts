@@ -135,6 +135,24 @@ describe('days off', () => {
     expect((await listed(client)).map((d) => d.day)).toEqual(['2026-11-07', '2026-11-08']);
   });
 
+  it('a preview leaves out what the batch itself already saved', async () => {
+    const { client } = await withClasses();
+    const batch = diwali();
+    await client.post(DAYS_OFF, batch);
+    const ask = `${DAYS_OFF}/preview?from=2026-11-07&to=2026-11-09&effect=not_held`;
+    expect(await json<DaysOffEffect>(await client.get(ask))).toMatchObject({ cancels: 0 });
+    const own = `${ask}&batchId=${batch.batchId}`;
+    expect(await json<DaysOffEffect>(await client.get(own))).toMatchObject({ cancels: 3 });
+  });
+
+  it('two saves of one batch at once leave one batch', async () => {
+    const { client } = await withClasses();
+    const batch = diwali();
+    const saves = await Promise.all([1, 2, 3].map(() => client.post(DAYS_OFF, batch)));
+    expect(saves.map((response) => response.status)).toEqual([201, 201, 201]);
+    expect(await listed(client)).toHaveLength(3);
+  });
+
   it('removes one day, then the rest', async () => {
     const { client } = await withClasses();
     const batch = diwali();

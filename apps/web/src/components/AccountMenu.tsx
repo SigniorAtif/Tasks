@@ -28,7 +28,7 @@ export function AccountMenu({ user }: { user: Me['user'] }) {
       <div
         id={panelId}
         popover="auto"
-        className="account-menu w-72 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className="header-menu w-72 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
       >
         <div className="flex items-center gap-3">
           <Avatar name={user.name} email={user.email} image={user.image} className="size-10" />

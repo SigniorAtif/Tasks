@@ -211,6 +211,7 @@ export async function undoSwap(
   }
 }
 
+/** After a write that failed too: a lost answer can hide one that worked. */
 const daysOffChanged = (queryClient: QueryClient) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: ['calendar'] }),
@@ -219,18 +220,21 @@ const daysOffChanged = (queryClient: QueryClient) =>
 
 export function useSaveDaysOff() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: saveDaysOff, onSuccess: () => daysOffChanged(queryClient) });
+  return useMutation({ mutationFn: saveDaysOff, onSettled: () => daysOffChanged(queryClient) });
 }
 
 export function useRemoveDaysOff() {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: deleteDaysOff, onSuccess: () => daysOffChanged(queryClient) });
+  return useMutation({ mutationFn: deleteDaysOff, onSettled: () => daysOffChanged(queryClient) });
 }
 
 /** Undo of a batch, from a toast: a plain function, since its form is gone by then. */
 export async function removeDaysOff(queryClient: QueryClient, what: DaysOffToRemove) {
-  await deleteDaysOff(what);
-  await daysOffChanged(queryClient);
+  try {
+    await deleteDaysOff(what);
+  } finally {
+    await daysOffChanged(queryClient);
+  }
 }
 
 export function useCreateSeries() {

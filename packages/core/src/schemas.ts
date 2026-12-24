@@ -303,13 +303,18 @@ function checkDaysOff({ from, to }: { from: string; to: string }, ctx: z.Refinem
   if (to < from) {
     ctx.addIssue({ code: 'custom', path: ['to'], message: 'must be on or after the first day' });
   } else if (daysInclusive(from, to) > MAX_DAYS_OFF) {
-    const message = `can be at most ${MAX_DAYS_OFF} days after the first day`;
+    const message = `makes it more than ${MAX_DAYS_OFF} days`;
     ctx.addIssue({ code: 'custom', path: ['to'], message });
   }
 }
 
-/** `GET /api/v1/days-off/preview?from=2026-11-07&to=2026-11-09&effect=not_held`. */
-export const daysOffPreviewSchema = daysOffFields.superRefine(checkDaysOff);
+/**
+ * `GET /api/v1/days-off/preview?from=2026-11-07&to=2026-11-09&effect=not_held`. With
+ * `batchId`, what that batch already saved is left out: it's about to be replaced.
+ */
+export const daysOffPreviewSchema = daysOffFields
+  .extend({ batchId: newIdSchema.optional() })
+  .superRefine(checkDaysOff);
 
 /**
  * `POST /api/v1/days-off`: one row per day of the range, under the client's `batchId`.

@@ -100,18 +100,18 @@ Everywhere else, Restore empties the fields of the override, and an empty overri
 
 ## Saving twice
 
-The phone makes the batch id. Saving a batch first deletes the rows with that id, then writes the new ones, in one transaction. Sent twice, the result is the same three rows. And if the first answer was lost and you corrected the last day before trying again, the correction counts ([[Idempotency and retries]]).
+The phone makes the batch id. Saving a batch first deletes the rows with that id, then writes the new ones, in one transaction. A second Save of the same batch waits for the first (an **advisory lock**: a lock on a number we pick, here made from the batch id, instead of on a row; there may be no rows yet to lock). Sent twice, the result is the same three rows. And if the first answer was lost and you corrected the last day before trying again, the correction counts ([[Idempotency and retries]]).
 
 ## Which groups observe holidays
 
-A group's form has **Observe holidays**. In a new group it follows **Count attendance** until you change it: classes stop for a holiday, "Health" doesn't. The setting existed in the database since v0.2, always on, with no way to see or change it. So the migration sets it once for the groups you already have:
+A group's form has **Observe holidays**. In a new group it follows **Count attendance** until you change it: classes stop for a holiday, "Health" doesn't. The setting existed in the database since v0.2, on by default, with no way to see or change it in the app. So the migration turns it off once, for the groups that don't count attendance:
 
 *From `apps/api/drizzle/0007_days_off.sql`:*
 ```sql
-UPDATE "schedule_group" SET "observes_holidays" = "attendance";
+UPDATE "schedule_group" SET "observes_holidays" = false WHERE NOT "attendance";
 ```
 
-That's safe only because nobody could have chosen a value yet.
+That's safe only because no screen let you choose "on" for such a group. The groups that count attendance are left alone: a timetable file could have said "off" there, and that was a choice.
 
 ## Check yourself
 

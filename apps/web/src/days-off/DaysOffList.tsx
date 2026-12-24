@@ -1,9 +1,10 @@
 import type { DayException, ISODate } from '@tasks/core';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { dateLabel, dayLabel } from '../calendar/model/format.ts';
 import { neutralTone, OFFLINE_NOTE_ID, quietButton } from '../components/form-controls.tsx';
 import { rowsClass } from '../components/rows.tsx';
 import { useToast } from '../components/toast-context.ts';
+import { describeError } from '../lib/api.ts';
 import { useRemoveDaysOff } from '../lib/mutations.ts';
 import { useSyncStatus } from '../lib/use-sync-status.ts';
 import { type Batch, batchesOf, batchSummary } from './days-off.ts';
@@ -18,31 +19,39 @@ export function DaysOffList({
 }) {
   const { coming, past } = batchesOf(daysOff, today);
   const offline = useSyncStatus().state === 'offline';
-  if (daysOff.length === 0) {
-    return (
-      <div className="rounded-xl p-5 text-center ring-1 ring-slate-200 dark:ring-slate-800">
-        <p className="font-medium">No days off yet</p>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Add a holiday or a trip once, and every class on those days is cancelled.
-        </p>
-      </div>
-    );
-  }
+  // Focused once a batch is gone, since the button that removed it went with it.
+  const root = useRef<HTMLDivElement>(null);
+  const onGone = () => root.current?.focus();
   return (
-    <div className="flex flex-col gap-6">
-      {offline && (
+    <div ref={root} tabIndex={-1} className="flex flex-col gap-6 outline-none">
+      {daysOff.length === 0 && (
+        <div className="rounded-xl p-5 text-center ring-1 ring-slate-200 dark:ring-slate-800">
+          <p className="font-medium">No days off yet</p>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Add a holiday or a trip once, and every class on those days is cancelled.
+          </p>
+        </div>
+      )}
+      {offline && daysOff.length > 0 && (
         <p id={OFFLINE_NOTE_ID} className="text-sm text-amber-800 dark:text-amber-300">
           You're offline. Changes need a connection.
         </p>
       )}
-      {coming.length > 0 && <Batches batches={coming} label="Days off" offline={offline} />}
+      {coming.length > 0 && (
+        <Batches batches={coming} label="Days off" offline={offline} onGone={onGone} />
+      )}
       {past.length > 0 && (
         <details>
           <summary className="cursor-pointer rounded px-1 text-sm font-semibold text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-slate-400">
             Over ({past.length})
           </summary>
           <div className="mt-2">
-            <Batches batches={past} label="Days off that are over" offline={offline} />
+            <Batches
+              batches={past}
+              label="Days off that are over"
+              offline={offline}
+              onGone={onGone}
+            />
           </div>
         </details>
       )}
@@ -54,16 +63,18 @@ function Batches({
   batches,
   label,
   offline,
+  onGone,
 }: {
   batches: readonly Batch[];
   label: string;
   offline: boolean;
+  onGone: () => void;
 }) {
   return (
     <ul aria-label={label} className={rowsClass}>
       {batches.map((batch) => (
         <li key={batch.batchId}>
-          <BatchRow batch={batch} offline={offline} />
+          <BatchRow batch={batch} offline={offline} onGone={onGone} />
         </li>
       ))}
     </ul>
@@ -71,10 +82,19 @@ function Batches({
 }
 
 /** One batch. It opens to its days, each with a Remove, and Remove all. */
-function BatchRow({ batch, offline }: { batch: Batch; offline: boolean }) {
+function BatchRow({
+  batch,
+  offline,
+  onGone,
+}: {
+  batch: Batch;
+  offline: boolean;
+  onGone: () => void;
+}) {
   const toast = useToast();
   const remove = useRemoveDaysOff();
   const [removing, setRemoving] = useState<ISODate | 'all' | null>(null);
+  const summary = useRef<HTMLElement>(null);
 
   async function take(day?: ISODate) {
     setRemoving(day ?? 'all');
@@ -82,8 +102,11 @@ function BatchRow({ batch, offline }: { batch: Batch; offline: boolean }) {
       await remove.mutateAsync({ batchId: batch.batchId, day });
       const what = day === undefined ? batch.label : `${batch.label}, ${dayLabel(day)}`;
       toast({ text: `${what} removed` });
-    } catch {
-      toast({ text: "Couldn't remove it. Try again when you're connected." });
+      // The button that had the focus is gone with its day.
+      if (day === undefined || batch.days.length === 1) onGone();
+      else summary.current?.focus();
+    } catch (error) {
+      toast({ text: `Couldn't remove it. ${describeError(error).message}` });
     }
     setRemoving(null);
   }
@@ -95,7 +118,10 @@ function BatchRow({ batch, offline }: { batch: Batch; offline: boolean }) {
   } as const;
   return (
     <details className="px-4 py-3">
-      <summary className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+      <summary
+        ref={summary}
+        className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+      >
         <span className="font-medium">{batch.label}</span>
         <span className="block text-sm text-slate-600 dark:text-slate-400">
           {batchSummary(batch)}

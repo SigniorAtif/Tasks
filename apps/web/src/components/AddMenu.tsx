@@ -27,7 +27,7 @@ export function AddMenu() {
         id={panelId}
         popover="auto"
         aria-label="Add"
-        className="account-menu w-56 rounded-2xl border border-slate-200 bg-white p-2 text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className="header-menu w-56 rounded-2xl border border-slate-200 bg-white p-2 text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
       >
         <Link to="/series/new" className={itemClass}>
           Add a class
