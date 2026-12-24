@@ -249,14 +249,14 @@ const belowSaveRow = 'mt-2 border-t border-slate-200 pt-5 dark:border-slate-800'
 /**
  * Archive, below the Save row. One tap saves the form with `day` (yesterday) as
  * the last day, so the day you archive doesn't count and the other edits go
- * with it; `hiddenNote` says beforehand what that would hide. Nothing is
+ * with it; `hiddenWarning` says beforehand what that would hide. Nothing is
  * erased: the weeks before stay on the calendar, and a later last day brings
  * back what it hid.
  */
 export function ArchiveSection({
   what,
   day,
-  hiddenNote,
+  hiddenWarning,
   onArchive,
   archiving,
   disabled,
@@ -264,7 +264,7 @@ export function ArchiveSection({
 }: {
   what: 'group' | 'class';
   day: ISODate;
-  hiddenNote: string | undefined;
+  hiddenWarning: string | undefined;
   onArchive: () => void;
   archiving: boolean;
   disabled: boolean;
@@ -287,8 +287,8 @@ export function ArchiveSection({
           Its last day becomes yesterday, {dateLabel(day)}, so today doesn't count. Everything up to
           then stays on the calendar.
         </p>
-        {hiddenNote !== undefined && (
-          <p className="mt-1 text-amber-800 dark:text-amber-300">{hiddenNote}</p>
+        {hiddenWarning !== undefined && (
+          <p className="mt-1 text-amber-800 dark:text-amber-300">{hiddenWarning}</p>
         )}
       </div>
     </section>

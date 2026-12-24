@@ -13,7 +13,7 @@ import {
 } from '../components/form-controls.tsx';
 import { ApiError, describeSaveError } from '../lib/api.ts';
 import { hasProblems } from '../lib/form-problems.ts';
-import { useHasHistory, useHiddenChangesNote } from '../lib/impact.ts';
+import { useHasHistory, useHiddenChangesWarning } from '../lib/impact.ts';
 import { newId, useCreateGroup, useDeleteGroup, useUpdateGroup } from '../lib/mutations.ts';
 import { useFormProblems } from '../lib/use-form-problems.ts';
 import { useSyncStatus } from '../lib/use-sync-status.ts';
@@ -81,8 +81,8 @@ export function GroupForm({
   const rowPath = group === null ? null : `${paths.groups}/${group.id}`;
   const typedLastDay = values.untilDate === '' ? null : values.untilDate;
   const archiveOn = group === null ? undefined : archiveDay({ untilDate: typedLastDay }, today);
-  const hiddenByTyped = useHiddenChangesNote(rowPath, values.untilDate, initial.untilDate);
-  const hiddenByArchive = useHiddenChangesNote(rowPath, archiveOn, initial.untilDate);
+  const hiddenByTyped = useHiddenChangesWarning(rowPath, values.untilDate, initial.untilDate);
+  const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
   const hasHistory = useHasHistory(rowPath);
 
   function set<K extends keyof GroupFormValues>(key: K, value: GroupFormValues[K]) {
@@ -230,7 +230,7 @@ export function GroupForm({
         <ArchiveSection
           what="group"
           day={archiveOn}
-          hiddenNote={hiddenByArchive}
+          hiddenWarning={hiddenByArchive}
           onArchive={() => void archive(archiveOn)}
           archiving={archiving}
           disabled={busy || !online}
