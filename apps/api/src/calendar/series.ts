@@ -13,9 +13,13 @@
 import {
   chainOf,
   type createSeriesSchema,
+  firstDayOfRule,
+  type ISODate,
   lastPiece,
   type Series,
+  sameRule,
   splitSeries,
+  TIMING_FIELDS,
   type updateSeriesSchema,
 } from '@tasks/core';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -26,7 +30,7 @@ import { AppError } from '../http/errors.ts';
 import { groupOfSeries } from './groups.ts';
 import { moveOverrides } from './overrides.ts';
 import { toSeries } from './rows.ts';
-import { alreadyCreated, type Created, guardedWrite } from './writes.ts';
+import { alreadyCreated, type Created, guardedWrite, idTaken } from './writes.ts';
 
 /**
  * A validated `POST` body with its zone decided: the route fills in the
@@ -67,11 +71,6 @@ export async function createSeries(scope: UserScope, input: NewSeries): Promise<
   return alreadyCreated(await findSeries(scope, input.id));
 }
 
-/** The columns that are the timing: what a split can start on a chosen day. */
-const TIMING = ['rule', 'startTime', 'durationMin'] as const;
-/** The columns only one piece of a split series has a say in. */
-const OWN = ['startDate', 'untilDate'] as const;
-
 const refused = (path: string, message: string) =>
   new AppError('validation_failed', {
     detail: 'Some fields are missing or invalid.',
@@ -81,9 +80,13 @@ const refused = (path: string, message: string) =>
 /**
  * The series `id` belongs to, oldest piece first. `undefined` if there's no such series.
  * The user's series stay locked until the transaction ends, so two splits of one series
- * can't both start from the same last piece.
+ * can't both start from the same last piece, and a cancel can't land on a piece that a
+ * split is ending.
  */
-async function lockChain(scope: UserScope, id: string): Promise<[Series, ...Series[]] | undefined> {
+export async function lockChain(
+  scope: UserScope,
+  id: string,
+): Promise<[Series, ...Series[]] | undefined> {
   await scope.tx
     .select({ id: series.id })
     .from(series)
@@ -96,66 +99,118 @@ async function lockChain(scope: UserScope, id: string): Promise<[Series, ...Seri
 
 /**
  * Changes a series as the user sees it: the whole chain, whichever piece `id` names (see
- * `updateSeriesSchema`). Returns its last piece, or `undefined` if there's no such series.
+ * `updateSeriesSchema`). `today` is the user's day. Returns the last piece, or `undefined`
+ * if there's no such series.
  */
 export async function updateSeries(
   scope: UserScope,
   id: string,
-  { split, ...changes }: SeriesChanges,
+  { split, startDate, untilDate, ...changes }: SeriesChanges,
+  today: ISODate,
 ): Promise<Series | undefined> {
-  const chain = await lockChain(scope, id);
-  if (!chain) return undefined;
-  const last = lastPiece(chain);
-  // A retry of a split that worked: everything it asked for was saved with it.
-  if (split && chain.some((piece) => piece.id === split.id)) return last;
+  const found = await lockChain(scope, id);
+  if (!found) return undefined;
+  const timing = pick(changes, TIMING_FIELDS);
+  const shared = omit(changes, TIMING_FIELDS);
+  const write = (set: Partial<SeriesChanges>, ids: string[]) =>
+    writePieces(scope, set, ids, { ...changes, startDate, untilDate });
 
-  if (changes.startDate !== undefined && chain.length > 1) {
-    throw refused('startDate', "can't change once the timing has changed part-way");
-  }
-  if (split && chain.length > 1 && split.from < last.startDate) {
-    throw refused('split.from', `must be ${last.startDate} or later: the timing changed that day`);
+  // A retry of a split that worked: the piece is there, so the rest corrects it. An exact
+  // retry changes nothing, and one the user edited in between isn't lost.
+  const retried = split !== undefined && found.some((piece) => piece.id === split.id);
+  if (startDate !== undefined && found.length > 1) {
+    if (!retried) throw refused('startDate', "can't change once the timing has changed part-way");
+    await write({ startDate }, [found[0].id]);
   }
 
-  const sent = Object.keys(changes);
-  const write = async (ids: string[], set: Partial<SeriesChanges>) => {
-    if (Object.keys(set).length === 0) return;
-    await guardedWrite(sent, () =>
-      scope.tx
-        .update(series)
-        .set(set)
-        .where(and(eq(series.userId, scope.userId), inArray(series.id, ids))),
-    );
-  };
-  const timing = pick(changes, TIMING);
-  const own = pick(changes, OWN);
+  const chain = untilDate ? await dropUnstarted(scope, found, untilDate, today) : found;
   await write(
+    shared,
     chain.map((piece) => piece.id),
-    omit(changes, [...TIMING, ...OWN]),
   );
 
-  const splits =
-    split !== undefined &&
-    Object.keys(timing).length > 0 &&
-    split.from > (changes.startDate ?? last.startDate);
-  if (!splits) {
-    await write([last.id], { ...own, ...timing });
-    return findSeries(scope, last.id);
+  const last = lastPiece(chain);
+  const previous = chain[chain.length - 2];
+  // Written together with the last day: the database checks one against the other.
+  const firstDay = previous || startDate === undefined ? {} : { startDate };
+  const begins = firstDay.startDate ?? last.startDate;
+  if (split && previous?.untilDate && split.from <= previous.untilDate) {
+    throw refused('split.from', `must be after ${previous.untilDate}: the timing changed then`);
   }
-  await write([last.id], own);
-  return splitAt(scope, last.id, split, timing);
+  if (split && !retried && Object.keys(timing).length > 0 && split.from > begins) {
+    return splitAt(scope, last.id, { split, timing, firstDay, untilDate });
+  }
+
+  const corrected: Partial<SeriesChanges> = { ...firstDay, ...timing };
+  if (untilDate !== undefined) corrected.untilDate = untilDate;
+  if (previous && split && timing.rule && !sameRule(timing.rule, last.rule)) {
+    // Other days can begin earlier than the old ones did, from the day chosen on.
+    corrected.startDate = firstDayOfRule(timing.rule, split.from);
+  }
+  await write(corrected, [last.id]);
+  return findSeries(scope, last.id);
 }
 
-/** Ends the series the day before `split.from` and continues it, with a new timing, as `split.id`. */
+/** Writes `set`, if there's anything in it, to these pieces. `sent` is what the request changes. */
+async function writePieces(
+  scope: UserScope,
+  set: Partial<SeriesChanges>,
+  ids: string[],
+  sent: Partial<SeriesChanges>,
+): Promise<void> {
+  if (Object.keys(set).length === 0) return;
+  const names = Object.entries(sent).flatMap(([name, value]) => (value === undefined ? [] : name));
+  await guardedWrite(names, () =>
+    scope.tx
+      .update(series)
+      .set(set)
+      .where(and(eq(series.userId, scope.userId), inArray(series.id, ids))),
+  );
+}
+
+/**
+ * Ending a class before its newest timing begins, such as archiving it the day after
+ * planning a change: a piece that would start after `lastDay` and hasn't begun by `today`
+ * goes, and what was said about its days goes back to the piece before. One that has
+ * begun stays, since past classes are never rewritten, and the last day is refused.
+ */
+async function dropUnstarted(
+  scope: UserScope,
+  chain: [Series, ...Series[]],
+  lastDay: ISODate,
+  today: ISODate,
+): Promise<[Series, ...Series[]]> {
+  const last = lastPiece(chain);
+  const previous = chain[chain.length - 2];
+  if (!previous || last.startDate <= lastDay) return chain;
+  if (last.startDate < today) {
+    throw refused('untilDate', `must be ${last.startDate} or later: the timing changed then`);
+  }
+  await moveOverrides(scope, { from: last.id, to: previous.id });
+  await scope.tx.delete(series).where(mine(scope, last.id));
+  return dropUnstarted(scope, chain.slice(0, -1) as [Series, ...Series[]], lastDay, today);
+}
+
+/**
+ * Ends the series the day before `split.from` and continues it, with the new timing, as
+ * `split.id`. A new last day is the new piece's: the old one never runs longer than it did.
+ */
 async function splitAt(
   scope: UserScope,
   id: string,
-  split: NonNullable<SeriesChanges['split']>,
-  timing: Pick<SeriesChanges, (typeof TIMING)[number]>,
+  change: {
+    split: NonNullable<SeriesChanges['split']>;
+    timing: Pick<SeriesChanges, (typeof TIMING_FIELDS)[number]>;
+    firstDay: { startDate?: ISODate };
+    untilDate: ISODate | null | undefined;
+  },
 ): Promise<Series> {
+  const { split, timing, firstDay } = change;
   const current = await findSeries(scope, id);
   if (!current) throw new Error(`series ${id} vanished while locked`);
+  const untilDate = change.untilDate === undefined ? current.untilDate : change.untilDate;
   const plan = splitSeries({
-    series: current,
+    series: { ...current, ...firstDay, untilDate },
     at: split.from,
     changes: timing,
     overrides: [],
@@ -166,8 +221,9 @@ async function splitAt(
     throw refused('split.from', 'leaves no class with the new timing before the last day');
   }
 
-  const { untilDate } = plan.old;
-  await scope.tx.update(series).set({ untilDate }).where(mine(scope, id));
+  const ended = current.untilDate !== null && current.untilDate < split.from;
+  const ends = ended ? current.untilDate : plan.old.untilDate;
+  await writePieces(scope, { ...firstDay, untilDate: ends }, [id], { ...firstDay, untilDate });
   const [next] = await guardedWrite(Object.keys(timing), () =>
     scope.tx
       .insert(series)
@@ -175,7 +231,7 @@ async function splitAt(
       .onConflictDoNothing({ target: series.id })
       .returning(),
   );
-  if (!next) return alreadyCreated<Series>(undefined).row;
+  if (!next) throw idTaken();
   await moveOverrides(scope, { from: id, to: split.id, since: split.from });
   return toSeries(next);
 }

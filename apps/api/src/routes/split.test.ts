@@ -149,6 +149,55 @@ describe('a new timing from a day on', () => {
     expect(await all(client)).toHaveLength(2);
   });
 
+  it('sent again with something else changed, saves that too', async () => {
+    const { client, physics } = await withPhysics();
+    const split = { from: '2026-10-14', id: newId() };
+    await change(client, physics.id, { startTime: '11:00', split });
+    // The answer was lost, and the user fixed the time and the room before trying again.
+    const again = await change(client, physics.id, {
+      startTime: '11:30',
+      location: 'Lab 2',
+      split,
+    });
+    expect(again).toMatchObject({ id: split.id, startTime: '11:30', location: 'Lab 2' });
+    expect(await all(client)).toHaveLength(2);
+    expect((await october(client))[2]).toBe('10-12 10:00');
+  });
+
+  it('takes a new first day, last day and timing in one go', async () => {
+    const { client, physics } = await withPhysics();
+    const next = await change(client, physics.id, {
+      startDate: '2026-10-07',
+      untilDate: '2026-10-21',
+      startTime: '11:00',
+      split: { from: '2026-10-14', id: newId() },
+    });
+    expect(next).toMatchObject({ startDate: '2026-10-14', untilDate: '2026-10-21' });
+    expect(await october(client)).toEqual([
+      '10-07 10:00',
+      '10-12 10:00',
+      '10-14 11:00',
+      '10-19 11:00',
+      '10-21 11:00',
+    ]);
+  });
+
+  it('brings an ended class back without filling the gap', async () => {
+    const { client, physics } = await withPhysics();
+    await change(client, physics.id, { untilDate: '2026-10-07' });
+    await change(client, physics.id, {
+      untilDate: null,
+      startTime: '11:00',
+      split: { from: '2026-10-19', id: newId() },
+    });
+    expect(await october(client)).toEqual([
+      '10-05 10:00',
+      '10-07 10:00',
+      '10-19 11:00',
+      '10-21 11:00',
+    ]);
+  });
+
   it('sent twice at once, with two ids, never forks the class', async () => {
     const { client, physics } = await withPhysics();
     const [a, b] = [newId(), newId()];
@@ -234,6 +283,18 @@ describe('what was said about single classes', () => {
     });
   });
 
+  it('is never lost when a split happens at the same moment', async () => {
+    const { client, physics } = await withPhysics();
+    await Promise.all([
+      cancel(client, physics.id, '2026-10-21'),
+      change(client, physics.id, {
+        startTime: '11:00',
+        split: { from: '2026-10-14', id: newId() },
+      }),
+    ]);
+    expect(await october(client)).toContain('10-21 11:00 x');
+  });
+
   it('a cancel sent to the piece that used to have the day lands on the one that has it', async () => {
     const { client, physics } = await withPhysics();
     const id = newId();
@@ -292,6 +353,44 @@ describe('a split class is changed as one', () => {
     ]);
   });
 
+  it('can correct the new timing back to the day it was meant to start', async () => {
+    const { client, next } = await withSplit();
+    // Tue and Thu from Wed 14 Oct began on Thu 15. It was Wed and Fri all along.
+    const fixed = await change(client, next.id, {
+      rule: { freq: 'weekly', interval: 1, byDay: ['WE', 'FR'] },
+      split: { from: '2026-10-14', id: newId() },
+    });
+    expect(fixed).toMatchObject({ id: next.id, startDate: '2026-10-14' });
+    expect(await all(client)).toHaveLength(2);
+  });
+
+  it('archived before its new timing begins, drops that timing and keeps the past', async () => {
+    const { client, physics } = await withPhysics();
+    await cancel(client, physics.id, '2026-10-21');
+    await change(client, physics.id, {
+      startTime: '11:00',
+      split: { from: '2026-10-14', id: newId() },
+    });
+    // Yesterday, as Archive sets it. Today is 12 Oct.
+    const ended = await change(client, physics.id, { untilDate: '2026-10-11' });
+    expect(ended).toMatchObject({ id: physics.id, untilDate: '2026-10-11', startTime: '10:00' });
+    expect(await all(client)).toHaveLength(1);
+    // What was said about later days waits, as after any last day.
+    await change(client, physics.id, { untilDate: null });
+    expect(await october(client)).toContain('10-21 10:00 x');
+  });
+
+  it('refuses a last day before a timing that has begun', async () => {
+    const { client, physics } = await withPhysics();
+    await change(client, physics.id, {
+      startTime: '11:00',
+      split: { from: '2026-10-07', id: newId() },
+    });
+    const response = await client.patch(`${SERIES}/${physics.id}`, { untilDate: '2026-10-06' });
+    expect(response.status).toBe(422);
+    expect((await json<Problem>(response)).errors?.[0]?.path).toBe('untilDate');
+  });
+
   it('refuses to start a third timing before the second one began', async () => {
     const { client, next } = await withSplit();
     const response = await client.patch(`${SERIES}/${next.id}`, {
@@ -301,7 +400,7 @@ describe('a split class is changed as one', () => {
     expect(response.status).toBe(422);
     expect((await json<Problem>(response)).errors?.[0]).toEqual({
       path: 'split.from',
-      message: 'must be 2026-10-15 or later: the timing changed that day',
+      message: 'must be after 2026-10-13: the timing changed then',
     });
   });
 

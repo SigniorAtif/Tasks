@@ -133,14 +133,15 @@ export async function setCancellation(
 }
 
 /**
- * Hands the overrides of one series' occurrences from `since` on to the series that
- * continues it after a split. Those on days the new timing never produces go too: they're
- * hidden there, and show again if the old timing comes back. Extras stay: they have a
- * date of their own, which a split doesn't touch.
+ * Hands overrides from one piece of a split series to another. With `since`, those of the
+ * occurrences from that day on, for the piece that continues it. Those on days the new
+ * timing never produces go too: they're hidden there, and show again if the old timing
+ * comes back. Extras stay: they have a date of their own, which a split doesn't touch.
+ * Without `since`, every one, extras too, for a piece that is about to go.
  */
 export async function moveOverrides(
   scope: UserScope,
-  { from, to, since }: { from: string; to: string; since: ISODate },
+  { from, to, since }: { from: string; to: string; since?: ISODate },
 ): Promise<void> {
   await scope.tx
     .update(occurrenceOverride)
@@ -149,7 +150,7 @@ export async function moveOverrides(
       and(
         eq(occurrenceOverride.userId, scope.userId),
         eq(occurrenceOverride.seriesId, from),
-        gte(occurrenceOverride.originalDate, since),
+        since === undefined ? undefined : gte(occurrenceOverride.originalDate, since),
       ),
     );
 }

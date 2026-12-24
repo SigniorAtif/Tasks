@@ -3,13 +3,16 @@
 // and a new series takes over from the split date.
 
 import { Temporal } from 'temporal-polyfill';
-import type { ISODate, ModifiedOverride, OccurrenceOverride, Series } from '../types.ts';
+import type { ISODate, ModifiedOverride, OccurrenceOverride, Rule, Series } from '../types.ts';
 import { assertValidRule, firstMatchOnOrAfter, occursOn, sameRule, seriesDates } from './dates.ts';
 
 /** What "this and following" may change. Everything else carries over to the new half. */
 export type SeriesChanges = Partial<
   Pick<Series, 'title' | 'subject' | 'location' | 'rule' | 'startTime' | 'durationMin' | 'tzid'>
 >;
+
+/** The fields that are a class's timing: a change to one asks which day it applies from. */
+export const TIMING_FIELDS = ['rule', 'startTime', 'durationMin'] as const;
 
 export interface SplitInput {
   series: Series;
@@ -34,6 +37,11 @@ export type SplitPlan =
    * old timing comes back.
    */
   | { kind: 'split'; old: Series; next: Series; rekeyed: string[]; orphaned: string[] };
+
+/** The first day a class with this rule meets, from `day` on: where a new piece begins. */
+export function firstDayOfRule(rule: Rule, day: ISODate): ISODate {
+  return firstMatchOnOrAfter(rule, Temporal.PlainDate.from(day)).toString();
+}
 
 /** A one-off's last day is its only day (ADR v0.3b); any other series keeps its own. */
 const endsWhenItHappens = (s: Series): Series =>

@@ -19,13 +19,15 @@ export interface Created<T> {
   created: boolean;
 }
 
+/** The 409 for a client's id that names a row it can't have made. */
+export const idTaken = () =>
+  new AppError('conflict', {
+    detail: 'That id is already in use. Make a new one and try again.',
+  });
+
 /** After an insert that did nothing: the row this user already has, or a 409. */
 export function alreadyCreated<T>(visible: T | undefined): Created<T> {
-  if (visible === undefined) {
-    throw new AppError('conflict', {
-      detail: 'That id is already in use. Make a new one and try again.',
-    });
-  }
+  if (visible === undefined) throw idTaken();
   return { row: visible, created: false };
 }
 

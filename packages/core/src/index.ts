@@ -21,6 +21,7 @@ export {
   type GroupLastDay,
   MAX_INTERVAL,
   occursOn,
+  sameRule,
   untilDateForCount,
 } from './recurrence/dates.ts';
 export {
@@ -33,10 +34,12 @@ export {
 } from './recurrence/expand.ts';
 export { extraKey, occurrenceKey } from './recurrence/keys.ts';
 export {
+  firstDayOfRule,
   type SeriesChanges,
   type SplitInput,
   type SplitPlan,
   splitSeries,
+  TIMING_FIELDS,
 } from './recurrence/split.ts';
 export {
   type CalendarQuery,

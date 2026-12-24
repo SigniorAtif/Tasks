@@ -226,8 +226,8 @@ export const createSeriesSchema = z
  *
  * With `split`, a new timing (`rule`, `startTime`, `durationMin`) applies from that day
  * on, in a new piece with the client's `id`, and earlier occurrences keep the old one
- * (D-023). Without it, or with a day no later than the piece's first, the timing is
- * corrected in place, past occurrences included.
+ * (D-023). Without it, or with a day no later than the last piece's first, the timing of
+ * that piece is corrected in place, past occurrences included.
  */
 export const updateSeriesSchema = z
   .object({ ...seriesFields, split: z.object({ from: isoDateSchema, id: newIdSchema }) })

@@ -3,11 +3,11 @@
 // and the answer is computed again by core's engine, the same way the
 // calendar computes it.
 
-import { chainOf, type ISODate, type Occurrence, occurrenceOn, occursOn } from '@tasks/core';
+import { type ISODate, type Occurrence, occurrenceOn, occursOn } from '@tasks/core';
 import type { UserScope } from '../db/user-scope.ts';
 import { groupOfSeries } from './groups.ts';
 import { type OccurrenceChanges, setCancellation } from './overrides.ts';
-import { findSeries, listSeries } from './series.ts';
+import { lockChain } from './series.ts';
 
 /**
  * Cancels, restores or changes the reason of one occurrence, and returns it as
@@ -20,14 +20,14 @@ export async function changeOccurrence(
   originalDate: ISODate,
   change: OccurrenceChanges,
 ): Promise<Occurrence | undefined> {
-  const named = await findSeries(scope, seriesId);
-  if (!named) return undefined;
-  const group = await groupOfSeries(scope, named);
+  // Locked, so a split at the same moment can't take the date to another piece in between.
+  const chain = await lockChain(scope, seriesId);
+  if (!chain) return undefined;
+  // Every piece is in the same group.
+  const group = await groupOfSeries(scope, chain[0]);
   // A change made offline can name the piece that had this date before a split: the
-  // piece that has it now takes it. Every piece is in the same group.
-  const series = occursOn(named, originalDate, group)
-    ? named
-    : chainOf(await listSeries(scope), seriesId)?.find((s) => occursOn(s, originalDate, group));
+  // piece that has it now takes it. The pieces never share a date.
+  const series = chain.find((piece) => occursOn(piece, originalDate, group));
   if (!series) return undefined;
 
   const override = await setCancellation(scope, series.id, originalDate, change);

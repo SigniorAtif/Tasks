@@ -135,8 +135,8 @@ export interface Impact {
 
 /**
  * A series' answer, which can also weigh a new first day (`?firstDay=`), a new group
- * (`?groupId=`) and a new timing (`?byDay=&interval=`, and `&from=` when it starts later). Each change is counted once, by the date it shows
- * on, so the form can word each warning.
+ * (`?groupId=`) and a new timing (`?byDay=&interval=`, and `&from=` when it starts later).
+ * Each change is counted once, by the date it shows on, so the form can word each warning.
  */
 export interface SeriesImpact extends Impact {
   /** Before a later `firstDay`: "1 change before 1 Oct will stop showing". 0 without one. */

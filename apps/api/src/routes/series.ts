@@ -54,7 +54,8 @@ export function seriesRoutes(app: Hono<AppEnv>, deps: { db: Database; now: () =>
   app.patch(one, async (c) => {
     const id = rowId(c.req.param('id'), 'series');
     const changes = await jsonBody(c, updateSeriesSchema);
-    const updated = await c.var.asUser((scope) => updateSeries(scope, id, changes));
+    const today = await todayOf(deps.db, c.get('user').id, deps.now());
+    const updated = await c.var.asUser((scope) => updateSeries(scope, id, changes, today));
     if (!updated) throw noSuchRow('series');
     return c.json(updated);
   });
