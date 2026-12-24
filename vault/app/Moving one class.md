@@ -47,6 +47,8 @@ export const placedShows = (
 
 The move writes three fields into the class's override row ([[Core types]]): `new_date`, `new_start_time` and `duration_min`. All three, even when only the time changed. A field left empty means "whatever the series says", and then a later change of the series' duration would change this class too.
 
+One exception, for something that happens once. The dentist on 5 Nov is moved to 7 Nov, and later you open the form and change its date to 10 Nov. Kept, the move would show the dentist twice. A one-off is one event, so a new date in the form undoes the move (`forgetMoves` in `overrides.ts`).
+
 ## The ghost
 
 The mark on Wednesday isn't an occurrence. If it were in the `occurrences` list, everything that counts or lists classes would have to remember to leave it out. So the calendar's answer has a second list:
@@ -78,9 +80,7 @@ On the grid a ghost is an empty dashed box saying "Moved away". It has no fill a
   }
   const { date, startTime, durationMin } = move;
   if (group && group.untilDate !== null && date > group.untilDate) {
-    throw new AppError('validation_failed', {
-      errors: [{ path: 'move.date', message: "must be on or before the group's last day" }],
-    });
+    throw refused('move.date', "must be on or before the group's last day");
   }
   // Moved to where the timetable has it anyway: that's putting it back.
   const same = startTime === series.startTime && durationMin === series.durationMin;
@@ -88,7 +88,7 @@ On the grid a ghost is an empty dashed box saying "Moved away". It has no fill a
   return { newDate: date, newStartTime: startTime, durationMin };
 ```
 
-- **Two kinds of no.** `validation_failed` (422) is about a field: the form shows the message under Date. `conflict` (409) is about the state of the class, and no field fixes it.
+- **Two kinds of no.** `refused` makes a 422, which is about a field: the form shows the message under Date. `conflict` (409) is about the state of the class, and no field fixes it.
 - **A cancelled class can't move.** "Cancelled, on Saturday" would be a move nobody can see the point of. Restore it first. The other way round is fine: a moved class can be cancelled, and Restore brings it back to Saturday, because Restore only empties the cancel's fields.
 - **A move to its own slot is Put back.** Otherwise the class would look normal and secretly stay put when the series changes.
 

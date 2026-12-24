@@ -122,7 +122,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `excluded` | Inside `on conflict … do update`, the row the insert tried to write | [[Upserts and row locks]] |
 | expand / contract | Migration style: add new things first, remove old ones later, so rollbacks stay safe | [[Database migrations]] |
 | expansion (layout) | After columns are assigned, a block stretches right over columns that are free for its whole time | [[Interval partitioning]] |
-| extra (override) | An override that adds a class on a date the rule doesn't make, like a make-up class; only its group's last day hides it | [[Recurrence engine]], [[Archive and last days]] |
+| extra (override) | An override that adds a class on a date the rule doesn't make, like a make-up class; only its group's last day hides it | [[Extra classes]], [[Recurrence engine]], [[Archive and last days]] |
 | fast-forward / `--no-ff` | Merge styles; `--no-ff` always records a merge commit, keeping the branch visible | [[Local workflow]] |
 | `fetchQuery` | Fetch now and return the answer; with `staleTime: 0` it always asks the server, unlike `ensureQueryData` | [[Offline cancels]] |
 | `FieldMap` | One form's map from a body path (`rule.byDay`) to its field, and how to word a message there | [[Shared form pieces]] |

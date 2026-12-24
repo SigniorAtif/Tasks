@@ -191,8 +191,8 @@ sequenceDiagram
   app.use(`${paths.apiV1}/*`, csrf({ origin: env.BETTER_AUTH_URL }));
   // …
   const scoped = userScope(db);
-  const { groups, series, calendar, occurrences, daysOff } = paths;
-  for (const prefix of [groups, series, calendar, occurrences, daysOff]) {
+  const { groups, series, calendar, occurrences, extras, daysOff } = paths;
+  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff]) {
     app.use(`${prefix}/*`, scoped);
   }
   groupsRoutes(app, { db, now });
