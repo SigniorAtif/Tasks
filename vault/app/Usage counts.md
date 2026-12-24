@@ -55,17 +55,20 @@ The server never hears about an open, because the saved calendar draws without i
 *From `apps/web/src/lib/events.ts` (shortened):*
 ```ts
   const open: CreateEvent = { id: newId(), name: 'open' };
-  try {
-    await send(open);
-  } catch (error) {
-    if (!(error instanceof NetworkError)) return;
-    // …
-    window.addEventListener('online', () => void send(open).catch(() => {}), { once: true });
+  for (let wait = FIRST_WAIT_MS; ; wait = Math.min(wait * 2, LONGEST_WAIT_MS)) {
+    try {
+      return await send(open);
+    } catch (error) {
+      // …
+      if (isUnauthenticated(error) || !shouldRetryChange(error)) return;
+    }
+    await untilOnlineOr(wait);
   }
 ```
 
-- With no signal, it waits for the `online` event and sends the **same id**. If the first one did arrive, the insert finds that id and does nothing.
-- Every other failure is dropped in silence. A count isn't worth an error on your screen.
+- **It keeps trying.** The first version tried twice: at launch, and once when the browser said it was online again. On a weak signal the phone says "online" the whole time, so that second try might never come, and a day you used the app would count as a day you didn't. Now it waits 2 seconds, then 4, 8 and so on, up to 5 minutes. That growing wait is called *backoff*: a server in trouble isn't hammered.
+- **The same id every time.** If the first one did arrive, the insert finds that id and does nothing.
+- **It gives up when asking again can't help**: signed out, or refused.
 - An open that starts and ends offline is lost. Keeping it would need a second saved queue, for a number that only has to be about right.
 
 ## Only ever added
