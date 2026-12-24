@@ -220,12 +220,17 @@ export const createSeriesSchema = z
   }));
 
 /**
- * `PATCH /api/v1/series/:id`: only the fields being changed, applied to every
- * occurrence, past ones included. That's fine while nothing hangs off past
- * occurrences; v0.3b adds "this and following" edits through `splitSeries` (D-023).
+ * `PATCH /api/v1/series/:id`: only the fields being changed. A split series is changed as
+ * one, whichever piece `:id` names: its title, subject, room, group and colour in every
+ * piece, its timing and last day in the last.
+ *
+ * With `split`, a new timing (`rule`, `startTime`, `durationMin`) applies from that day
+ * on, in a new piece with the client's `id`, and earlier occurrences keep the old one
+ * (D-023). Without it, or with a day no later than the piece's first, the timing is
+ * corrected in place, past occurrences included.
  */
 export const updateSeriesSchema = z
-  .object(seriesFields)
+  .object({ ...seriesFields, split: z.object({ from: isoDateSchema, id: newIdSchema }) })
   .partial()
   .refine(seriesDatesCheck.check, seriesDatesCheck.params)
   .refine(onceDatesCheck.check, onceDatesCheck.params);
@@ -268,12 +273,14 @@ export const impactQuerySchema = z.object({ lastDay: isoDateSchema.optional() })
  * (`?firstDay=2026-10-01`), since moving it later hides what came before, and a new
  * weekly timing (`?byDay=MO,FR&interval=2`, always the two together), which hides
  * what was on the days it no longer produces. A new group (`?groupId=`) hides what
- * comes after that group's last day.
+ * comes after that group's last day. With `?from=`, the new timing starts on that day,
+ * as `split.from` does in a `PATCH`, so only what comes later can be hidden by it.
  */
 export const seriesImpactQuerySchema = impactQuerySchema
   .extend({
     firstDay: isoDateSchema.optional(),
     groupId: idSchema.optional(),
+    from: isoDateSchema.optional(),
     byDay: z
       .string()
       .transform((days) => days.split(','))

@@ -60,7 +60,7 @@ export function seriesRoutes(app: Hono<AppEnv>, deps: { db: Database; now: () =>
   });
 
   // What a new last day, first day, group or timing would hide: `?lastDay=`,
-  // `?firstDay=`, `?groupId=`, `?byDay=MO,FR&interval=2`, all optional. And whether Delete would lose anything.
+  // `?firstDay=`, `?groupId=`, `?from=`, `?byDay=MO,FR&interval=2`, all optional. And whether Delete would lose anything.
   app.get(`${one}/impact`, async (c) => {
     const id = rowId(c.req.param('id'), 'series');
     const query = seriesImpactQuerySchema.safeParse(c.req.query());

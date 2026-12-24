@@ -28,7 +28,11 @@ export type SplitPlan =
   | { kind: 'in_place'; series: Series; orphaned: string[] }
   /** Nothing of the series is left on or after `at`: just end it the day before. */
   | { kind: 'end_only'; series: Series; orphaned: string[] }
-  /** End the old series the day before `at` and start `next`. Move `rekeyed` overrides to it. */
+  /**
+   * End the old series the day before `at` and start `next`. Both `rekeyed` and
+   * `orphaned` overrides belong to it now: an orphan is hidden, and shows again if the
+   * old timing comes back.
+   */
   | { kind: 'split'; old: Series; next: Series; rekeyed: string[]; orphaned: string[] };
 
 /** A one-off's last day is its only day (ADR v0.3b); any other series keeps its own. */
