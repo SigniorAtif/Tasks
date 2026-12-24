@@ -16,12 +16,12 @@ import {
   stopShowing,
 } from '@tasks/core';
 import type { UserScope } from '../db/user-scope.ts';
-import { findGroup } from './groups.ts';
+import { findGroup, groupOfSeries } from './groups.ts';
 import { listOverridesOf } from './overrides.ts';
 import { findSeries, listSeries } from './series.ts';
 
 /** Whether the series met on any day before `today`. Its group's last day counts. */
-function metBefore(series: Series, group: ScheduleGroup, today: ISODate): boolean {
+function metBefore(series: Series, group: ScheduleGroup | undefined, today: ISODate): boolean {
   const yesterday = dayBefore(today);
   if (series.startDate > yesterday) return false;
   return expandDates(series, { from: series.startDate, to: yesterday }, group).length > 0;
@@ -69,9 +69,8 @@ export async function seriesImpact(
 ): Promise<SeriesImpact | undefined> {
   const series = await findSeries(scope, id);
   if (!series) return undefined;
-  // Always found: the composite foreign key ties a series to a group of the same user.
-  const group = await findGroup(scope, series.groupId);
-  if (!group) return undefined;
+  const group = await groupOfSeries(scope, series);
+  const groups = group ? [group] : [];
   const overrides = await listOverridesOf(scope, [id]);
   const { byDay, interval } = ask;
   const next = {
@@ -83,11 +82,7 @@ export async function seriesImpact(
         ? series.rule
         : { freq: 'weekly' as const, interval, byDay },
   };
-  const hidden = stopShowing(
-    overrides,
-    { groups: [group], series: [series] },
-    { groups: [group], series: [next] },
-  );
+  const hidden = stopShowing(overrides, { groups, series: [series] }, { groups, series: [next] });
 
   // Each change once, by the date it shows on: before the new first day, after
   // the new last day, or else on a day the new timing doesn't produce.

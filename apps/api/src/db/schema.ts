@@ -228,12 +228,15 @@ export const series = pgTable(
   {
     id: id(),
     userId: ownerId(),
-    groupId: uuid('group_id').notNull(),
+    /** `null` = in no group (ADR v0.3b). */
+    groupId: uuid('group_id'),
+    /** Its own colour, used only while it's in no group. */
+    colorToken: text('color_token').$type<ColorToken>(),
     title: text('title').notNull(),
     /** What attendance is counted by (B8). Defaults to the title when created. */
     subject: text('subject').notNull(),
     location: text('location'),
-    /** `{ freq: 'daily', interval }` or `{ freq: 'weekly', interval, byDay }`. */
+    /** `{ freq: 'once' }`, `{ freq: 'daily', interval }` or `{ freq: 'weekly', interval, byDay }`. */
     rule: jsonb('rule').$type<Rule>().notNull(),
     startDate: day('start_date').notNull(),
     untilDate: day('until_date'),
@@ -250,7 +253,8 @@ export const series = pgTable(
   },
   (table) => [
     unique('series_user_id_id_unique').on(table.userId, table.id),
-    // Deleting a group deletes its series.
+    // Deleting a group deletes its series. With no group there's nothing to check:
+    // Postgres skips a composite foreign key when any of its columns is NULL.
     foreignKey({
       name: 'series_group_fk',
       columns: [table.userId, table.groupId],
@@ -259,8 +263,25 @@ export const series = pgTable(
     index('series_user_id_group_id_idx').on(table.userId, table.groupId),
     // The database's own last check on the rule's shape; the API validates it
     // properly with zod first (ruleSchema in core).
-    check('series_rule_freq', sql`${table.rule}->>'freq' in ('daily', 'weekly')`),
-    check('series_rule_interval', sql`jsonb_typeof(${table.rule}->'interval') = 'number'`),
+    check('series_rule_freq', sql`${table.rule}->>'freq' in ('once', 'daily', 'weekly')`),
+    check(
+      'series_rule_interval',
+      sql`${table.rule}->>'freq' = 'once' or jsonb_typeof(${table.rule}->'interval') = 'number'`,
+    ),
+    // `is not distinct from`, not `=`: with no last day, `=` gives NULL, and a check
+    // only refuses a row when it's false.
+    check(
+      'series_once_dates',
+      sql`${table.rule}->>'freq' <> 'once' or ${table.untilDate} is not distinct from ${table.startDate}`,
+    ),
+    check(
+      'series_color_token',
+      sql`${table.colorToken} is null or ${table.colorToken} in (${sqlList(COLOR_TOKENS)})`,
+    ),
+    check(
+      'series_no_group_color',
+      sql`${table.groupId} is not null or ${table.colorToken} is not null`,
+    ),
     check(
       'series_rule_weekly_days',
       sql`case when ${table.rule}->>'freq' <> 'weekly' then true

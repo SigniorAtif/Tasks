@@ -135,7 +135,7 @@ export function SeriesForm({
   const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
   const hasHistory = useHasHistory(rowPath);
 
-  const choices = selectableGroups(groups, today, series?.groupId);
+  const choices = selectableGroups(groups, today, series?.groupId ?? undefined);
   const makingGroup = values.groupId === NEW_GROUP;
   const errors = problems.fields;
 

@@ -1,4 +1,12 @@
-import type { Problem, ScheduleGroup, Series, SeriesList } from '@tasks/core';
+import type {
+  CalendarResponse,
+  CreateSeries,
+  Impact,
+  Problem,
+  ScheduleGroup,
+  Series,
+  SeriesList,
+} from '@tasks/core';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authUser, profile, scheduleGroup, series } from '../db/schema.ts';
@@ -50,6 +58,7 @@ describe('POST /api/v1/series', () => {
     expect(await response.json()).toEqual({
       id: body.id,
       groupId: group.id,
+      colorToken: null,
       title: 'Data Structures',
       subject: 'Data Structures',
       location: 'C-301',
@@ -120,6 +129,107 @@ describe('POST /api/v1/series', () => {
       'startTime',
       'tzid',
     ]);
+  });
+});
+
+describe('a series in no group', () => {
+  const dogBody = (fields: Partial<CreateSeries> = {}) =>
+    seriesBody(null, {
+      title: 'Feed the dog',
+      rule: { freq: 'daily', interval: 1 },
+      startDate: '2026-10-12',
+      colorToken: 'teal',
+      ...fields,
+    });
+  const week = (client: Client) =>
+    client
+      .get('/api/v1/calendar?from=2026-10-12&to=2026-10-14')
+      .then((response) => json<CalendarResponse>(response));
+
+  it('is stored with its own colour and shows on the calendar with it', async () => {
+    const { client } = await withGroup();
+    const dog = await create(client, dogBody());
+    expect(dog).toMatchObject({ groupId: null, colorToken: 'teal' });
+
+    const { occurrences } = await week(client);
+    expect(occurrences.map((o) => [o.date, o.groupId, o.colorToken])).toEqual([
+      ['2026-10-12', null, 'teal'],
+      ['2026-10-13', null, 'teal'],
+      ['2026-10-14', null, 'teal'],
+    ]);
+  });
+
+  it('moves into a group and out again, and needs a colour to be out', async () => {
+    const { client, group } = await withGroup();
+    const dog = await create(client, dogBody({ colorToken: undefined }));
+    expect(dog.colorToken).toBe('blue');
+
+    const filed = await client.patch(`${SERIES}/${dog.id}`, {
+      groupId: group.id,
+      colorToken: null,
+    });
+    expect(await filed.json()).toMatchObject({ groupId: group.id, colorToken: null });
+
+    const refused = await client.patch(`${SERIES}/${dog.id}`, { groupId: null });
+    expect(refused.status).toBe(422);
+    expect((await json<Problem>(refused)).errors?.[0]?.path).toBe('groupId');
+
+    const out = await client.patch(`${SERIES}/${dog.id}`, { groupId: null, colorToken: 'red' });
+    expect(await out.json()).toMatchObject({ groupId: null, colorToken: 'red' });
+  });
+
+  it('can be cancelled for one day, and says what deleting it would lose', async () => {
+    const { client } = await withGroup();
+    const dog = await create(client, dogBody());
+    expect(await json<Impact>(await client.get(`${SERIES}/${dog.id}/impact`))).toMatchObject({
+      hasHistory: false,
+    });
+
+    const cancelled = await client.patch(`/api/v1/occurrences/${dog.id}/2026-10-13`, {
+      status: 'cancelled',
+      cancelReason: null,
+    });
+    expect(await cancelled.json()).toMatchObject({ status: 'cancelled', groupId: null });
+    expect(await json<Impact>(await client.get(`${SERIES}/${dog.id}/impact`))).toMatchObject({
+      hasHistory: true,
+    });
+  });
+
+  it('stays when a group is deleted', async () => {
+    const { client, group } = await withGroup();
+    const dog = await create(client, dogBody());
+    await client.delete(`/api/v1/groups/${group.id}`);
+    expect((await client.get(`${SERIES}/${dog.id}`)).status).toBe(200);
+  });
+});
+
+describe('a one-off', () => {
+  const dentistBody = () =>
+    seriesBody(null, { title: 'Dentist', rule: { freq: 'once' }, startDate: '2026-10-13' });
+
+  it('ends on the day it happens, and shows on that day only', async () => {
+    const { client } = await withGroup();
+    const dentist = await create(client, dentistBody());
+    expect(dentist).toMatchObject({ rule: { freq: 'once' }, untilDate: '2026-10-13' });
+
+    const response = await client.get('/api/v1/calendar?from=2026-10-01&to=2026-11-30');
+    const { occurrences } = await json<CalendarResponse>(response);
+    expect(occurrences.map((o) => o.date)).toEqual(['2026-10-13']);
+  });
+
+  it('moves to another day only with both dates', async () => {
+    const { client } = await withGroup();
+    const dentist = await create(client, dentistBody());
+
+    const half = await client.patch(`${SERIES}/${dentist.id}`, { startDate: '2026-10-12' });
+    expect(half.status).toBe(422);
+    expect((await json<Problem>(half)).errors?.[0]?.path).toBe('startDate');
+
+    const both = await client.patch(`${SERIES}/${dentist.id}`, {
+      startDate: '2026-10-15',
+      untilDate: '2026-10-15',
+    });
+    expect(await both.json()).toMatchObject({ startDate: '2026-10-15', untilDate: '2026-10-15' });
   });
 });
 

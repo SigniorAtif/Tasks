@@ -48,13 +48,16 @@ export const WEEKDAYS: readonly { day: Weekday; short: string; long: string }[] 
 /** The "Group" select's value for "make a new group". Never a real id: those are UUIDs. */
 export const NEW_GROUP = 'new';
 
+/** Its value for "in no group". Not a real id either. */
+export const NO_GROUP = 'none';
+
 /** What the form holds while the user types. */
 export interface SeriesFormValues {
   title: string;
   /** `''` means "the same as the title": the box shows the title as its placeholder. */
   subject: string;
   location: string;
-  /** An existing group's id, or `NEW_GROUP`. */
+  /** An existing group's id, `NO_GROUP` or `NEW_GROUP`. */
   groupId: string;
   /** Only used when `groupId` is `NEW_GROUP`. */
   newGroup: { name: string; colorToken: ColorToken };
@@ -198,7 +201,7 @@ export function valuesFromSeries(series: Series): SeriesFormValues {
     title: series.title,
     subject: series.subject === series.title ? '' : series.subject,
     location: series.location ?? '',
-    groupId: series.groupId,
+    groupId: series.groupId ?? NO_GROUP,
     newGroup: { name: '', colorToken: DEFAULT_COLOR_TOKEN },
     days: rule.freq === 'weekly' ? [...rule.byDay] : WEEKDAYS.map((w) => w.day),
     interval: rule.freq === 'weekly' ? rule.interval : 1,

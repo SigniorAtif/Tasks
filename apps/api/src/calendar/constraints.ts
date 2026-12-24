@@ -24,7 +24,7 @@ const CHECKS: Record<string, FieldProblem[]> = {
   schedule_group_attendance_threshold_pct: [
     { path: 'attendanceThresholdPct', message: 'must be from 0 to 100' },
   ],
-  series_rule_freq: [{ path: 'rule', message: 'must be a daily or weekly rule' }],
+  series_rule_freq: [{ path: 'rule', message: 'must be a one-off, daily or weekly rule' }],
   series_rule_interval: [{ path: 'rule', message: 'must have a number as its interval' }],
   series_rule_weekly_days: [{ path: 'rule', message: 'a weekly rule needs at least one day' }],
   series_title_length: [{ path: 'title', message: 'must be 1 to 80 characters' }],
@@ -32,6 +32,16 @@ const CHECKS: Record<string, FieldProblem[]> = {
   series_until_date: [
     { path: 'untilDate', message: 'must be on or after startDate' },
     { path: 'startDate', message: 'must be on or before untilDate' },
+  ],
+  series_once_dates: [
+    { path: 'untilDate', message: 'must be the same day for something that happens once' },
+    { path: 'startDate', message: 'must be the same day as untilDate' },
+    { path: 'rule', message: 'needs the first and last day to be the same day' },
+  ],
+  series_color_token: [{ path: 'colorToken', message: 'must be one of the palette colours' }],
+  series_no_group_color: [
+    { path: 'colorToken', message: 'is needed for a class in no group' },
+    { path: 'groupId', message: 'can only be empty together with a colour' },
   ],
   series_duration_min: [{ path: 'durationMin', message: 'must be from 1 to 1440 minutes' }],
 };

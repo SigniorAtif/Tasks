@@ -31,6 +31,8 @@ describe('properties', () => {
           if (s.untilDate !== null) expect(iso <= s.untilDate).toBe(true);
           if (s.rule.freq === 'weekly') {
             expect(s.rule.byDay).toContain(WEEKDAYS[d.dayOfWeek - 1]);
+          } else if (s.rule.freq === 'once') {
+            expect(iso).toBe(s.startDate);
           } else {
             expect(start.until(d).days % s.rule.interval).toBe(0);
           }

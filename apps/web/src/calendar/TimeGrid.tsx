@@ -33,7 +33,10 @@ export interface TimeGridProps {
   occurrences: readonly Occurrence[];
   /** Occurrences with a waiting change (one the server doesn't have yet): their blocks get a mark. */
   waitingKeys?: ReadonlySet<OccurrenceKey>;
-  /** Groups by id, for colours and names. A missing group draws in neutral grey. */
+  /**
+   * Groups by id, for colours and names. A class in no group has its own colour; one whose
+   * group is missing here draws in neutral grey.
+   */
   groups: Record<string, GridGroup>;
   /** The server-corrected "now" in epoch ms (`serverNow` in lib/time.ts): the now line and today. */
   nowMs: number;
@@ -122,7 +125,7 @@ export function TimeGrid({
                 key={block.occ.key}
                 block={block}
                 zone={zone}
-                group={groups[block.occ.groupId]}
+                group={block.occ.groupId === null ? undefined : groups[block.occ.groupId]}
                 waiting={waitingKeys?.has(block.occ.key) ?? false}
                 pxPerMin={pxPerMin}
                 onOpen={onOpen}

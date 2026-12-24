@@ -48,6 +48,7 @@ const archived: ScheduleGroup = {
 const lab: Series = {
   id: SERIES_ID,
   groupId: GROUP_ID,
+  colorToken: null,
   title: 'Digital Systems Lab',
   subject: 'Digital Systems Lab',
   location: 'Lab 5',

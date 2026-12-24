@@ -39,8 +39,12 @@ export type Weekday = 'MO' | 'TU' | 'WE' | 'TH' | 'FR' | 'SA' | 'SU';
  * A strict subset of RFC 5545 RRULE, as JSON. `interval` is "every N days" or
  * "every N weeks". Weeks start on Monday for the phase of `interval > 1` rules.
  * There is no COUNT: it is converted to `Series.untilDate` when saving.
+ *
+ * `once` is a one-off (ADR v0.3b): it happens on `Series.startDate` and never
+ * again, and the series' last day is that same day.
  */
 export type Rule =
+  | { freq: 'once' }
   | { freq: 'daily'; interval: number }
   | { freq: 'weekly'; interval: number; byDay: Weekday[] };
 
@@ -68,7 +72,7 @@ export interface ScheduleGroup {
    * Archived is derived from it, never stored: the last day has passed.
    */
   untilDate: ISODate | null;
-  /** Whether day exceptions (holidays, days off) cancel this group's occurrences. */
+  /** Whether holidays cancel this group's occurrences. "I'm away" always does. */
   observesHolidays: boolean;
   attendance: boolean;
   attendanceThresholdPct: number;
@@ -78,7 +82,13 @@ export interface ScheduleGroup {
 /** One timing pattern: "DBMS, Mon and Wed at 10:00 for 60 minutes in Asia/Kolkata". */
 export interface Series {
   id: string;
-  groupId: string;
+  /** `null` = in no group: its own colour, no attendance, and holidays don't touch it. */
+  groupId: string | null;
+  /**
+   * Its own colour, used only while it's in no group (a series in a group takes the
+   * group's). Always set when `groupId` is `null`.
+   */
+  colorToken: ColorToken | null;
   title: string;
   /** Attendance is counted per subject (D-032). Defaults to the title. */
   subject: string;
@@ -140,7 +150,11 @@ export interface ExtraOverride extends OverrideFields {
 
 export type OccurrenceOverride = ModifiedOverride | ExtraOverride;
 
-/** A holiday or a personal day off. One row per day, applied to groups that observe holidays. */
+/**
+ * A day off: one row per day. A holiday (`not_held`) cancels the occurrences of groups
+ * that observe holidays; "I'm away" (`skipped`) cancels every occurrence, in any group
+ * or none (ADR v0.3b).
+ */
 export interface DayException {
   id: string;
   day: ISODate;
@@ -165,7 +179,10 @@ export type OccurrenceKey = `${string}:${string}`;
 export interface Occurrence {
   key: OccurrenceKey;
   seriesId: string;
-  groupId: string;
+  /** `null` when its series is in no group. */
+  groupId: string | null;
+  /** The series' own colour, for one in no group. In a group, use the group's. */
+  colorToken: ColorToken | null;
   title: string;
   subject: string;
   location: string | null;

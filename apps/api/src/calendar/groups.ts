@@ -2,7 +2,7 @@
 // a `UserScope` (so Postgres' row-level security applies) and still filters by
 // `scope.userId` itself (D-034: one forgotten filter is never a leak).
 
-import type { createGroupSchema, ScheduleGroup, updateGroupSchema } from '@tasks/core';
+import type { createGroupSchema, ScheduleGroup, Series, updateGroupSchema } from '@tasks/core';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import { scheduleGroup } from '../db/schema.ts';
@@ -32,6 +32,20 @@ export async function listGroups(scope: UserScope): Promise<ScheduleGroup[]> {
 export async function findGroup(scope: UserScope, id: string): Promise<ScheduleGroup | undefined> {
   const [row] = await scope.tx.select().from(scheduleGroup).where(mine(scope, id));
   return row && toGroup(row);
+}
+
+/**
+ * The group a series is in; `undefined` for one in no group. A group that's named but
+ * missing can't happen: the composite foreign key ties a series to a group of the same user.
+ */
+export async function groupOfSeries(
+  scope: UserScope,
+  series: Pick<Series, 'groupId'>,
+): Promise<ScheduleGroup | undefined> {
+  if (series.groupId === null) return undefined;
+  const group = await findGroup(scope, series.groupId);
+  if (!group) throw new Error(`group ${series.groupId} of a series is missing`);
+  return group;
 }
 
 /** Inserts the group, or finds the one an earlier attempt with the same id made. */

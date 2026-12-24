@@ -35,8 +35,8 @@ import { isQueuedChange } from './occurrence-queue.ts';
  * edge case 8): they're saved under their own key and `QUEUE_FORMAT`, which a
  * bump here doesn't touch.
  */
-// v0.3.0: a group lost `activeFrom`, `activeTo` and `archivedAt` and gained `untilDate`.
-export const CACHE_BUSTER = 'v0.3.0';
+// v0.3b: series and occurrences gained `colorToken`, and either can have no group.
+export const CACHE_BUSTER = 'v0.3b.0';
 
 /**
  * The saved queue's own buster. Never change it to start clean: that would

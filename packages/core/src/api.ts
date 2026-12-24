@@ -97,7 +97,7 @@ export interface GroupList {
   groups: ScheduleGroup[];
 }
 
-/** `GET /api/v1/series`: every series in every group, by title. */
+/** `GET /api/v1/series`: every series, in every group and in none, by title. */
 export interface SeriesList {
   series: Series[];
 }
