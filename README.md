@@ -7,7 +7,8 @@ Status: pre-release (`0.x.x`). Built so far:
 - v0.1, the recurrence engine;
 - v0.2, the readable calendar: your timetable as a day view on a phone and a week view on a laptop, a form to add and edit classes, and offline reads;
 - v0.3, cancelling one class (offline too), and groups that end and archive;
-- v0.3b, changing a class from a day on, the semester swap, days off, moving one class, extra classes, one-off events, and notes.
+- v0.3b, changing a class from a day on, the semester swap, days off, moving one class, extra classes, one-off events, and notes;
+- milestone v1.0, tasks and projects: a Misc list and coloured projects, due days, estimates, checklists, a trash with Undo, and the open tasks beside the week on a laptop.
 
 Design docs live in `docs/brainstorm/`.
 
@@ -85,7 +86,7 @@ To try the installable PWA (the service worker only runs in a production build),
 | `packages/core` | Pure TypeScript shared by every app: the shared types (`src/types.ts`), the HTTP contract (`src/api.ts`), the request schemas both sides validate with (`src/schemas.ts`), the timetable file format (`src/timetable.ts`), the group palette, the user's day and what counts as archived (`src/days.ts`) and the recurrence engine (`src/recurrence/`). No I/O, no clock. |
 | `apps/api` | The Hono API: env validation, logging, errors, `/healthz`, Better Auth (Google + an allowlist), `/api/v1/me`, the calendar routes (`/api/v1/groups`, `/series`, `/calendar`), the seed script, and Drizzle migrations in `drizzle/`. The calendar tables use Postgres row-level security: each request runs as the signed-in user. Node runs its TypeScript directly; there is no build step. |
 | `apps/web` | The React PWA: Vite, TanStack Router and Query, Tailwind, `vite-plugin-pwa`. The calendar grid is in `src/calendar/`, the class form in `src/series/`, the Groups screen and group form in `src/groups/`, and what every screen shares in `src/components/`; the query cache is kept in IndexedDB so recent weeks open offline. |
-| `e2e/` | The Playwright end-to-end test: a real browser against the built app, the API and Postgres. |
+| `e2e/` | The Playwright end-to-end tests: a real browser against the built app, the API and Postgres. |
 | `fixtures/` | Made-up example files, such as a sample timetable. |
 | `compose.yaml` | The local development database. |
 | `Dockerfile`, `deploy/` | The production image, the production Compose stack (Caddy, API, Postgres), the deploy script and the runbook for the one-time server setup (`deploy/README.md`). |

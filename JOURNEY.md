@@ -181,7 +181,7 @@ Format: what was decided → why → alternatives considered.
 - **Why:** the plan was written before the calendar existed, and it still fits: Misc is the same idea as "No group", and the row-level security, client ids and retries carry over unchanged. The trash is new. Classes are deleted for good after typing a name, because a semester is one careful decision, but a task gets deleted with a flick, and an Undo costs less than a question.
 - **Alternatives considered:** real subtasks with their own timers (recursive totals, unclear drags); numbers per project like `DSA-7` (they change meaning when a task moves); a due time as well as a day (nothing uses it before the scheduler in v2); a priority field (the order already says it); dragging to reorder (v1.1 brings a drag library, and up and down work with a keyboard and a thumb today); an offline queue for tasks (D-047's sync, not a small addition).
 - **Left for later milestones:** planning a task on the calendar (v1.1), the timer and frozen estimates (v1.2), tasks made from a thought (v1.3), and the nightly export (D-097), which needs the server.
-- **Status:** decided 2026-12-25, not built yet.
+- **Status:** decided and built 2026-12-25 (spec #54, tickets #55–#61). Not on a server yet, and not used for real yet.
 
 ---
 
@@ -313,3 +313,14 @@ Format: what was decided → why → alternatives considered.
 - Closed the oldest open risk: the API is no longer a database superuser.
 - 854 unit and integration tests (core 198, API 315, web 341) and one end-to-end test.
 - **Next:** merge the stack in order, set up the server, then use the calendar for two weeks of real classes (D-014).
+
+### 2026-12-25 · v1.0 tasks and projects built locally
+- One spec (#54) and seven tickets (#55–#61), built in order: the Misc list, projects, one task in full with the trash, order by hand, checklists, the tasks beside the week, and the add box's symbols.
+- Every slice got a second reader again. The bugs worth remembering were all about things that overlap:
+  - pressing Save closed the sheet while a checklist item was still on its way, and its failure was never shown;
+  - sending an item again after a lost answer made it twice, because it got a new id;
+  - two changes made at the same moment each took the other's guess for what the server had said;
+  - moving a project's only task from the panel took its list off the screen, and the open sheet with it.
+- What helped was moving that logic out of the React components, where a test can decide when each answer arrives.
+- 1,003 unit and integration tests (core 220, API 370, web 413) and three end-to-end tests.
+- **Next:** the server, then the two weeks of real use. Dragging a task onto the calendar (v1.1) waits for that, because real use may still change the calendar.
