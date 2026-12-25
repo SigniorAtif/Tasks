@@ -24,7 +24,7 @@ import {
   SaveRow,
   warningId,
 } from '../components/form-controls.tsx';
-import { type BackTo, backTarget, fromParam } from '../components/ScreenFrame.tsx';
+import { backTarget, type ClassBackTo, fromParam } from '../components/ScreenFrame.tsx';
 import { ApiError, describeSaveError } from '../lib/api.ts';
 import { clashesAfterSave } from '../lib/clashes.ts';
 import { hasProblems, mergeProblems, NO_PROBLEMS } from '../lib/form-problems.ts';
@@ -153,7 +153,7 @@ interface SeriesFormProps {
   /** The user's day (`todayFor`): the default first day, what counts as archived, the day Archive ends before. */
   today: ISODate;
   /** Where Save, Delete and Cancel go: the screen the form was opened from. */
-  back?: BackTo | undefined;
+  back?: ClassBackTo | undefined;
 }
 
 function Form({

@@ -6,7 +6,7 @@ import { AddMenu } from '../components/AddMenu.tsx';
 import { Logo } from '../components/Logo.tsx';
 import { SyncBadge } from '../components/SyncBadge.tsx';
 import { isUnauthenticated } from '../lib/api.ts';
-import { meQuery, tasksQuery } from '../lib/queries.ts';
+import { meQuery, projectsQuery, tasksQuery } from '../lib/queries.ts';
 import { requireSession } from '../lib/require-session.ts';
 
 // `/`, the home screen: this week's calendar, a menu to add things, the
@@ -18,7 +18,10 @@ export const Route = createFileRoute('/')({
   // device counts (src/lib/require-session.ts).
   beforeLoad: ({ context }) => requireSession(context.queryClient),
   // Not for this screen: so the Tasks tab opens at once, and also with no signal.
-  loader: ({ context }) => void context.queryClient.prefetchQuery(tasksQuery),
+  loader: ({ context: { queryClient } }) => {
+    void queryClient.prefetchQuery(tasksQuery);
+    void queryClient.prefetchQuery(projectsQuery);
+  },
   component: HomeScreen,
 });
 
