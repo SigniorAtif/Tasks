@@ -8,6 +8,7 @@ export function Sheet({
   title,
   about,
   onClose,
+  mayClose = () => true,
   children,
 }: {
   title: string;
@@ -15,19 +16,41 @@ export function Sheet({
   about: ReactNode;
   /** The sheet closed: by its button, Escape, a tap outside it, or `close`. */
   onClose: () => void;
-  /** The body. It gets `close`, which closes the sheet the same way its button does. */
+  /**
+   * Asked when the user closes it by its button, Escape or a tap outside. `false` keeps it
+   * open: a form with something unsaved in it says so instead. It may call `close` later.
+   */
+  mayClose?: (close: () => void) => boolean;
+  /** The body. It gets `close`, which closes the sheet without asking `mayClose`. */
   children: (close: () => void) => ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useModal(dialog);
   const close = () => dialog.current?.close();
+  const leave = () => {
+    if (mayClose(close)) close();
+  };
+  useModal(dialog);
 
   return (
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
       onClose={onClose}
+      // Escape is handled here because Chrome lets a second one through whatever `onCancel`
+      // says. Other requests to close (Android's Back) still come as `cancel`.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        leave();
+      }}
+      onCancel={(event) => {
+        if (!mayClose(close)) event.preventDefault();
+      }}
+      // A tap on the dimmed backdrop lands on the <dialog> itself; its content covers the rest.
+      onClick={(event) => {
+        if (event.target === event.currentTarget) leave();
+      }}
       className="occurrence-sheet bg-white text-slate-900 shadow-xl backdrop:bg-slate-950/40 dark:bg-slate-900 dark:text-slate-100"
     >
       <div className="flex flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -41,7 +64,7 @@ export function Sheet({
           <button
             type="button"
             aria-label="Close"
-            onClick={close}
+            onClick={leave}
             className="-mt-1 -mr-1 grid size-9 shrink-0 place-items-center rounded-lg hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600 dark:hover:bg-slate-800"
           >
             <svg
@@ -68,12 +91,5 @@ function useModal(dialog: RefObject<HTMLDialogElement | null>) {
     const sheet = dialog.current;
     if (sheet === null) return;
     if (!sheet.open) sheet.showModal();
-    // A tap on the dimmed backdrop lands on the <dialog> itself; its content covers
-    // the rest. (Escape is the keyboard's way out, built into the browser.)
-    const closeOnBackdrop = (event: MouseEvent) => {
-      if (event.target === sheet) sheet.close();
-    };
-    sheet.addEventListener('click', closeOnBackdrop);
-    return () => sheet.removeEventListener('click', closeOnBackdrop);
   }, [dialog]);
 }

@@ -84,11 +84,14 @@ const weekWindow = (monday: ISODate): DateWindow => ({ from: monday, to: addDays
 export function CalendarScreen({
   leading,
   trailing,
+  beside,
 }: {
   /** Drawn at the start of the title bar (the logo). */
   leading?: ReactNode;
   /** Drawn at its end (the account menu). */
   trailing?: ReactNode;
+  /** Drawn to the right of the grid, under the title bar (the open tasks). */
+  beside?: ReactNode;
 }) {
   // In the cache already: the route's beforeLoad fetched it.
   const me = useSuspenseQuery(meQuery);
@@ -338,22 +341,25 @@ export function CalendarScreen({
         <p className="mx-3 mb-2 text-sm text-slate-600 dark:text-slate-400">{allCancelled}</p>
       )}
 
-      <div className="relative min-h-0 flex-1 border-t border-slate-200 dark:border-slate-800">
-        <TimeGrid
-          key={gridKey}
-          days={days}
-          zone={zone}
-          occurrences={shown.occurrences}
-          ghosts={ghosts}
-          waitingKeys={shown.waitingKeys}
-          groups={groupsById}
-          dayNotes={notes}
-          nowMs={nowMs}
-          pxPerMin={PX_PER_MIN[view]}
-          onOpen={setOpened}
-          onOpenGhost={setOpenedGhost}
-        />
-        {overlay}
+      <div className="flex min-h-0 flex-1 border-t border-slate-200 dark:border-slate-800">
+        <div className="relative min-w-0 flex-1">
+          <TimeGrid
+            key={gridKey}
+            days={days}
+            zone={zone}
+            occurrences={shown.occurrences}
+            ghosts={ghosts}
+            waitingKeys={shown.waitingKeys}
+            groups={groupsById}
+            dayNotes={notes}
+            nowMs={nowMs}
+            pxPerMin={PX_PER_MIN[view]}
+            onOpen={setOpened}
+            onOpenGhost={setOpenedGhost}
+          />
+          {overlay}
+        </div>
+        {beside}
       </div>
 
       {opened !== null && (
@@ -469,10 +475,10 @@ function DayStrip({
   );
 }
 
-/** A message over the grid: loading, empty, or failed. */
+/** A message over the grid: loading, empty, or failed. `z-10`: above the line for now. */
 function Notice({ role, children }: { role: 'status' | 'alert'; children: ReactNode }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-24 flex justify-center px-4">
+    <div className="pointer-events-none absolute inset-x-0 top-24 z-10 flex justify-center px-4">
       <div
         role={role}
         className="pointer-events-auto max-w-xs rounded-xl bg-white/95 px-4 py-3 text-center text-sm shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/95 dark:ring-slate-700"

@@ -1,11 +1,12 @@
-// When Postgres refuses a write to a calendar table, which field should the
+// When Postgres refuses a write to one of the app's tables, which field should the
 // client fix? zod catches nearly everything first, but some rules need data
 // the request doesn't carry: a PATCH that sends only a series' `untilDate` is
 // checked against the `startDate` already stored, and only the database has both.
 // The constraint names come from the migrations in `apps/api/drizzle/`.
 
-import { pgErrorOf, SQLSTATE } from '../db/pg-errors.ts';
+import { MAX_ESTIMATE_MINUTES, MAX_TASK_NOTES, MAX_TASK_TITLE } from '@tasks/core';
 import { AppError } from '../http/errors.ts';
+import { pgErrorOf, SQLSTATE } from './pg-errors.ts';
 
 interface FieldProblem {
   path: string;
@@ -43,6 +44,16 @@ const CHECKS: Record<string, FieldProblem[]> = {
     { path: 'colorToken', message: 'is needed for a class in no group' },
     { path: 'groupId', message: 'can only be empty together with a colour' },
   ],
+  task_title_length: [{ path: 'title', message: `must be 1 to ${MAX_TASK_TITLE} characters` }],
+  task_notes_length: [{ path: 'notes', message: `must be 1 to ${MAX_TASK_NOTES} characters` }],
+  task_estimate_minutes: [
+    { path: 'estimateMinutes', message: `must be from 1 to ${MAX_ESTIMATE_MINUTES}` },
+  ],
+  checklist_item_text_length: [
+    { path: 'text', message: `must be 1 to ${MAX_TASK_TITLE} characters` },
+  ],
+  project_name_length: [{ path: 'name', message: 'must be 1 to 80 characters' }],
+  project_color_token: [{ path: 'colorToken', message: 'must be one of the palette colours' }],
   series_duration_min: [{ path: 'durationMin', message: 'must be from 1 to 1440 minutes' }],
 };
 
@@ -53,6 +64,12 @@ const CHECKS: Record<string, FieldProblem[]> = {
  */
 const FOREIGN_KEYS: Record<string, FieldProblem> = {
   series_group_fk: { path: 'groupId', message: 'must be one of your groups' },
+  task_project_fk: { path: 'projectId', message: 'must be one of your projects' },
+};
+
+/** UNIQUE index → the field to name. */
+const UNIQUES: Record<string, FieldProblem> = {
+  project_active_name_unique: { path: 'name', message: 'is already used by another project' },
 };
 
 /**
@@ -71,6 +88,10 @@ export function rejectedWrite(error: unknown, sent: readonly string[]): AppError
     problem = sides.find((side) => sent.includes(side.path)) ?? sides[0];
   } else if (pg.code === SQLSTATE.foreignKeyViolation) {
     problem = FOREIGN_KEYS[pg.constraint];
+  } else if (pg.code === SQLSTATE.uniqueViolation) {
+    problem = UNIQUES[pg.constraint];
+    // Any other clash (an id, a task number) isn't a field to correct: a 500.
+    if (!problem) return undefined;
   } else {
     return undefined;
   }

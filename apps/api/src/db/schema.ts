@@ -14,13 +14,18 @@ import {
   DEFAULT_COLOR_TOKEN,
   DEFAULT_PROFILE,
   EVENT_NAMES,
+  MAX_ESTIMATE_MINUTES,
+  MAX_TASK_NOTES,
+  MAX_TASK_TITLE,
   type Rule,
+  TASK_STATUSES,
 } from '@tasks/core';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -31,6 +36,7 @@ import {
   time,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -53,6 +59,12 @@ const updatedAt = () => instant('updated_at').notNull().defaultNow();
 
 /** A calendar day with no time or zone. Kept as the `YYYY-MM-DD` string the contract uses. */
 const day = (name: string) => date(name, { mode: 'string' });
+
+/**
+ * A row's place in a list the user orders by hand: a short text that sorts between its
+ * neighbours' (tasks/sort-key.ts). Compared byte by byte (`collate "C"`): a language's own rules would put `a` before `B`, and the keys count on `B` before `a`.
+ */
+const sortKey = customType<{ data: string }>({ dataType: () => 'text collate "C"' });
 
 /** The owner of a row: every app table has one, and every query is limited to it. */
 const ownerId = () =>
@@ -409,3 +421,121 @@ export const appEvents = pgTable(
     check('app_events_name', sql`${table.name} in (${sqlList(EVENT_NAMES)})`),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Tasks (v1.0). Row-level security as for the calendar: migration 0011.
+// ---------------------------------------------------------------------------
+
+/** A named, coloured set of tasks. */
+export const project = pgTable(
+  'project',
+  {
+    id: id(),
+    userId: ownerId(),
+    name: text('name').notNull(),
+    colorToken: text('color_token').$type<ColorToken>().notNull().default(DEFAULT_COLOR_TOKEN),
+    sortKey: sortKey('sort_key').notNull(),
+    archivedAt: instant('archived_at'),
+    deletedAt: instant('deleted_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt().$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // The target of the composite foreign key from `task`.
+    unique('project_user_id_id_unique').on(table.userId, table.id),
+    // Only among active ones: an archived or deleted project doesn't block its name.
+    uniqueIndex('project_active_name_unique')
+      .on(table.userId, sql`lower(${table.name})`)
+      .where(sql`${table.archivedAt} is null and ${table.deletedAt} is null`),
+    check('project_name_length', sql`char_length(${table.name}) between 1 and 80`),
+    check('project_color_token', sql`${table.colorToken} in (${sqlList(COLOR_TOKENS)})`),
+  ],
+);
+
+/** One thing to do. */
+export const task = pgTable(
+  'task',
+  {
+    id: id(),
+    userId: ownerId(),
+    /** `T-42`: from `task_counter`, never reused. */
+    ref: integer('ref').notNull(),
+    /** `null` = in Misc. */
+    projectId: uuid('project_id'),
+    title: text('title').notNull(),
+    status: text('status', { enum: TASK_STATUSES }).notNull().default('open'),
+    closedAt: instant('closed_at'),
+    notes: text('notes'),
+    dueDate: day('due_date'),
+    estimateMinutes: integer('estimate_minutes'),
+    /** In the trash since then. Deleted with its project, it has the project's own time. */
+    deletedAt: instant('deleted_at'),
+    sortKey: sortKey('sort_key').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt().$onUpdate(() => new Date()),
+  },
+  (table) => [
+    unique('task_user_id_id_unique').on(table.userId, table.id),
+    unique('task_user_id_ref_unique').on(table.userId, table.ref),
+    check(
+      'task_title_length',
+      sql`char_length(${table.title}) between 1 and ${sql.raw(String(MAX_TASK_TITLE))}`,
+    ),
+    // With the user in it, a task can only be in a project of the same user.
+    foreignKey({
+      name: 'task_project_fk',
+      columns: [table.userId, table.projectId],
+      foreignColumns: [project.userId, project.id],
+    }).onDelete('cascade'),
+    index('task_user_id_project_id_idx').on(table.userId, table.projectId),
+    check(
+      'task_notes_length',
+      sql`char_length(${table.notes}) between 1 and ${sql.raw(String(MAX_TASK_NOTES))}`,
+    ),
+    check(
+      'task_estimate_minutes',
+      sql`${table.estimateMinutes} between 1 and ${sql.raw(String(MAX_ESTIMATE_MINUTES))}`,
+    ),
+    check('task_status', sql`${table.status} in (${sqlList(TASK_STATUSES)})`),
+    // Closed exactly when there's a time it was closed at.
+    check('task_closed_at', sql`(${table.status} = 'open') = (${table.closedAt} is null)`),
+  ],
+);
+
+/** One line of a task's checklist. It goes for good with its task. */
+export const checklistItem = pgTable(
+  'checklist_item',
+  {
+    id: id(),
+    userId: ownerId(),
+    taskId: uuid('task_id').notNull(),
+    text: text('text').notNull(),
+    done: boolean('done').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt().$onUpdate(() => new Date()),
+  },
+  (table) => [
+    foreignKey({
+      name: 'checklist_item_task_fk',
+      columns: [table.userId, table.taskId],
+      foreignColumns: [task.userId, task.id],
+    }).onDelete('cascade'),
+    index('checklist_item_user_id_task_id_idx').on(table.userId, table.taskId),
+    check(
+      'checklist_item_text_length',
+      sql`char_length(${table.text}) between 1 and ${sql.raw(String(MAX_TASK_TITLE))}`,
+    ),
+  ],
+);
+
+/**
+ * The last task number each user got. A row of its own, so numbers aren't reused when the
+ * newest task goes, and so there's something to lock: adding or ordering tasks takes this
+ * row's lock first, which makes one user's changes wait for each other (tasks/tasks.ts).
+ */
+export const taskCounter = pgTable('task_counter', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => authUser.id, { onDelete: 'cascade' }),
+  lastRef: integer('last_ref').notNull().default(0),
+});

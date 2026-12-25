@@ -73,7 +73,7 @@ sequenceDiagram
 
 In our app, that table is the last two lines of `createSeries` plus a small helper:
 
-*From `apps/api/src/calendar/series.ts` and `apps/api/src/calendar/writes.ts` (shortened):*
+*From `apps/api/src/calendar/series.ts` and `apps/api/src/db/writes.ts` (shortened):*
 ```ts
 // apps/api/src/calendar/series.ts
   const [row] = await guardedWrite(Object.keys(input), () =>
@@ -85,7 +85,7 @@ In our app, that table is the last two lines of `createSeries` plus a small help
   );
   if (row) return { row: toSeries(row), created: true };
   return alreadyCreated(await findSeries(scope, input.id));
-// apps/api/src/calendar/writes.ts
+// apps/api/src/db/writes.ts
 export const idTaken = () =>
   new AppError('conflict', {
     detail: 'That id is already in use. Make a new one and try again.',

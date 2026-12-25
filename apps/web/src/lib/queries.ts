@@ -11,8 +11,11 @@ import {
   type Healthz,
   type Me,
   type OccurrenceNote,
+  type ProjectList,
   paths,
   type SeriesList,
+  type TaskList,
+  type Trash,
 } from '@tasks/core';
 import { apiGet } from './api.ts';
 import { type OccurrenceName, occurrencePath } from './occurrence-name.ts';
@@ -52,6 +55,24 @@ export const seriesListQuery = queryOptions({
 export const daysOffQuery = queryOptions({
   queryKey: ['days-off'],
   queryFn: ({ signal }) => apiGet<DaysOffList>(paths.daysOff, { signal }),
+});
+
+/** The open tasks and those closed lately, in the user's order. */
+export const tasksQuery = queryOptions({
+  queryKey: ['tasks'],
+  queryFn: ({ signal }) => apiGet<TaskList>(paths.tasks, { signal }),
+});
+
+/** Every project, archived ones too, with its tasks counted. */
+export const projectsQuery = queryOptions({
+  queryKey: ['projects'],
+  queryFn: ({ signal }) => apiGet<ProjectList>(paths.projects, { signal }),
+});
+
+/** "Recently deleted". Not in the offline copy: restoring needs a connection anyway. */
+export const trashQuery = queryOptions({
+  queryKey: ['trash'],
+  queryFn: ({ signal }) => apiGet<Trash>(paths.trash, { signal }),
 });
 
 /** The whole note of one occurrence, for its sheet. The calendar only carries the start of it. */

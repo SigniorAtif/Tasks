@@ -315,7 +315,8 @@
 /* The current time, across today's column. */
 .tg-now {
   position: absolute;
-  z-index: 4;
+  /* Over the blocks (1), under the header that stays on top while scrolling (3). */
+  z-index: 2;
   top: calc(var(--now) * var(--px-per-min) * 1px);
   left: 0;
   right: 0;

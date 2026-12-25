@@ -171,7 +171,9 @@ async function send(path: string, init: RequestInit): Promise<Response> {
     });
   } catch (error) {
     // A cancelled request isn't a network problem; let the caller see the abort.
-    if (init.signal?.aborted) throw error;
+    // Except when it was given up on after WRITE_TIMEOUT_MS: that's no answer either.
+    const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
+    if (init.signal?.aborted && !timedOut) throw error;
     throw new NetworkError({ cause: error });
   }
 }
@@ -209,6 +211,13 @@ export async function apiGet<T>(path: string, options: GetOptions = {}): Promise
 }
 
 /**
+ * How long a change waits for its answer. On Wi-Fi that swallows requests, one could hang for
+ * minutes, and the changes made after it would wait behind it. It may still have reached the
+ * server; every change is safe to send again.
+ */
+const WRITE_TIMEOUT_MS = 30_000;
+
+/**
  * Sends a change to one of our API paths: `POST` creates, `PATCH` changes some
  * fields, `DELETE` removes. `body` goes as JSON. Returns the answer's JSON body
  * as `T`, or `undefined` for `204 No Content` (what `DELETE` answers).
@@ -230,6 +239,7 @@ export async function apiSend<T>(
         ? { Accept: 'application/json' }
         : { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: body === undefined ? null : JSON.stringify(body),
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
   });
 
   const answer = await readJson(response);

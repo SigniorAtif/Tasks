@@ -197,6 +197,15 @@ export function FormBanner({
 /** The id of the offline note, so a disabled button can point at it. */
 export const OFFLINE_NOTE_ID = 'form-offline';
 
+/** Why the controls that change something are off. */
+export function OfflineNote() {
+  return (
+    <p id={OFFLINE_NOTE_ID} className="text-sm text-amber-800 dark:text-amber-300">
+      You're offline. Changes need a connection.
+    </p>
+  );
+}
+
 /**
  * Save and Cancel. Writes are online-only (D-048), so offline both Save and
  * the note above it say so, instead of a tap that fails.
@@ -211,18 +220,14 @@ export function SaveRow({
   saving: boolean;
   disabled: boolean;
   offline: boolean;
-  /** Where Cancel goes: the screen this form was opened from. */
-  cancelTo: BackTo;
+  /** Where Cancel goes: the screen this form was opened from. A sheet closes instead. */
+  cancelTo?: BackTo;
   /** The main button's word, when it isn't Save. */
   label?: string;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      {offline && (
-        <p id={OFFLINE_NOTE_ID} className="text-sm text-amber-800 dark:text-amber-300">
-          You're offline. Changes need a connection.
-        </p>
-      )}
+      {offline && <OfflineNote />}
       <div className="flex gap-3">
         <button
           type="submit"
@@ -232,12 +237,14 @@ export function SaveRow({
         >
           {saving ? 'Saving…' : label}
         </button>
-        <Link
-          {...backTarget(cancelTo)}
-          className="rounded-lg px-4 py-3 font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
-        >
-          Cancel
-        </Link>
+        {cancelTo !== undefined && (
+          <Link
+            {...backTarget(cancelTo)}
+            className="rounded-lg px-4 py-3 font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
+          >
+            Cancel
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -246,6 +253,8 @@ export function SaveRow({
 /** The buttons below the Save row: outlined, so Save stays the one filled button. */
 export const quietButton =
   'rounded-lg px-4 py-2.5 font-medium ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60';
+export const dangerTone =
+  'text-red-700 ring-red-200 hover:bg-red-50 dark:text-red-400 dark:ring-red-900 dark:hover:bg-red-950';
 export const neutralTone =
   'text-slate-700 ring-slate-300 hover:bg-slate-100 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800';
 export const belowSaveRow = 'mt-2 border-t border-slate-200 pt-5 dark:border-slate-800';
@@ -370,7 +379,7 @@ export function DeleteSection({
           onClick={() => setConfirming(true)}
           disabled={disabled}
           aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
-          className={`${quietButton} w-full text-red-700 ring-red-200 hover:bg-red-50 dark:text-red-400 dark:ring-red-900 dark:hover:bg-red-950`}
+          className={`${quietButton} ${dangerTone} w-full`}
         >
           Delete this {what}
         </button>

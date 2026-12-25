@@ -191,8 +191,10 @@ sequenceDiagram
   app.use(`${paths.apiV1}/*`, csrf({ origin: env.BETTER_AUTH_URL }));
   // …
   const scoped = userScope(db);
-  const { groups, series, calendar, occurrences, extras, daysOff, events } = paths;
-  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff, events]) {
+  const { groups, series, calendar, occurrences, extras, daysOff, events, tasks, projects, trash } =
+    paths;
+  const calendarPaths = [groups, series, calendar, occurrences, extras, daysOff, events];
+  for (const prefix of [...calendarPaths, tasks, projects, trash]) {
     app.use(`${prefix}/*`, scoped);
   }
   groupsRoutes(app, { db, now });
@@ -346,7 +348,7 @@ The chain `insert(series).values(…).onConflictDoNothing(…).returning()` is t
     - **Inserted** (the normal case): `returning *` gives back the new row, and the answer will be **201 Created**.
     - **The id already exists and it's yours** (a retry whose first answer was lost): `do nothing` inserts nothing, the code finds your existing row, and it answers **200** with it, unchanged. Still only one Gym.
     - **The id exists but isn't visible to you** (someone else's, practically impossible with UUIDv7) → **409** `conflict`.
-    - If a rule was broken instead (say the group isn't yours), `guardedWrite` (`src/calendar/writes.ts`) turns Postgres' error into a **422** that names the field: `groupId`.
+    - If a rule was broken instead (say the group isn't yours), `guardedWrite` (`src/db/writes.ts`) turns Postgres' error into a **422** that names the field: `groupId`.
 24. `COMMIT`. The role switch and `app.user_id` end with it, so the connection goes back to the pool as nobody in particular ([[Connection pools]]).
 
 ## 6. The answer goes back

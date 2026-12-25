@@ -7,8 +7,8 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import { scheduleGroup } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
+import { alreadyCreated, type Created, guardedWrite } from '../db/writes.ts';
 import { toGroup } from './rows.ts';
-import { alreadyCreated, type Created, guardedWrite } from './writes.ts';
 
 /** A validated `POST` body: the create schema's output, with its defaults filled in. */
 export type NewGroup = z.output<typeof createGroupSchema>;

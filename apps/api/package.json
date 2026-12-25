@@ -21,6 +21,7 @@
     "@tasks/core": "workspace:*",
     "better-auth": "1.7.7",
     "drizzle-orm": "0.45.4",
+    "fractional-indexing": "4.0.0",
     "hono": "4.13.13",
     "pg": "8.23.1",
     "pino": "10.4.0",

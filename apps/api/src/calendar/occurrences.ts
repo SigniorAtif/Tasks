@@ -15,13 +15,13 @@ import {
   type Series,
 } from '@tasks/core';
 import type { UserScope } from '../db/user-scope.ts';
+import { refused } from '../db/writes.ts';
 import { recordStatus } from '../events/events.ts';
 import { AppError } from '../http/errors.ts';
 import { listDaysOffIn } from './days-off.ts';
 import { groupOfSeries } from './groups.ts';
 import { listOverridesOn, type OccurrenceChanges, setOverride } from './overrides.ts';
 import { findChain, lockChain } from './series.ts';
-import { refused } from './writes.ts';
 
 /**
  * Cancels, restores, moves or puts back one occurrence, changes its cancel reason or

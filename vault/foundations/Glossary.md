@@ -26,6 +26,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | Archive | The button on the group and class forms that sets the last day to yesterday, so the day you archive doesn't count; shown only when it changes something | [[Archive and last days]], [[Archive choices]] |
 | archived | A group or series whose last day is before your day; worked out from the last day, never stored | [[The user's day]], [[Cancel and group choices]] |
 | `aria-describedby` / `aria-invalid` | Link an input to its hint and error text, and mark it as wrong, so a screen reader reads them when the input is focused | [[Series form]] |
+| `aria-disabled` | Says a button is off without switching it off, so it can keep the keyboard focus; the code has to ignore the click itself | [[Order by hand]] |
 | `aria-hidden` | An HTML attribute that hides an element from screen readers while it stays on screen | [[Quips]] |
 | `aria-live="polite"` | Makes an element a polite live region without giving it a role; ours: the Last day warning | [[Archive and last days]] |
 | arm64 / amd64 | The two CPU families: phones and Oracle Ampere vs most laptops and VPSs | [[Containers and images]] |
@@ -57,11 +58,13 @@ Every technical term used in this vault and the code: one line each, plus the no
 | callback ref | A function passed as `ref`: React calls it with the element once it's on the page, and with `null` when it leaves | [[Shared form pieces]] |
 | captive portal | Wi-Fi that needs a login page first (KIIT's): the phone says "online" but requests fail until you log in | [[IndexedDB and offline storage]], [[Offline reads]] |
 | cgroups | Linux feature that limits a container's CPU and memory | [[Containers and images]] |
+| Chip | A small rounded label on the screen for one thing the app understood or you picked, often with a cross to take it away. | [[Symbols in the add box]] |
 | CI / CD | Automatic checks on every PR / automatic deploy after merging | [[CI and CD]], [[Deploy and CI]] |
 | class line (slot) | One `day` + `start` + `end` in a timetable file; it becomes one weekly series | [[Timetable files and seeding]] |
 | closure | A function that keeps the variables around it when it was made; `showsWith` returns one that keeps its two lookup maps | [[Archive and last days]] |
 | Cloudflare | Sits in front of the server: DNS, edge HTTPS, blocks abuse, hides the server's IP | [[How a request travels]] |
 | cluster (layout) | Calendar blocks joined by overlaps, directly or through a chain; each is laid out on its own | [[Interval partitioning]] |
+| collation | The rules for sorting text; `collate "C"` compares byte by byte, so `B` comes before `a` | [[The task list]] |
 | collection / item | A list resource (`/api/v1/series`) and one member of it (`/api/v1/series/:id`) | [[REST resources and CRUD]] |
 | `color-mix()` | CSS that blends two colours: `color-mix(in oklab, teal 20%, white)` is a light teal tint | [[CSS variables]] |
 | colour token | A group's colour stored as a name (`teal`), turned into a light or dark colour by CSS; one of ten | [[Calendar grid choices]], [[CSS variables]] |
@@ -133,6 +136,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | flaky test | One that passes and fails on the same code, usually from timing or leftover state; worse than none | [[End-to-end tests and Playwright]] |
 | foreign key | "This column must match an id in that table" | [[Postgres and SQL basics]] |
 | `forgetCachedData` | Our sign-out helper: clears the cache in memory and deletes the saved copy in IndexedDB | [[Offline reads]] |
+| fractional indexing | Storing an order as short texts that sort like words, so moving one row changes one row: between `a1` and `a2` goes `a1V` | [[Task and project choices]] · [[Order by hand]] |
 | frozen tab | A background tab the browser has paused to save battery: no timers, no messages, but its locks stay held. A discarded tab is thrown out of memory and reloaded when you return | [[Web Locks and BroadcastChannel]] |
 | `gcTime` | How long TanStack Query keeps a query in memory once no screen shows it; ours is `Infinity` | [[Offline reads]], [[Offline and form choices]] |
 | generic (`<T>`) | A type with a blank the caller fills in: `apiGet<Me>`, `Promise<Profile>` | [[TypeScript essentials]] |
@@ -190,6 +194,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | layer (image) | A cached snapshot of the files one Dockerfile step changed | [[Containers and images]] |
 | leader election | Choosing one tab (or one server) to do a job the others must not do at the same time | [[Web Locks and BroadcastChannel]] |
 | least privilege | Give each part only the permissions its job needs, so a bug can do only that much damage | [[Roles and privileges]] |
+| left join | Joins two tables and keeps the left row even if nothing on the right matches, like a project with no tasks | [[Projects]] |
 | linter / formatter | Finds suspicious code / rewrites layout consistently | [[Tooling choices]] |
 | literal type | A type that is one exact value, like `'not_held'` | [[TypeScript essentials]] |
 | Live region | An element (`role="status"`) whose new text screen readers announce; it must be in the page before the text arrives | [[Dialogs and toasts]] |
@@ -200,6 +205,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `Location` header | Sent with a `201`: the URL where the new row now lives (`/api/v1/series/<id>`) | [[Calendar API]] |
 | `LOGIN` / `NOLOGIN` | Whether a role may open a connection; `tasks_app` is `NOLOGIN` and is only switched into | [[Roles and privileges]] |
 | locator | Playwright's description of how to find an element (`getByRole('button', { name: 'Save' })`); it looks again each time it's used | [[End-to-end tests and Playwright]] |
+| Lookbehind | A part of a regular expression that checks what stands *before* a place without taking it: `(?<!\S)` is "no letter or sign right before this". | [[Symbols in the add box]] |
 | lost update | Two writers each save a whole value, and the second erases the first one's change without knowing it existed | [[Web Locks and BroadcastChannel]] |
 | manifest (web app) | The JSON telling the phone the app's name, icons and colours, so it can be installed | [[PWAs and service workers]] |
 | `matchMedia` | Asks a media query from JavaScript, with a `change` event when the answer flips | [[Responsive layouts]] |
@@ -233,7 +239,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `onChangeDropped` | Hears every queued change the server refused for good, starting with drops nobody heard yet | [[Offline cancels]] |
 | one tab at a time | The app runs in one browser tab; a second tab shows "Tasks is open in another tab" with Use here | [[Offline cancels]], [[Offline cancel choices]] |
 | `onlineManager` | TanStack Query's idea of whether the device is online, from the browser's `online` / `offline` events; starts as online, hears events only while a client is mounted, and our startup seeds it from `navigator.onLine` | [[Offline reads]], [[Mutations and offline queues]] |
-| optimistic update | Showing a write's result before the server confirms it; ours draws queued changes on top of the cache instead of writing them in | [[Mutations and offline queues]], [[Offline cancel choices]] |
+| optimistic update | Showing a write's result before the server confirms it; ours draws queued changes on top of the cache instead of writing them in | [[Mutations and offline queues]], [[Offline cancel choices]], [[The task list]] |
 | optional field (`?`) | A field that may be missing entirely; we use `\| null` instead for stored data | [[TypeScript essentials]], [[Core types]] |
 | origin | Scheme + host + port (`https://tasks.ahmedatif.in`); browsers' unit of trust | [[Origin]] |
 | ORM | A library that hides SQL behind objects (Prisma); Drizzle is closer to SQL | [[Postgres and SQL basics]] |
@@ -246,6 +252,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 |---|---|---|
 | parameter (`$1`) | A value sent separately from the SQL text, which makes SQL injection impossible | [[Postgres and SQL basics]] |
 | parse, don't validate | Turn unknown input into a typed value or a list of errors, instead of a yes/no check | [[Validating input with schemas]] |
+| partial index | An index over only some rows, chosen with `where`. Ours keeps project names unique among the ones that aren't archived | [[Projects]] |
 | `Partial<T>` / `Record<K, V>` | TypeScript helpers: every field of T optional / an object with a V for each key in K | [[Shared form pieces]] |
 | `PATCH` vs `PUT` | Change the fields I send / replace the whole thing; our edits use `PATCH` | [[REST resources and CRUD]] |
 | paused (mutation) | A pending mutation that's waiting instead of sending: the browser says offline, or it isn't its turn in its scope | [[Mutations and offline queues]] |
@@ -316,6 +323,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `setQueriesData` | TanStack Query: write new data into every cached query whose key starts with a prefix, without fetching | [[Cancelling one occurrence]] |
 | `skipToken` | TanStack Query's "don't ask yet": a query given it as `queryFn` sits idle until it has what it needs | [[Archive and last days]] |
 | Snapshot (database) | The state of the database one statement (READ COMMITTED) reads; every part of a statement sees the same one | [[Upserts and row locks]] |
+| soft delete | Marking a row as deleted (`deleted_at`) instead of removing it, so it can come back; every read skips it | [[Task and project choices]] · [[One task in full and the trash]] |
 | `sortedByName` | Groups by name with numbers counted: the one order every screen lists them in | [[Groups screen]] |
 | SPA | A single-page app: one HTML page, JavaScript swaps the screens | [[Single-page apps and routing]] |
 | SQL / SQL injection | The language for asking Postgres / an attack that sneaks SQL in through a value | [[Postgres and SQL basics]] |

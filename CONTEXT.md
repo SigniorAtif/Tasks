@@ -1,8 +1,8 @@
 # Tasks
 
 A personal calendar and task hub for a student: a recurring timetable that is
-set up once, plus the changes life makes to single days (cancelled classes,
-skipped runs, holidays).
+set up once, the changes life makes to single days (cancelled classes, skipped
+runs, holidays), and the tasks that fill the time between.
 
 ## Language
 
@@ -137,3 +137,44 @@ _Avoid_: archive, remove
 **Timetable**:
 The JSON file format used to seed, import and export a set of groups and series.
 _Avoid_: using it as a name for a group
+
+### Tasks
+
+**Task**:
+One thing to do, in a project or in Misc, e.g. "Fix the login page". It is open, done or dropped.
+_Avoid_: todo, item, ticket, issue
+
+**Project**:
+A named, coloured set of tasks that belong together.
+_Avoid_: list, folder, group (that's for series)
+
+**Misc**:
+Where a task sits when it belongs to no project.
+_Avoid_: inbox, default project, no project (outside the code)
+
+**Task number**:
+The number a task keeps for life, written `T-42`. Counted per user, never reused, and unchanged when the task moves.
+_Avoid_: id, short ref (the code's name only)
+
+**Checklist item**:
+A line with a tick inside a task. It has no due day, estimate or number of its own.
+_Avoid_: subtask, step
+
+**Open, done, dropped**:
+The three states of a task: still to do, finished, or decided against. Done and dropped tasks are both **closed**.
+_Avoid_: todo, completed, cancelled (that's for occurrences)
+
+**Due day**:
+The day a task should be finished by. Passing it changes nothing about the task.
+_Avoid_: deadline, overdue
+
+**Estimate**:
+How long the user thinks a task will take, in minutes.
+_Avoid_: duration (that's for occurrences)
+
+**Recently deleted**:
+Tasks and projects deleted in the last 30 days, which can still be restored. A project is restored together with the tasks that were deleted with it.
+_Avoid_: trash (the code's name only), archive
+
+**Archived project**:
+A project put out of sight with its tasks unchanged, until it is brought back. Unlike a group, it has no last day.

@@ -71,6 +71,17 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 9. The eighth slice: [[Usage counts]]: how the app measures itself, and why the counting sits inside the change it counts.
 10. The ninth slice: [[The API's own login]]: why the API can no longer drop a table, how a password reaches Postgres without touching git, and why it refuses to start with too much power.
 
+## Path 6: v1.0, tasks and projects
+
+1. [[Task and project choices]] (a decision): Misc, projects, checklists, the three states, the trash, numbers like T-42, and what waits for later. Read it before any of the code.
+2. The first slice: [[The task list]]: giving out numbers without giving one twice, an order that changes one row at a time, and a tick you see before the server has heard of it.
+3. [[Projects]]: a name rule that ignores archived projects, counting instead of storing, and moving a task to another list.
+4. [[One task in full and the trash]]: deleting without removing, bringing back exactly what went, and a form that doesn't lose what you typed.
+5. [[Order by hand]]: a place between two others, moves that can fail halfway, and keeping the focus.
+6. [[Checklists]]: one row per line, ticks that save at once inside a form that doesn't.
+7. [[Tasks beside the week]]: one list in two places, and a key that knows when to stay quiet.
+8. [[Symbols in the add box]]: reading a line of text, and leaving alone what isn't clear.
+
 ## Foundations, in order (bottom-up)
 
 Subject by subject. Inside each subject, each note builds on the ones above it. Subjects 1–4 are what the backend needs; 5–8 can wait until you meet them.

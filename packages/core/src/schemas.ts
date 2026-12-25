@@ -13,9 +13,11 @@
 
 import { Temporal } from 'temporal-polyfill';
 import { z } from 'zod';
+import { MAX_ESTIMATE_MINUTES } from './estimate.ts';
 import { countWords, MAX_NOTE_CHARS, MAX_NOTE_WORDS } from './note.ts';
 import { COLOR_TOKENS, DEFAULT_COLOR_TOKEN } from './palette.ts';
 import { MAX_INTERVAL } from './recurrence/dates.ts';
+import { MAX_TASK_NOTES, MAX_TASK_TITLE, TASK_STATUSES } from './tasks.ts';
 import type { CancelReason, Rule, Weekday } from './types.ts';
 
 /** The widest window `GET /api/v1/calendar` answers, counting both ends (B7). */
@@ -374,15 +376,22 @@ const placementFields = {
   durationMin: z.number().int().min(1).max(1440),
 };
 
+/**
+ * Free text as it's stored: `null` when blank. Postgres can't store the NUL character, which
+ * a paste can bring along.
+ */
+function storedText(text: string): string | null {
+  const stored = text.replaceAll('\0', '');
+  return stored.trim() === '' ? null : stored;
+}
+
 const noteSchema = z
   .string()
   .max(MAX_NOTE_CHARS, `must be ${MAX_NOTE_CHARS.toLocaleString('en')} characters or fewer`)
   .refine((note) => countWords(note) <= MAX_NOTE_WORDS, {
     message: `must be ${MAX_NOTE_WORDS.toLocaleString('en')} words or fewer`,
   })
-  // Postgres can't store the NUL character, which a paste can bring along.
-  .transform((note) => note.replaceAll('\0', ''))
-  .transform((note) => (note.trim() === '' ? null : note))
+  .transform(storedText)
   .nullable();
 
 const changeFields = {
@@ -499,3 +508,73 @@ export type CreateDaysOff = z.input<typeof createDaysOffSchema>;
  * query string.
  */
 export type SeriesImpactQuery = z.output<typeof seriesImpactQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// Tasks (ADR v1.0)
+// ---------------------------------------------------------------------------
+
+const estimateSchema = z.int().min(1).max(MAX_ESTIMATE_MINUTES);
+
+/** `POST /api/v1/tasks`. The task is open, and goes to the end of the list. */
+export const createTaskSchema = z.object({
+  id: newIdSchema,
+  title: text(MAX_TASK_TITLE),
+  /** `null` = Misc. */
+  projectId: idSchema.nullable().default(null),
+  estimateMinutes: estimateSchema.nullable().default(null),
+});
+export type CreateTask = z.input<typeof createTaskSchema>;
+
+/** Where to put a row: right after the one with this id, or first in its list (`null`). */
+const afterSchema = idSchema.nullable().optional();
+
+/** `PATCH /api/v1/tasks/:id`: only the fields that change. */
+export const updateTaskSchema = z.object({
+  title: text(MAX_TASK_TITLE).optional(),
+  /** Another project, or `null` for Misc. The task goes to the end of its new list, unless `after` says where. */
+  projectId: idSchema.nullable().optional(),
+  after: afterSchema,
+  notes: z
+    .string()
+    .max(MAX_TASK_NOTES, `must be ${MAX_TASK_NOTES.toLocaleString('en')} characters or fewer`)
+    .transform(storedText)
+    .nullable()
+    .optional(),
+  dueDate: isoDateSchema.nullable().optional(),
+  estimateMinutes: estimateSchema.nullable().optional(),
+  /** Setting the status it already has changes nothing, the closing time included. */
+  status: z.enum(TASK_STATUSES).optional(),
+});
+export type UpdateTask = z.input<typeof updateTaskSchema>;
+
+/** `POST /api/v1/tasks/:id/checklist`. The item goes to the end, not ticked. */
+export const createChecklistItemSchema = z.object({
+  id: newIdSchema,
+  text: text(MAX_TASK_TITLE),
+});
+export type CreateChecklistItem = z.input<typeof createChecklistItemSchema>;
+
+/** `PATCH /api/v1/tasks/:id/checklist/:itemId`: only the fields that change. */
+export const updateChecklistItemSchema = z.object({
+  text: text(MAX_TASK_TITLE).optional(),
+  done: z.boolean().optional(),
+});
+export type UpdateChecklistItem = z.input<typeof updateChecklistItemSchema>;
+
+/** `POST /api/v1/projects`. The project goes to the end of the list. */
+export const createProjectSchema = z.object({
+  id: newIdSchema,
+  name: text(80),
+  colorToken: colorTokenSchema.default(DEFAULT_COLOR_TOKEN),
+});
+export type CreateProject = z.input<typeof createProjectSchema>;
+
+/** `PATCH /api/v1/projects/:id`: only the fields that change. */
+export const updateProjectSchema = z.object({
+  name: text(80).optional(),
+  colorToken: colorTokenSchema.optional(),
+  /** `false` brings it back. Setting what it already is changes nothing. */
+  archived: z.boolean().optional(),
+  after: afterSchema,
+});
+export type UpdateProject = z.input<typeof updateProjectSchema>;

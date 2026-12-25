@@ -15,11 +15,11 @@ import { v7 as uuidv7 } from 'uuid';
 import type { z } from 'zod';
 import { series as seriesTable } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
+import type { Created } from '../db/writes.ts';
 import { recordEvent } from '../events/events.ts';
 import { clashesIn } from './clashes.ts';
 import { createGroup, findGroup, listGroups, updateGroup } from './groups.ts';
 import { listSeries } from './series.ts';
-import type { Created } from './writes.ts';
 
 /** A validated `POST …/swap` body. */
 type Swap = z.output<typeof swapGroupSchema>;
