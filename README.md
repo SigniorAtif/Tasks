@@ -12,7 +12,7 @@ Design docs live in `docs/brainstorm/`.
 ## Quick start
 
 Needs:
-- Node 24 or newer;
+- Node 26 or newer;
 - pnpm (`sudo pacman -S pnpm` on Arch; the repo pins the version in `package.json`);
 - Docker with the Compose plugin, and your user in the `docker` group (log out and back in after adding it). Docker runs the local Postgres.
 

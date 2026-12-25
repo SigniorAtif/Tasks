@@ -10,9 +10,9 @@
 #   prod-deps  installs only what the API needs at runtime
 #   runtime    the image: Node, those dependencies, the source and the built PWA
 
-# Node 24 on Alpine Linux. The digest pins the exact image (for every CPU type), so a
+# Node 26 on Alpine Linux. The digest pins the exact image (for every CPU type), so a
 # rebuild next month gets the same base unless this line changes.
-ARG NODE_IMAGE=node:24.21.0-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1
+ARG NODE_IMAGE=node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f
 # Same as `packageManager` in package.json.
 ARG PNPM_VERSION=12.10.1
 
