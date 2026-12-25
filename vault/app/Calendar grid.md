@@ -85,8 +85,8 @@ What to notice:
 ```ts
 export function layoutDay(segments: readonly Segment[]): Positioned[] {
   const sorted = [...segments].sort(compareSegments);
-  const background = sorted.filter((s) => s.occ.status === 'cancelled');
-  const foreground = sorted.filter((s) => s.occ.status !== 'cancelled');
+  const background = sorted.filter(isBackground);
+  const foreground = sorted.filter((s) => !isBackground(s));
 
   const out: Positioned[] = background.map((s) => ({
     ...s,
@@ -109,7 +109,7 @@ function packCluster(cluster: Segment[], background: Segment[]): Positioned[] {
 ```
 
 What to notice:
-- One test picks the layer: `status === 'cancelled'` (a holiday, the prof, or your own skip). Moved and extra classes are `scheduled`, so they take columns like any other class.
+- One test picks the layer. `isBackground` is true for a cancelled class (a holiday, the prof, or your own skip) and for the mark a moved class left ([[Moving one class]]). Moved and extra classes are `scheduled`, so they take columns like any other class.
 - Background blocks get a fixed `col 0, cols 1, span 1`: the full width, whatever else is on.
 - `overCancelled` asks "does any block in this cluster overlap any cancelled one?" (`some` means "at least one"). The club's answer is yes, because of OOP.
 
@@ -127,14 +127,17 @@ What to notice:
       // …
       data-over-cancelled={block.overCancelled || undefined}
       // …
-      style={cssVars({
-        '--start': block.startMin,
-        '--len': block.endMin - block.startMin,
-        '--col': block.col,
-        '--cols': block.cols,
-        '--span': block.span,
-        '--c': groupColor(group?.colorToken ?? occ.colorToken),
-      })}
+      style={placeOf(block, group)}
+// …
+const placeOf = (block: Positioned, group: GridGroup | undefined) =>
+  cssVars({
+    '--start': block.startMin,
+    '--len': block.endMin - block.startMin,
+    '--col': block.col,
+    '--cols': block.cols,
+    '--span': block.span,
+    '--c': groupColor(group?.colorToken ?? block.occ.colorToken),
+  });
 ```
 
 What to notice:
@@ -177,15 +180,18 @@ export interface TimeGridProps {
   days: ISODate[];                 // 1 (Day view) or 7 (Week view)
   zone: IanaZone;                  // the display zone
   occurrences: readonly Occurrence[]; // the server's answer, queued changes applied
+  ghosts?: readonly Occurrence[];  // moved classes: a faded mark at the old slot
   waitingKeys?: ReadonlySet<OccurrenceKey>; // blocks that get the waiting mark
   groups: Record<string, GridGroup>; // id → name and colour token
+  dayNotes?: Partial<Record<ISODate, string>>; // a day off's label, for the header
   nowMs: number;                   // the server-corrected now
   pxPerMin?: number;               // zoom
   onOpen?: (occurrence: Occurrence) => void; // a block was tapped
+  onOpenGhost?: (occurrence: Occurrence) => void; // a faded mark was tapped
 }
 ```
 
-An **adapter boundary** is a small, fixed interface between your code and a part you might swap out. The screen and the data code only ever talk to the grid through these eight props. If the custom grid ever blocks the dogfood for days, D-076's fallback is FullCalendar: you'd write a `FullCalendarGrid` that takes the *same* props and translates them, and nothing else in the app changes. That's also why the props stay small. Every prop is something a replacement would have to support too. The eighth, `waitingKeys`, arrived with ticket #9: the occurrences whose change hasn't reached the server yet, which a replacement would have to mark too ([[Offline cancels]]). `occurrences` became `readonly` at the same time, because the screen now hands over a list it computed (the cached week with the queued changes applied) and the grid must never change it.
+An **adapter boundary** is a small, fixed interface between your code and a part you might swap out. The screen and the data code only ever talk to the grid through these props. If the custom grid ever blocks the dogfood for days, D-076's fallback is FullCalendar: you'd write a `FullCalendarGrid` that takes the *same* props and translates them, and nothing else in the app changes. That's also why the props stay small. Every prop is something a replacement would have to support too. `waitingKeys` arrived with ticket #9: the occurrences whose change hasn't reached the server yet, which a replacement would have to mark too ([[Offline cancels]]). `occurrences` became `readonly` at the same time, because the screen now hands over a list it computed (the cached week with the queued changes applied) and the grid must never change it.
 
 *Inside* the boundary: segments, layout, colours, the now line, the scroll position. *Outside*: which days to show, fetching, the clock, what a tap does.
 
@@ -195,15 +201,15 @@ Inside, the two model steps meet in one place:
 ```tsx
   const columns = useMemo(() => {
     const byDay = new Map<ISODate, Segment[]>(days.map((day) => [day, []]));
-    for (const segment of toSegments(occurrences, days, zone))
-      byDay.get(segment.day)?.push(segment);
+    const segments = [...toSegments(occurrences, days, zone), ...ghostSegments(ghosts, days, zone)];
+    for (const segment of segments) byDay.get(segment.day)?.push(segment);
     return days.map((day) => ({ day, blocks: layoutDay(byDay.get(day) ?? []) }));
-  }, [occurrences, days, zone]);
+  }, [occurrences, ghosts, days, zone]);
 ```
 
 What to notice:
 - `toSegments` runs once for all the visible days, a `Map` (a lookup table, day → its segments) sorts the pieces into days, and then `layoutDay` runs per day, because columns never cross from one day into the next.
-- `useMemo(..., [occurrences, days, zone])` keeps the result and redoes the work only when one of those three changes, not when `nowMs` moves every minute.
+- `useMemo(..., [occurrences, ghosts, days, zone])` keeps the result and redoes the work only when one of those four changes, not when `nowMs` moves every minute.
 
 ## How each state looks
 

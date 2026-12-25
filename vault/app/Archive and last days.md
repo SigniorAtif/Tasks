@@ -103,23 +103,18 @@ function showsWith({ groups, series }: Placement): (o: OccurrenceOverride) => bo
     if (!s) return false;
     const g = s.groupId === null ? undefined : groupById.get(s.groupId);
     if (s.groupId !== null && !g) return false;
-    return o.kind === 'extra' ? extraShows(o, g) : occursOn(s, o.originalDate, g);
+    return o.kind === 'extra' || isMoved(o) ? placedShows(o, g) : occursOn(s, o.originalDate, g);
   };
-}
-
-/** An extra shows up to its group's last day; its series' own dates don't hide it. */
-function extraShows(o: ExtraOverride, g: ScheduleGroup | undefined): boolean {
-  return g === undefined || g.untilDate === null || o.newDate <= g.untilDate;
 }
 ```
 
 What to notice:
 - **A `Placement` is the groups and series an override is placed by**: `Pick<ExpandInput, 'groups' | 'series'>`, the two fields of `expand()`'s input that decide dates. `current` is them as saved; `proposed` is the same with the new last day swapped in.
 - **`showsWith` returns a function.** It builds its two lookup tables (`Map`s) once, and the function it hands back keeps them: a **closure**. `filter` then calls `showsNow(o)` once per override without rebuilding anything.
-- **Two rules, the engine's own.** A change to a generated class (a cancel, a note) shows while the series still generates its original date, inside the series' and the group's dates: `occursOn(s, date, g)`, the same function `expand()` uses. An **extra** has no generated date; only its group's last day hides it. That's `extraShows`, which `expand()`'s pass 3 now calls too, so the count and the calendar share one line.
-- **So a class's own last day never hides an extra.** A make-up class you placed on 20 Nov stays on 20 Nov even if the class's last day becomes 15 Nov. The group's last day does hide it: the semester is over.
+- **Two rules, the engine's own.** A change to a generated class (a cancel, a note) shows while the series still generates its original date, inside the series' and the group's dates: `occursOn(s, date, g)`, the same function `expand()` uses. An **extra** and a **move** were placed by hand, so only the group's last day hides them, by the day they were placed on. That's `placedShows`, which `expand()`'s pass 2 calls too, so the count and the calendar share one line.
+- **So a class's own last day never hides an extra or a move.** A make-up class you placed on 20 Nov stays on 20 Nov even if the class's last day becomes 15 Nov. The group's last day does hide it: the semester is over.
 - **"Shows now and not after", not "after the date".** Already dormant changes aren't counted, so moving a last day *later* hides nothing and says nothing. An orphan (a change on a date the rule no longer makes, say the class moved from Mondays to Tuesdays) shows in neither, so it's never counted.
-- **Moves, later.** A moved class is counted by its original date, because that's how the engine places it today. In v0.3b moves show where they landed; `showsWith`'s comment says so, and the later list holds the reminder to change both together.
+- **A move counts by where it landed.** Physics of 30 Nov, moved to 26 Nov, isn't hidden by a last day of 27 Nov. The one of 25 Nov, moved to 1 Dec, is ([[Moving one class]]).
 
 ## The impact read, on the server
 

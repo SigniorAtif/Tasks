@@ -330,7 +330,6 @@ export const dayException = pgTable(
  * Something said about one occurrence (D-021, D-022). `modified` rows are keyed by
  * the date the rule generated (`original_date`); `extra` rows are one-off
  * occurrences the rule never generated, such as a make-up class (D-031).
- * v0.2 only reads this table; v0.3 starts writing it (cancel and skip).
  */
 export const occurrenceOverride = pgTable(
   'occurrence_override',
@@ -346,6 +345,8 @@ export const occurrenceOverride = pgTable(
     status: text('status', { enum: ['scheduled', 'cancelled'] }),
     cancelReason: text('cancel_reason').$type<CancelReason>(),
     durationMin: integer('duration_min'),
+    /** An extra's own room. `null` = the series', an empty text = none. */
+    location: text('location'),
     confirmedAt: instant('confirmed_at'),
     note: text('note'),
     createdAt: createdAt(),

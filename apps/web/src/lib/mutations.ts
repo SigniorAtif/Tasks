@@ -2,21 +2,23 @@
 // request that changes something on the server: it isn't cached like a read,
 // but TanStack Query tracks whether it's running or failed, and what to do
 // once it worked. Usually that's marking the cached reads the change makes out
-// of date ("invalidating" them), so they're fetched again. A change to one
-// occurrence instead gets the occurrence back and puts it straight into the
-// cached calendar weeks, with no refetch.
+// of date ("invalidating" them), so they're fetched again. A cancel or
+// restore of one occurrence instead gets the occurrence back and puts it
+// straight into the cached calendar weeks, with no refetch.
 //
 // Writes are online-only (D-048): nothing is queued while offline, and the
-// screens disable their buttons instead. The one exception is a change to one
-// occurrence, which is queued (occurrence-queue.ts) so it works with no signal.
+// screens disable their buttons instead. The one exception is the cancel or
+// restore of one occurrence, which is queued (occurrence-queue.ts) so it works with no signal.
 
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   type CalendarResponse,
   type CreateDaysOff,
+  type CreateExtra,
   type CreateGroup,
   type CreateSeries,
   type DaysOffList,
+  extraIdOf,
   type ISODate,
   type Occurrence,
   paths,
@@ -28,6 +30,7 @@ import {
   type UpdateSeries,
 } from '@tasks/core';
 import { v7 as uuidv7 } from 'uuid';
+import type { Placement } from '../calendar/model/placement.ts';
 import { ApiError, apiSend } from './api.ts';
 import { daysOffQuery, groupsQuery, seriesListQuery } from './queries.ts';
 
@@ -121,24 +124,75 @@ export interface DaysOffToRemove {
 export const deleteDaysOff = ({ batchId, day }: DaysOffToRemove) =>
   deleteRow(`${paths.daysOff}/${batchId}${day === undefined ? '' : `/${day}`}`);
 
-/** A change to one occurrence, named by its series and the date the rule generated (D-022). */
-export interface OccurrenceChange {
+/** Which occurrence: its series and the date the rule generated (D-022), or an extra's id. */
+export interface OccurrenceName {
   seriesId: string;
-  originalDate: ISODate;
+  /** `null` for an extra. */
+  originalDate: ISODate | null;
+  extraId?: string | undefined;
+}
+
+/** What to call `occ` in a change to it. */
+export const occurrenceName = (occ: Occurrence): OccurrenceName => ({
+  seriesId: occ.seriesId,
+  originalDate: occ.originalDate,
+  ...(occ.extra && { extraId: extraIdOf(occ) }),
+});
+
+/** A change to one occurrence. */
+export interface OccurrenceChange extends OccurrenceName {
   change: UpdateOccurrence;
 }
 
 /**
- * `PATCH /api/v1/occurrences/:seriesId/:originalDate`: cancel, restore or change the
- * reason. Answers with the occurrence as the server now computes it. Sending the
+ * `PATCH /api/v1/occurrences/:seriesId/:originalDate`: cancel, restore, change the
+ * reason, move or put back. An extra has an address of its own, `/api/v1/extras/:id`. Answers with the occurrence as the server now computes it. Sending the
  * same change twice is harmless.
  */
 export function changeOccurrence({
   seriesId,
   originalDate,
+  extraId,
   change,
 }: OccurrenceChange): Promise<Occurrence> {
-  return apiSend<Occurrence>('PATCH', `${paths.occurrences}/${seriesId}/${originalDate}`, change);
+  const path =
+    extraId === undefined
+      ? `${paths.occurrences}/${seriesId}/${originalDate}`
+      : `${paths.extras}/${extraId}`;
+  return apiSend<Occurrence>('PATCH', path, change);
+}
+
+/**
+ * Moves one occurrence, or puts it back with `move: null`. The weeks are fetched again also
+ * when it fails: a lost answer can hide a move that worked.
+ */
+export async function moveOccurrence(
+  queryClient: QueryClient,
+  { occurrence, move }: { occurrence: Occurrence; move: Placement | null },
+): Promise<Occurrence> {
+  try {
+    return await changeOccurrence({ ...occurrenceName(occurrence), change: { move } });
+  } finally {
+    await queryClient.invalidateQueries({ queryKey: ['calendar'] });
+  }
+}
+
+/** `POST /api/v1/extras`: the same `id` again corrects it, so a retry never adds a second one. */
+export function useSaveExtra() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateExtra) => apiSend<Occurrence>('POST', paths.extras, input),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+  });
+}
+
+/** `DELETE /api/v1/extras/:id`. One already gone counts as removed: a retry says so too. */
+export async function removeExtra(queryClient: QueryClient, id: string): Promise<void> {
+  try {
+    await deleteRow(`${paths.extras}/${id}`);
+  } finally {
+    await queryClient.invalidateQueries({ queryKey: ['calendar'] });
+  }
 }
 
 /**
@@ -147,11 +201,16 @@ export function changeOccurrence({
  * nothing is fetched again.
  */
 export function putOccurrence(queryClient: QueryClient, occurrence: Occurrence): void {
+  const replaced = (list: Occurrence[]) =>
+    list.map((o) => (o.key === occurrence.key ? occurrence : o));
   queryClient.setQueriesData<CalendarResponse>({ queryKey: ['calendar'] }, (window) => {
-    if (!window?.occurrences.some((o) => o.key === occurrence.key)) return window;
+    // A moved one can be in two weeks: where it is, and the mark where it was.
+    const shown = [...(window?.occurrences ?? []), ...(window?.ghosts ?? [])];
+    if (!window || !shown.some((o) => o.key === occurrence.key)) return window;
     return {
       ...window,
-      occurrences: window.occurrences.map((o) => (o.key === occurrence.key ? occurrence : o)),
+      occurrences: replaced(window.occurrences),
+      ghosts: replaced(window.ghosts),
     };
   });
 }

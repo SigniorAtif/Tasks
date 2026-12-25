@@ -14,8 +14,8 @@ import { cssVars } from './css-vars.ts';
 import { initialScrollMinute, minuteOfDayIn, todayIn } from './model/dates.ts';
 import { dayHeader, hourLabel, longDayLabel } from './model/format.ts';
 import { layoutDay } from './model/layout.ts';
-import { type Segment, toSegments } from './model/segments.ts';
-import { OccurrenceBlock } from './OccurrenceBlock.tsx';
+import { ghostSegments, type Segment, toSegments } from './model/segments.ts';
+import { GhostBlock, OccurrenceBlock } from './OccurrenceBlock.tsx';
 import './time-grid.css';
 
 /** What the grid needs to know about a group: its name (for screen readers) and colour. */
@@ -31,6 +31,8 @@ export interface TimeGridProps {
    * Occurrences outside `days` are ignored.
    */
   occurrences: readonly Occurrence[];
+  /** Moved occurrences to draw a faded mark for, at their old slot. */
+  ghosts?: readonly Occurrence[];
   /** Occurrences with a waiting change (one the server doesn't have yet): their blocks get a mark. */
   waitingKeys?: ReadonlySet<OccurrenceKey>;
   /**
@@ -46,7 +48,11 @@ export interface TimeGridProps {
   pxPerMin?: number;
   /** A block was tapped or clicked (or Enter pressed on it). */
   onOpen?: (occurrence: Occurrence) => void;
+  /** The mark a moved occurrence left was tapped. */
+  onOpenGhost?: (occurrence: Occurrence) => void;
 }
+
+const NO_GHOSTS: readonly Occurrence[] = [];
 
 /** The hour labels down the side. 12 AM is left out: it would sit under the day header. */
 const HOURS = Array.from({ length: 23 }, (_, i) => i + 1);
@@ -55,21 +61,23 @@ export function TimeGrid({
   days,
   zone,
   occurrences,
+  ghosts = NO_GHOSTS,
   waitingKeys,
   groups,
   dayNotes = {},
   nowMs,
   pxPerMin = 1,
   onOpen,
+  onOpenGhost,
 }: TimeGridProps) {
   // Instants → per-day pieces → columns. Only redone when the data or the
   // days change, not on every minute tick.
   const columns = useMemo(() => {
     const byDay = new Map<ISODate, Segment[]>(days.map((day) => [day, []]));
-    for (const segment of toSegments(occurrences, days, zone))
-      byDay.get(segment.day)?.push(segment);
+    const segments = [...toSegments(occurrences, days, zone), ...ghostSegments(ghosts, days, zone)];
+    for (const segment of segments) byDay.get(segment.day)?.push(segment);
     return days.map((day) => ({ day, blocks: layoutDay(byDay.get(day) ?? []) }));
-  }, [occurrences, days, zone]);
+  }, [occurrences, ghosts, days, zone]);
 
   const today = todayIn(zone, nowMs);
   const nowMinute = days.includes(today) ? minuteOfDayIn(zone, nowMs) : null;
@@ -128,17 +136,25 @@ export function TimeGrid({
             data-today={day === today || undefined}
           >
             {/* In time order, so Tab moves through the day from morning to night. */}
-            {blocks.map((block) => (
-              <OccurrenceBlock
-                key={block.occ.key}
-                block={block}
-                zone={zone}
-                group={block.occ.groupId === null ? undefined : groups[block.occ.groupId]}
-                waiting={waitingKeys?.has(block.occ.key) ?? false}
-                pxPerMin={pxPerMin}
-                onOpen={onOpen}
-              />
-            ))}
+            {blocks.map((block) => {
+              const { occ } = block;
+              const shared = {
+                block,
+                zone,
+                pxPerMin,
+                group: occ.groupId === null ? undefined : groups[occ.groupId],
+              };
+              return block.ghost ? (
+                <GhostBlock key={`ghost ${occ.key}`} {...shared} onOpen={onOpenGhost} />
+              ) : (
+                <OccurrenceBlock
+                  key={occ.key}
+                  {...shared}
+                  waiting={waitingKeys?.has(occ.key) ?? false}
+                  onOpen={onOpen}
+                />
+              );
+            })}
             {day === today && nowMinute !== null && (
               <div className="tg-now" style={cssVars({ '--now': nowMinute })} aria-hidden="true" />
             )}

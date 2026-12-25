@@ -10,12 +10,14 @@ import {
   expandDates,
   type Impact,
   type ISODate,
+  isMoved,
   lastPiece,
   occursOn,
   type ScheduleGroup,
   type Series,
   type SeriesImpact,
   type SeriesImpactQuery,
+  shownOn,
   splitSeries,
   stopShowing,
 } from '@tasks/core';
@@ -118,8 +120,10 @@ export async function seriesImpact(
     hasHistory: overrides.length > 0 || chain.some((piece) => metBefore(piece, group, today)),
   };
   for (const o of hidden) {
-    const date = o.kind === 'extra' ? o.newDate : o.originalDate;
-    if (o.seriesId === series.id && date < next.startDate) counts.changesBefore += 1;
+    const date = shownOn(o);
+    // Only the group's last day hides what was placed by hand.
+    if (o.kind === 'extra' || isMoved(o)) counts.changesAfterGroup += 1;
+    else if (o.seriesId === series.id && date < next.startDate) counts.changesBefore += 1;
     else if (next.untilDate !== null && date > next.untilDate) counts.changesAfter += 1;
     else if (groupEnds !== null && date > groupEnds) counts.changesAfterGroup += 1;
     else counts.changesOffTiming += 1;

@@ -223,26 +223,32 @@ describe('the queue of occurrence changes', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps a change made offline across a reload, and sends it once resumed', async () => {
-    const store = memoryStore();
-    const before = createQueryClient();
-    onlineManager.setOnline(false);
-    queueOccurrenceChange(before, CHANGE);
-    await save(before, store);
+  it.each([
+    ['a class', CHANGE, '/api/v1/occurrences/s/2026-10-06'],
+    ['an extra', { ...CHANGE, originalDate: null, extraId: 'e1' }, '/api/v1/extras/e1'],
+  ])(
+    'keeps a change to %s made offline across a reload, and sends it once resumed',
+    async (_what, change, path) => {
+      const store = memoryStore();
+      const before = createQueryClient();
+      onlineManager.setOnline(false);
+      queueOccurrenceChange(before, change);
+      await save(before, store);
 
-    const after = await restore(store);
-    expect(queuedChanges(after)).toEqual([{ ...CHANGE, waiting: true }]);
+      const after = await restore(store);
+      expect(queuedChanges(after)).toEqual([{ ...change, waiting: true }]);
 
-    const fetchMock = vi.fn(async () => Response.json(occurrence({ status: 'cancelled' })));
-    vi.stubGlobal('fetch', fetchMock);
-    onlineManager.setOnline(true);
-    await after.resumePausedMutations();
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/occurrences/s/2026-10-06',
-      expect.objectContaining({ method: 'PATCH', body: JSON.stringify(SKIP) }),
-    );
-    expect(queuedChanges(after)).toEqual([]);
-  });
+      const fetchMock = vi.fn(async () => Response.json(occurrence({ status: 'cancelled' })));
+      vi.stubGlobal('fetch', fetchMock);
+      onlineManager.setOnline(true);
+      await after.resumePausedMutations();
+      expect(fetchMock).toHaveBeenCalledWith(
+        path,
+        expect.objectContaining({ method: 'PATCH', body: JSON.stringify(SKIP) }),
+      );
+      expect(queuedChanges(after)).toEqual([]);
+    },
+  );
 
   it('saves a change the moment it is queued, even just after another save', async () => {
     const store = memoryStore();

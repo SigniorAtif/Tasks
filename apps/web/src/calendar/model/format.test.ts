@@ -5,6 +5,7 @@ import {
   blockDescription,
   dayHeader,
   dayLabel,
+  ghostDescription,
   hourLabel,
   longDayLabel,
   statusLabel,
@@ -122,6 +123,19 @@ describe('statusLabel and blockDescription', () => {
     expect(statusLabel(occurrence({ extra: true, originalDate: null }))).toBe('Extra');
     expect(blockDescription(occurrence({ extra: true, note: 'Bring the lab manual' }), ist)).toBe(
       'Data Structures, 10:00–11:00 AM, extra class, note: Bring the lab manual',
+    );
+  });
+});
+
+describe('ghostDescription', () => {
+  it("says it moved away before anything else, so it can't pass for a class", () => {
+    const moved = occurrence({
+      date: '2026-10-08',
+      start: '2026-10-08T09:30:00Z',
+      end: '2026-10-08T10:30:00Z',
+    });
+    expect(ghostDescription(moved, 'Asia/Kolkata')).toBe(
+      'Moved away: Data Structures, now Thu 8 Oct, 3:00–4:00 PM',
     );
   });
 });

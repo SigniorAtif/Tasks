@@ -15,7 +15,7 @@ import { Temporal } from 'temporal-polyfill';
 import { z } from 'zod';
 import { COLOR_TOKENS, DEFAULT_COLOR_TOKEN } from './palette.ts';
 import { MAX_INTERVAL } from './recurrence/dates.ts';
-import type { Rule, Weekday } from './types.ts';
+import type { CancelReason, Rule, Weekday } from './types.ts';
 
 /** The widest window `GET /api/v1/calendar` answers, counting both ends (B7). */
 export const MAX_CALENDAR_DAYS = 62;
@@ -366,23 +366,73 @@ export const seriesImpactQuerySchema = impactQuerySchema
 // One occurrence
 // ---------------------------------------------------------------------------
 
+/** Where the user places one class by hand: a move or an extra. */
+const placementFields = {
+  date: isoDateSchema,
+  startTime: wallTimeSchema,
+  durationMin: z.number().int().min(1).max(1440),
+};
+
 /**
  * `PATCH /api/v1/occurrences/:seriesId/:originalDate`. Cancel with
  * `{ status: 'cancelled', cancelReason }`, where the reason is `not_held` (Prof),
  * `skipped` (Me) or `null` (Not today); restore with `{ status: null, cancelReason: null }`.
  * The server doesn't check the reason against the group's attendance setting: that
  * setting only decides which buttons the sheet shows.
+ *
+ * Or place it with `{ move: { date, startTime, durationMin } }`, and put it back with
+ * `{ move: null }`. One or the other: a cancelled class is restored before it moves.
  */
 export const updateOccurrenceSchema = z
   .object({
     /** `null` = inherit from the series: scheduled again. */
-    status: z.enum(['cancelled']).nullable(),
-    cancelReason: z.enum(['not_held', 'skipped']).nullable(),
+    status: z.enum(['cancelled']).nullable().optional(),
+    cancelReason: z.enum(['not_held', 'skipped']).nullable().optional(),
+    move: z.object(placementFields).nullable().optional(),
   })
-  .refine(({ status, cancelReason }) => cancelReason === null || status === 'cancelled', {
-    path: ['cancelReason'],
-    message: 'must be null unless status is cancelled',
+  .superRefine(({ status, cancelReason, move }, ctx) => {
+    const issue = (path: string, message: string) =>
+      ctx.addIssue({ code: 'custom', path: [path], message });
+    if (move !== undefined) {
+      if (status !== undefined || cancelReason !== undefined) issue('move', 'must come alone');
+      return;
+    }
+    if (status === undefined) issue('status', 'is needed');
+    if (cancelReason === undefined) issue('cancelReason', 'is needed');
+    else if (cancelReason !== null && status !== 'cancelled') {
+      issue('cancelReason', 'must be null unless status is cancelled');
+    }
   });
+
+const cancelFields = z.object({
+  status: z.enum(['cancelled']).nullable(),
+  cancelReason: z.enum(['not_held', 'skipped']).nullable(),
+});
+
+/** `PATCH /api/v1/extras/:id`: cancel or restore an extra class, as in `updateOccurrenceSchema`. */
+export const updateExtraSchema = cancelFields.refine(
+  ({ status, cancelReason }) => cancelReason === null || status === 'cancelled',
+  { path: ['cancelReason'], message: 'must be null unless status is cancelled' },
+);
+
+/**
+ * `POST /api/v1/extras`: one more class than the timetable has, such as a make-up lecture.
+ * The same `id` again replaces where it was put, so a retry never adds a second one.
+ */
+export const createExtraSchema = z.object({
+  id: newIdSchema,
+  /** The class it belongs to. */
+  seriesId: idSchema,
+  ...placementFields,
+  /** Left out or `null`: the class's room. Empty: no room. */
+  location: z.string().trim().max(80).nullable().default(null),
+});
+
+/** The body that cancels one occurrence, restores it or changes its reason. */
+export interface CancelChange {
+  status: 'cancelled' | null;
+  cancelReason: CancelReason | null;
+}
 
 // What callers send (before defaults and normalising), for the PWA's forms and tests.
 export type CreateGroup = z.input<typeof createGroupSchema>;
@@ -392,6 +442,7 @@ export type CreateSeries = z.input<typeof createSeriesSchema>;
 export type UpdateSeries = z.input<typeof updateSeriesSchema>;
 export type CalendarQuery = z.input<typeof calendarQuerySchema>;
 export type UpdateOccurrence = z.input<typeof updateOccurrenceSchema>;
+export type CreateExtra = z.input<typeof createExtraSchema>;
 export type CreateDaysOff = z.input<typeof createDaysOffSchema>;
 
 /**

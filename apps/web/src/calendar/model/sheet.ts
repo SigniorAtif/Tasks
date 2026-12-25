@@ -3,13 +3,7 @@
 // any queued change already applied, model/queued.ts) and its group's
 // attendance setting. Kept apart from React, so the rules are tested in Node.
 
-import type {
-  CancelReason,
-  ISODate,
-  Occurrence,
-  ScheduleGroup,
-  UpdateOccurrence,
-} from '@tasks/core';
+import type { CancelChange, CancelReason, ISODate, Occurrence, ScheduleGroup } from '@tasks/core';
 import { quip } from '../../lib/quips.ts';
 import { reasonLabel } from './format.ts';
 
@@ -20,7 +14,7 @@ export interface CancelButton {
   /** The small line under the word: the day's quip (lib/quips.ts). `null` under Not today. */
   line: string | null;
   /** The body of the `PATCH` the button sends. */
-  change: UpdateOccurrence;
+  change: CancelChange;
 }
 
 /** What the sheet shows for one occurrence; an empty list shows nothing. */
@@ -30,13 +24,15 @@ export interface SheetActions {
   /** Shown while the class is on. */
   cancel: CancelButton[];
   /** The `PATCH` body that takes the cancel back, while it's cancelled; else `null`. */
-  restore: UpdateOccurrence | null;
+  restore: CancelChange | null;
   /** The reasons it could switch to, while cancelled in a group that tracks attendance. */
   changeReason: CancelButton[];
+  /** Whether it can be moved: only while it's on. An extra is removed and added again. */
+  move: boolean;
 }
 
 /** The `PATCH` body of Restore, and of Undo, which does exactly the same. */
-export const RESTORE: UpdateOccurrence = { status: null, cancelReason: null };
+export const RESTORE: CancelChange = { status: null, cancelReason: null };
 
 const prof = (day: ISODate): CancelButton => ({
   word: 'Prof',
@@ -54,7 +50,13 @@ const NOT_TODAY: CancelButton = {
   change: { status: 'cancelled', cancelReason: null },
 };
 
-const NOTHING: SheetActions = { state: null, cancel: [], restore: null, changeReason: [] };
+const NOTHING: SheetActions = {
+  state: null,
+  cancel: [],
+  restore: null,
+  changeReason: [],
+  move: false,
+};
 
 /**
  * The actions for one occurrence. A saved reason is always shown as it was saved,
@@ -64,26 +66,24 @@ const NOTHING: SheetActions = { state: null, cancel: [], restore: null, changeRe
  * and nothing else.
  */
 export function sheetActions(
-  occ: Pick<
-    Occurrence,
-    'status' | 'cancelReason' | 'cancelOrigin' | 'holidayLabel' | 'originalDate'
-  >,
+  occ: Pick<Occurrence, 'status' | 'cancelReason' | 'cancelOrigin' | 'holidayLabel' | 'extra'>,
   group: Pick<ScheduleGroup, 'attendance'>,
   day: ISODate,
 ): SheetActions {
-  // An extra has no original date to name it by; changing one arrives with extras in v0.3b.
-  if (occ.originalDate === null) return NOTHING;
-
   if (occ.status !== 'cancelled') {
-    return { ...NOTHING, cancel: group.attendance ? [prof(day), me(day)] : [NOT_TODAY] };
+    return {
+      ...NOTHING,
+      cancel: group.attendance ? [prof(day), me(day)] : [NOT_TODAY],
+      move: !occ.extra,
+    };
   }
   // A day off did it: only "it's on after all" makes sense, not another reason.
   if (occ.cancelOrigin === 'holiday') {
     return { ...NOTHING, state: dayOffInWords(occ), restore: RESTORE };
   }
   return {
+    ...NOTHING,
     state: reasonInWords(occ.cancelReason, group.attendance),
-    cancel: [],
     restore: RESTORE,
     changeReason: group.attendance
       ? [prof(day), me(day)].filter((b) => b.change.cancelReason !== occ.cancelReason)

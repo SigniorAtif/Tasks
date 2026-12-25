@@ -42,3 +42,10 @@ export async function guardedWrite<T>(
     throw rejectedWrite(error, sent) ?? error;
   }
 }
+
+/** A 422 on one field, for a rule that needs what's in the database to check. */
+export const refused = (path: string, message: string) =>
+  new AppError('validation_failed', {
+    detail: 'Some fields are missing or invalid.',
+    errors: [{ path, message }],
+  });

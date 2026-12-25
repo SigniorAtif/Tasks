@@ -107,5 +107,6 @@ export function toOverride(row: OverrideRow): OccurrenceOverride {
     originalDate: null,
     newDate: row.newDate,
     newStartTime: toWallTime(row.newStartTime),
+    location: row.location,
   };
 }

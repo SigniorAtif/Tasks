@@ -5,6 +5,7 @@
 import { Temporal } from 'temporal-polyfill';
 import type { ISODate, ModifiedOverride, OccurrenceOverride, Rule, Series } from '../types.ts';
 import { assertValidRule, firstMatchOnOrAfter, occursOn, sameRule, seriesDates } from './dates.ts';
+import { isMoved } from './placed.ts';
 
 /** What "this and following" may change. Everything else carries over to the new half. */
 export type SeriesChanges = Partial<
@@ -49,7 +50,8 @@ const endsWhenItHappens = (s: Series): Series =>
 
 /**
  * Plans a split. Pure: it returns the writes instead of doing them.
- * `orphaned` lists overrides whose date the series will no longer generate; the UI asks
+ * `orphaned` lists overrides whose date the series will no longer generate (never a move,
+ * which shows where it was placed); the UI asks
  * before applying ("2 changes on Mondays won't apply any more").
  */
 export function splitSeries({ series, at, changes, overrides, newId }: SplitInput): SplitPlan {
@@ -63,7 +65,7 @@ export function splitSeries({ series, at, changes, overrides, newId }: SplitInpu
 
   if (compare(split, Temporal.PlainDate.from(series.startDate)) <= 0) {
     const updated = endsWhenItHappens({ ...series, ...changes });
-    const orphaned = own.filter((o) => !occursOn(updated, o.originalDate));
+    const orphaned = own.filter((o) => !isMoved(o) && !occursOn(updated, o.originalDate));
     return { kind: 'in_place', series: updated, orphaned: orphaned.map((o) => o.id) };
   }
 
@@ -85,7 +87,13 @@ export function splitSeries({ series, at, changes, overrides, newId }: SplitInpu
     : seriesDates(series, { from: split, to: split.add({ weeks: 53 }) })[0];
 
   if (nextStart === undefined || (until !== null && compare(nextStart, until) > 0)) {
-    return { kind: 'end_only', series: old, orphaned: ownFrom(split).map((o) => o.id) };
+    return {
+      kind: 'end_only',
+      series: old,
+      orphaned: ownFrom(split)
+        .filter((o) => !isMoved(o))
+        .map((o) => o.id),
+    };
   }
 
   const next = endsWhenItHappens({
@@ -98,7 +106,7 @@ export function splitSeries({ series, at, changes, overrides, newId }: SplitInpu
   const rekeyed: string[] = [];
   const orphaned: string[] = [];
   for (const o of ownFrom(split)) {
-    (occursOn(next, o.originalDate) ? rekeyed : orphaned).push(o.id);
+    (isMoved(o) || occursOn(next, o.originalDate) ? rekeyed : orphaned).push(o.id);
   }
   return { kind: 'split', old, next, rekeyed, orphaned };
 }

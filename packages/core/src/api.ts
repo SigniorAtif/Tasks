@@ -41,10 +41,15 @@ export const paths = {
   /** `GET ?from=YYYY-MM-DD&to=YYYY-MM-DD`: the expanded occurrences (B6). */
   calendar: '/api/v1/calendar',
   /**
-   * `PATCH /api/v1/occurrences/:seriesId/:originalDate` cancels, restores or changes the
-   * reason of one occurrence, and answers with the `Occurrence` as it is now.
+   * `PATCH /api/v1/occurrences/:seriesId/:originalDate` cancels, restores, moves or puts
+   * back one occurrence, or changes its reason, and answers with the `Occurrence` as it is now.
    */
   occurrences: '/api/v1/occurrences',
+  /**
+   * `POST` adds an extra class; `PATCH /api/v1/extras/:id` cancels or restores it, and both
+   * answer with the `Occurrence`; `DELETE /api/v1/extras/:id` removes it.
+   */
+  extras: '/api/v1/extras',
   /**
    * `GET` lists every day off, `POST` saves a batch of them; `DELETE /:batchId` and
    * `/:batchId/:day` remove a batch or one day of it. `GET /preview?from=&to=&effect=`
@@ -120,6 +125,11 @@ export interface CalendarResponse {
   from: ISODate;
   to: ISODate;
   occurrences: Occurrence[];
+  /**
+   * The moved occurrences whose old `slot` is in the window, by that slot, wherever they
+   * are now: the marks they left behind ("ghosts").
+   */
+  ghosts: Occurrence[];
   /** The days off in the window, for the day headers. */
   daysOff: DayException[];
 }

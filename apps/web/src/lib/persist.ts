@@ -35,8 +35,8 @@ import { isQueuedChange } from './occurrence-queue.ts';
  * edge case 8): they're saved under their own key and `QUEUE_FORMAT`, which a
  * bump here doesn't touch.
  */
-// v0.3b.1: a calendar window carries its days off.
-export const CACHE_BUSTER = 'v0.3b.1';
+// v0.3b.2: a calendar window carries its days off, and the marks of moved classes.
+export const CACHE_BUSTER = 'v0.3b.2';
 
 /**
  * The saved queue's own buster. Never change it to start clean: that would

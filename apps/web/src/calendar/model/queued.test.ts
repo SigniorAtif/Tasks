@@ -1,19 +1,19 @@
-import type { UpdateOccurrence } from '@tasks/core';
+import type { CancelChange } from '@tasks/core';
 import { describe, expect, it } from 'vitest';
 import { droppedNotice, type ShownChange, withQueuedChanges } from './queued.ts';
 import { occurrence } from './test-builders.ts';
 
-const SKIP: UpdateOccurrence = { status: 'cancelled', cancelReason: 'skipped' };
-const PROF: UpdateOccurrence = { status: 'cancelled', cancelReason: 'not_held' };
-const NOT_TODAY: UpdateOccurrence = { status: 'cancelled', cancelReason: null };
-const RESTORE: UpdateOccurrence = { status: null, cancelReason: null };
+const SKIP: CancelChange = { status: 'cancelled', cancelReason: 'skipped' };
+const PROF: CancelChange = { status: 'cancelled', cancelReason: 'not_held' };
+const NOT_TODAY: CancelChange = { status: 'cancelled', cancelReason: null };
+const RESTORE: CancelChange = { status: null, cancelReason: null };
 
 /** Tuesday's and Wednesday's DS, and an extra class. */
 const TUE = occurrence();
 const WED = occurrence({ key: 's:2026-10-07', originalDate: '2026-10-07', date: '2026-10-07' });
 const EXTRA = occurrence({ key: 'x:e1', originalDate: null, extra: true });
 
-const queued = (change: UpdateOccurrence, waiting = true, originalDate = '2026-10-06') =>
+const queued = (change: CancelChange, waiting = true, originalDate = '2026-10-06') =>
   ({ seriesId: 's', originalDate, change, waiting }) satisfies ShownChange;
 
 describe('withQueuedChanges', () => {
@@ -70,6 +70,22 @@ describe('withQueuedChanges', () => {
   it('hands back the same list when nothing is queued, so the grid keeps its layout', () => {
     const occurrences = [TUE, WED];
     expect(withQueuedChanges(occurrences, []).occurrences).toBe(occurrences);
+  });
+});
+
+describe('an extra class', () => {
+  it('takes only the change that names it, by its own id', () => {
+    const other = occurrence({ key: 'x:e2', originalDate: null, extra: true });
+    const change: ShownChange = {
+      seriesId: 's',
+      originalDate: null,
+      extraId: 'e1',
+      change: SKIP,
+      waiting: true,
+    };
+    const shown = withQueuedChanges([TUE, EXTRA, other], [change]);
+    expect(shown.occurrences.map((o) => o.status)).toEqual(['scheduled', 'cancelled', 'scheduled']);
+    expect([...shown.waitingKeys]).toEqual(['x:e1']);
   });
 });
 

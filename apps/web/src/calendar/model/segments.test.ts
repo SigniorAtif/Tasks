@@ -2,7 +2,8 @@
 // (`pnpm test:tz`). New York is here because India has no daylight saving:
 // tests only in Asia/Kolkata would never meet a 23- or 25-hour day.
 import { describe, expect, it } from 'vitest';
-import { toSegments } from './segments.ts';
+import { layoutDay } from './layout.ts';
+import { ghostSegments, toSegments } from './segments.ts';
 import { occurrence } from './test-builders.ts';
 
 const IST = 'Asia/Kolkata';
@@ -125,5 +126,36 @@ describe('toSegments', () => {
       const days = ['2026-10-30', '2026-11-06'];
       expect(toSegments([before, after], days, NY).map((s) => s.startMin)).toEqual([540, 540]);
     });
+  });
+});
+
+describe('ghostSegments', () => {
+  const slot = { date: '2026-10-06', start: '2026-10-06T04:30:00Z', end: '2026-10-06T05:30:00Z' };
+  const moved = occurrence({
+    date: '2026-10-08',
+    start: '2026-10-08T09:30:00Z',
+    end: '2026-10-08T10:30:00Z',
+    moved: true,
+    slot,
+  });
+
+  it('sit at the old slot, and still carry the class as it is now', () => {
+    const [ghost, ...rest] = ghostSegments([moved], ['2026-10-06', '2026-10-08'], IST);
+    expect(rest).toEqual([]);
+    expect(ghost).toMatchObject({ day: '2026-10-06', startMin: 600, endMin: 660, ghost: true });
+    expect(ghost?.occ).toBe(moved);
+  });
+
+  it('never take a column from a class at the same time', () => {
+    const day = ['2026-10-06'];
+    const other = occurrence({ key: 'o:2026-10-06' });
+    const blocks = layoutDay([
+      ...toSegments([other], day, IST),
+      ...ghostSegments([moved], day, IST),
+    ]);
+    expect(blocks.map((b) => [b.ghost ?? false, b.layer, b.cols, b.overCancelled])).toEqual([
+      [false, 'foreground', 1, true],
+      [true, 'background', 1, false],
+    ]);
   });
 });

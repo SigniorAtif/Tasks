@@ -8,14 +8,22 @@
 // change that's still waiting, and a change the server refuses simply stops
 // being applied: that's its rollback.
 
-import type { ISODate, Occurrence, OccurrenceKey, UpdateOccurrence } from '@tasks/core';
+import {
+  type CancelChange,
+  extraIdOf,
+  type ISODate,
+  type Occurrence,
+  type OccurrenceKey,
+} from '@tasks/core';
 import { dayLabel } from './format.ts';
 
 /** A queued change, as much of it as the calendar needs. */
 export interface ShownChange {
   seriesId: string;
-  originalDate: ISODate;
-  change: UpdateOccurrence;
+  /** `null` for an extra, which `extraId` names. */
+  originalDate: ISODate | null;
+  extraId?: string | undefined;
+  change: CancelChange;
   /** Waiting for the server (`isWaiting` in lib/occurrence-queue.ts): the block gets a mark. */
   waiting: boolean;
 }
@@ -24,7 +32,7 @@ export interface ShownChange {
  * One occurrence as it will be after `change`. A local guess: the server's
  * answer replaces it once the change arrives.
  */
-export function applyChange(occ: Occurrence, change: UpdateOccurrence): Occurrence {
+export function applyChange(occ: Occurrence, change: CancelChange): Occurrence {
   // `holidayLabel: null` as the engine does for a cancel the user made: their
   // reason shows, not a holiday's.
   if (change.status === 'cancelled') {
@@ -45,6 +53,12 @@ export function applyChange(occ: Occurrence, change: UpdateOccurrence): Occurren
   };
 }
 
+/** Whether the queued change is about this occurrence. */
+const names = (q: ShownChange, occ: Occurrence): boolean =>
+  q.extraId === undefined
+    ? q.originalDate !== null && q.seriesId === occ.seriesId && q.originalDate === occ.originalDate
+    : q.extraId === extraIdOf(occ);
+
 const NOTHING_WAITING: ReadonlySet<OccurrenceKey> = new Set();
 
 /**
@@ -61,8 +75,7 @@ export function withQueuedChanges(
   const shown = occurrences.map((occ) => {
     let result = occ;
     for (const q of queued) {
-      // Extras have no original date, so a queued change never matches one.
-      if (q.seriesId !== occ.seriesId || q.originalDate !== occ.originalDate) continue;
+      if (!names(q, occ)) continue;
       result = applyChange(result, q.change);
       if (q.waiting) waitingKeys.add(occ.key);
     }
@@ -74,10 +87,11 @@ export function withQueuedChanges(
 /** What the toast says when the server refused a queued change for good. */
 export function droppedNotice(dropped: {
   title: string;
-  originalDate: ISODate;
+  originalDate: ISODate | null;
   gone: boolean;
 }): string {
-  const which = `${dropped.title}, ${dayLabel(dropped.originalDate)}`;
+  const day = dropped.originalDate === null ? 'extra class' : dayLabel(dropped.originalDate);
+  const which = `${dropped.title}, ${day}`;
   return dropped.gone
     ? `${which}: it's no longer on the calendar, so the change wasn't saved.`
     : `${which}: the server refused the change, so it wasn't saved.`;

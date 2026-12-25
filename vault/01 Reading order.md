@@ -65,6 +65,8 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 3. The second slice: [[Changing the timing part-way]]: Applies from, the two linked rows that read as one class, a lock that keeps two phones from splitting twice, and where the cancels go.
 4. The third slice: [[Next semester and clashes]]: copying a group in one transaction, finding overlaps with a sweep, and an Undo that outlives its screen.
 5. The fourth slice: [[Days off]]: one row per day, an engine run twice to get a preview, and a Restore that means something else on a holiday.
+6. The fifth slice: [[Moving one class]]: a class that stays where you put it, and the mark it leaves behind.
+7. The sixth slice: [[Extra classes]]: a class no rule makes, why it has an id of its own, and a create that a retry corrects.
 
 ## Foundations, in order (bottom-up)
 

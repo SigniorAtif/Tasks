@@ -1,6 +1,6 @@
 // The `occurrence_override` table: what was said about single occurrences
-// (a cancelled class, a lab moved to Friday, a make-up class). v0.2 only read
-// it; v0.3 writes the status and cancel reason of one occurrence.
+// (a cancelled class, a lab moved to Friday). Extra classes are rows of it too, written
+// by extras.ts.
 
 import type {
   DateWindow,
@@ -58,7 +58,26 @@ export async function listOverridesOf(
   return rows.map(toOverride);
 }
 
-/** A validated occurrence `PATCH` body: the status and cancel reason to set. */
+/** What was said about the occurrences these series have, or had, on `originalDate`. */
+export async function listOverridesOn(
+  scope: UserScope,
+  seriesIds: readonly string[],
+  originalDate: ISODate,
+): Promise<ModifiedOverride[]> {
+  const rows = await scope.tx
+    .select()
+    .from(occurrenceOverride)
+    .where(
+      and(
+        eq(occurrenceOverride.userId, scope.userId),
+        inArray(occurrenceOverride.seriesId, [...seriesIds]),
+        eq(occurrenceOverride.originalDate, originalDate),
+      ),
+    );
+  return rows.map(toOverride).filter((o): o is ModifiedOverride => o.kind === 'modified');
+}
+
+/** A validated occurrence `PATCH` body: a cancel or restore, or a move. */
 export type OccurrenceChanges = z.output<typeof updateOccurrenceSchema>;
 
 // Columns that only identify the row or keep its history. Every other column is
@@ -83,8 +102,8 @@ const saysNothing = and(
 );
 
 /**
- * Sets the status and cancel reason of the occurrence the series generates on
- * `originalDate`. The override row is created when there isn't one and deleted
+ * Writes some fields of what's said about the occurrence of `originalDate`, and leaves
+ * the others. The override row is created when there isn't one and deleted
  * when nothing is left on it, so a client never needs to know whether a row
  * exists; a restore keeps a row that still holds a note. Returns the override
  * as it now is, or `undefined` when there's none left.
@@ -97,11 +116,13 @@ const saysNothing = and(
  * statement can't do both: every part of a statement reads the same snapshot,
  * so a DELETE can't see the row its own upsert just wrote.
  */
-export async function setCancellation(
+export async function setOverride(
   scope: UserScope,
   seriesId: string,
   originalDate: ISODate,
-  change: Pick<ModifiedOverride, 'status' | 'cancelReason'>,
+  change: Partial<
+    Pick<ModifiedOverride, 'status' | 'cancelReason' | 'newDate' | 'newStartTime' | 'durationMin'>
+  >,
 ): Promise<ModifiedOverride | undefined> {
   const [row] = await scope.tx
     .insert(occurrenceOverride)
@@ -133,10 +154,27 @@ export async function setCancellation(
 }
 
 /**
+ * Undoes every move of this series' occurrences, for a one-off that got a new date: it
+ * happens once, so it can't also be where it was moved to before.
+ */
+export async function forgetMoves(scope: UserScope, seriesId: string): Promise<void> {
+  const ofSeries = and(
+    eq(occurrenceOverride.userId, scope.userId),
+    eq(occurrenceOverride.seriesId, seriesId),
+    eq(occurrenceOverride.kind, 'modified'),
+  );
+  await scope.tx
+    .update(occurrenceOverride)
+    .set({ newDate: null, newStartTime: null, durationMin: null })
+    .where(ofSeries);
+  await scope.tx.delete(occurrenceOverride).where(and(ofSeries, saysNothing));
+}
+
+/**
  * Hands overrides from one piece of a split series to another. With `since`, those of the
  * occurrences from that day on, for the piece that continues it. Those on days the new
- * timing never produces go too: they're hidden there, and show again if the old timing
- * comes back. Extras stay: they have a date of their own, which a split doesn't touch.
+ * timing never produces go too: moves still show, and the others are hidden there until the
+ * old timing comes back. Extras stay: they have a date of their own, which a split doesn't touch.
  * Without `since`, every one, extras too, for a piece that is about to go.
  */
 export async function moveOverrides(

@@ -88,6 +88,7 @@ export function extra(
     originalDate: null,
     newDate,
     newStartTime,
+    location: null,
     status: null,
     cancelReason: null,
     durationMin: null,

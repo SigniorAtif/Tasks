@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cancel, extra, series } from '../test/builders.ts';
+import { cancel, extra, move, series } from '../test/builders.ts';
 import type { Rule } from '../types.ts';
 import { expandDates } from './dates.ts';
 import { splitSeries } from './split.ts';
@@ -89,6 +89,18 @@ describe('splitSeries', () => {
       newId: 'n',
     });
     expect(plan).toMatchObject({ kind: 'in_place', orphaned: [monday.id] });
+  });
+
+  it('a move goes with the piece that has its date, and is never an orphan', () => {
+    const moved = move('s', '2026-10-19', '2026-10-24');
+    const plan = splitSeries({
+      series: series(),
+      at: '2026-10-19',
+      changes: { rule: { freq: 'weekly', interval: 1, byDay: ['TU'] } },
+      overrides: [moved],
+      newId: 'next',
+    });
+    expect(plan).toMatchObject({ kind: 'split', rekeyed: [moved.id], orphaned: [] });
   });
 
   it('S6: moving Mon/Wed/Fri to Tue/Thu orphans a later Monday cancel, and the UI can ask first', () => {

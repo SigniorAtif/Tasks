@@ -122,7 +122,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `excluded` | Inside `on conflict … do update`, the row the insert tried to write | [[Upserts and row locks]] |
 | expand / contract | Migration style: add new things first, remove old ones later, so rollbacks stay safe | [[Database migrations]] |
 | expansion (layout) | After columns are assigned, a block stretches right over columns that are free for its whole time | [[Interval partitioning]] |
-| extra (override) | An override that adds a class on a date the rule doesn't make, like a make-up class; only its group's last day hides it | [[Recurrence engine]], [[Archive and last days]] |
+| extra (override) | An override that adds a class on a date the rule doesn't make, like a make-up class; only its group's last day hides it | [[Extra classes]], [[Recurrence engine]], [[Archive and last days]] |
 | fast-forward / `--no-ff` | Merge styles; `--no-ff` always records a merge commit, keeping the branch visible | [[Local workflow]] |
 | `fetchQuery` | Fetch now and return the answer; with `staleTime: 0` it always asks the server, unlike `ensureQueryData` | [[Offline cancels]] |
 | `FieldMap` | One form's map from a body path (`rule.byDay`) to its field, and how to word a message there | [[Shared form pieces]] |
@@ -136,6 +136,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `gcTime` | How long TanStack Query keeps a query in memory once no screen shows it; ours is `Infinity` | [[Offline reads]], [[Offline and form choices]] |
 | generic (`<T>`) | A type with a blank the caller fills in: `apiGet<Me>`, `Promise<Profile>` | [[TypeScript essentials]] |
 | GHCR | GitHub's storage for images: CI pushes, the server pulls | [[Containers and images]] |
+| ghost | The faded dashed box a moved class leaves at its old slot, with Put back | [[Moving one class]] |
 | gitleaks | Scans the whole git history for leaked secrets | [[Secret scanning]] |
 | `GoneScreen` | "This group doesn't exist any more", with a link back: for an id that isn't in the cached list | [[Shared form pieces]] |
 | `GRANT` / `REVOKE` | Give / take away a privilege, e.g. `grant select on series to tasks_app` | [[Roles and privileges]] |
@@ -218,6 +219,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `navigator.onLine` | The browser's "connected to a network" flag; `false` is reliable, `true` doesn't mean the internet works | [[IndexedDB and offline storage]] |
 | `networkMode` | What a query does while the browser says offline: `online` waits, `always` tries anyway, `offlineFirst` tries once | [[Offline reads]], [[Offline and form choices]] |
 | noUncheckedIndexedAccess | Our setting: `rows[0]` may be `undefined`, so you must check it | [[TypeScript essentials]] |
+| move (an occurrence) | Placing one class on a different day and time. It stays there, whatever the series does later; only the group's last day hides it | [[Moving one class]] |
 | now line | The red line across today's column at the current time, moved once a minute | [[Calendar grid]] |
 | `nullif(x, '')` | Turns empty text into `NULL`; guards RLS policies against the empty-setting trap | [[Row-level security]] |
 | OAuth | The standard behind "Sign in with Google": Google vouches for you, and the app never sees your Google password | [[OAuth sign-in]] |

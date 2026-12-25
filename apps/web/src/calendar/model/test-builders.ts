@@ -25,6 +25,7 @@ export function occurrence(fields: Partial<Occurrence> = {}): Occurrence {
     cancelOrigin: null,
     holidayLabel: null,
     moved: false,
+    slot: null,
     extra: false,
     dstShifted: false,
     confirmedAt: null,

@@ -32,12 +32,15 @@ export { type DaysOffEffect, daysOf, daysOffEffect } from './recurrence/days-off
 export {
   type ExpandInput,
   expand,
+  extraOccurrence,
   findOrphans,
+  ghosts,
   type OccurrenceInput,
   occurrenceOn,
   stopShowing,
 } from './recurrence/expand.ts';
-export { extraKey, occurrenceKey } from './recurrence/keys.ts';
+export { extraIdOf, extraKey, occurrenceKey } from './recurrence/keys.ts';
+export { isMoved, shownOn } from './recurrence/placed.ts';
 export {
   firstDayOfRule,
   type SeriesChanges,
@@ -48,12 +51,15 @@ export {
 } from './recurrence/split.ts';
 export {
   type CalendarQuery,
+  type CancelChange,
   type CreateDaysOff,
+  type CreateExtra,
   type CreateGroup,
   type CreateSeries,
   calendarQuerySchema,
   colorTokenSchema,
   createDaysOffSchema,
+  createExtraSchema,
   createGroupSchema,
   createSeriesSchema,
   daysOffPreviewSchema,
@@ -71,6 +77,7 @@ export {
   type UpdateGroup,
   type UpdateOccurrence,
   type UpdateSeries,
+  updateExtraSchema,
   updateGroupSchema,
   updateOccurrenceSchema,
   updateSeriesSchema,

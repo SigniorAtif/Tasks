@@ -38,12 +38,17 @@ GET https://tasks.ahmedatif.in/api/v1/calendar?from=2026-10-05&to=2026-10-12
          groups: await listGroups(scope),
          series: await listSeries(scope),
          overrides: await listOverridesIn(scope, window),
+         dayExceptions: await listDaysOffIn(scope, window),
        }));
 
        // Pure computation, after the transaction ended, so no connection waits on it.
        // …
-       const occurrences = expand({ ...rows, window }); // step 6
-       const body: CalendarResponse = { ...window, occurrences, daysOff: rows.dayExceptions };
+       const body: CalendarResponse = { // step 6
+         ...window,
+         occurrences: expand({ ...rows, window }),
+         ghosts: ghosts({ ...rows, window }),
+         daysOff: rows.dayExceptions,
+       };
        return c.json(body); // step 7
      });
    ```

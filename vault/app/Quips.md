@@ -131,7 +131,7 @@ A test in `sheet.test.ts` asks for the buttons on two days and checks that the l
 ```tsx
     const cancelled = applyChange(occ, change);
     toast({
-      text: `${title} · ${statusLabel(cancelled)}`,
+      text: `${occ.title} · ${statusLabel(cancelled)}`,
       quip: cancelQuip(cancelled, shown.occurrences, quipDay),
 ```
 
