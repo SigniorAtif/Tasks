@@ -1,7 +1,7 @@
 import { Temporal } from 'temporal-polyfill';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROFILE } from './api.ts';
-import { archiveDay, isArchived, localDateOf } from './days.ts';
+import { archiveDay, dayBefore, daysBefore, isArchived, localDateOf, startOfDay } from './days.ts';
 
 /** A moment, written with its offset from UTC: `2026-11-28T04:00-05:00`. */
 const at = (instant: string) => Temporal.Instant.from(instant).epochMilliseconds;
@@ -82,5 +82,27 @@ describe('Archive: the last day it sets', () => {
 
   it('crosses month and year ends', () => {
     expect(archiveDay({ untilDate: null }, '2027-01-01')).toBe('2026-12-31');
+  });
+});
+
+describe('startOfDay', () => {
+  it('is the first moment localDateOf gives that day', () => {
+    for (const [date, tzid, boundary] of [
+      ['2026-10-05', 'Asia/Kolkata', '00:00'],
+      ['2026-10-05', 'Asia/Kolkata', '04:00'],
+      ['2026-03-08', 'America/New_York', '00:00'],
+      // 02:30 doesn't exist that night: the clocks jump from 2:00 to 3:00.
+      ['2026-03-08', 'America/New_York', '02:30'],
+    ] as const) {
+      const start = startOfDay(date, tzid, boundary);
+      expect(localDateOf(start, tzid, boundary)).toBe(date);
+      expect(localDateOf(start - 1, tzid, boundary)).toBe(dayBefore(date));
+    }
+  });
+});
+
+describe('daysBefore', () => {
+  it('counts back across a month', () => {
+    expect(daysBefore('2026-10-05', 7)).toBe('2026-09-28');
   });
 });

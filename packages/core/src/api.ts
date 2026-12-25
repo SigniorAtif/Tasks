@@ -10,6 +10,7 @@
 // ADR v0.3b let `groupId` be `null` and gave the rule a kind with no `interval`.
 
 import type { Clash } from './recurrence/clash.ts';
+import type { Task } from './tasks.ts';
 import type {
   DayException,
   IanaZone,
@@ -52,6 +53,8 @@ export const paths = {
    * answers with its `OccurrenceNote`; `DELETE /api/v1/extras/:id` removes it.
    */
   extras: '/api/v1/extras',
+  /** `GET` lists (`TaskList`), `POST` creates; `PATCH /api/v1/tasks/:id` changes one. */
+  tasks: '/api/v1/tasks',
   /** `POST` records that the app was opened, or that a class looks wrong. */
   events: '/api/v1/events',
   /**
@@ -114,6 +117,14 @@ export interface Me {
 /** `GET /api/v1/groups`: every group, archived ones too, sorted by name. */
 export interface GroupList {
   groups: ScheduleGroup[];
+}
+
+/**
+ * `GET /api/v1/tasks`: every open task, and those closed on the user's current day or the
+ * `CLOSED_TASK_DAYS` days before it. In the user's own order.
+ */
+export interface TaskList {
+  tasks: Task[];
 }
 
 /** `GET /api/v1/series`: every series, in every group and in none, by title. */
