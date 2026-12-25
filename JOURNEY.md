@@ -324,3 +324,9 @@ Format: what was decided → why → alternatives considered.
 - What helped was moving that logic out of the React components, where a test can decide when each answer arrives.
 - 1,003 unit and integration tests (core 220, API 370, web 413) and three end-to-end tests.
 - **Next:** the server, then the two weeks of real use. Dragging a task onto the calendar (v1.1) waits for that, because real use may still change the calendar.
+
+### 2026-12-25 · The app is on a server
+- It runs at `tasks.ahmedatif.in`, on a box I already had, beside other services. So it uses rootless Podman behind that box's own Caddy, instead of the box of its own that `deploy/README.md` was written for. Every merge to `main` deploys by itself.
+- Wrote the nightly backup (D-065): dump, encrypt with a public key, send to Cloudflare R2, check that it arrived.
+- First restore drill, with a real dump from the server: 2 seconds, on a database that's nearly empty. The drill had to create the two database logins first. They belong to the whole Postgres server, so no dump contains them, and a restore on a new server would have failed there.
+- **Next:** the R2 bucket, then two weeks of real classes (D-014).

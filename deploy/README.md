@@ -10,9 +10,14 @@ minutes later `/healthz` reports the new commit.
 | `compose.prod.yaml` | The stack on the box: Caddy, the API, Postgres, and a one-off `migrate` |
 | `Caddyfile` | HTTPS and forwarding to the API; trusts Cloudflare's visitor-IP header |
 | `deploy.sh` | Runs on the box: pull, dump the database, migrate, swap, check, roll back on failure |
+| `backup.sh`, `tasks-backup.*` | Runs on the box every night: an encrypted dump, sent to Cloudflare R2 |
+| `restore-drill.sh` | Runs on a laptop: proves that a backup can be restored |
 | `env.example` | Template for the box's `~/tasks/.env` (every setting, with comments) |
 | `../.github/workflows/ci.yml` | Checks on every pull request |
 | `../.github/workflows/deploy.yml` | On `main`: build and push the image, then deploy it |
+
+The steps below are for a box of its own. Today's box is shared with other services; what's
+different there is under [A box that's shared](#a-box-thats-shared).
 
 ## One-time setup, in order
 
@@ -192,6 +197,62 @@ block force pushes, and **require status checks** (they're offered once CI has r
    again. From now on, visitors only ever see Cloudflare.
 6. Sign in on your phone and install the PWA.
 
+### 10. Nightly backups
+
+`backup.sh` dumps the database, encrypts it with [`age`](https://github.com/FiloSottile/age)
+and sends it to Cloudflare R2. It keeps the newest 14 nights, 8 Sundays and 6 firsts of the
+month.
+
+1. On your laptop, make the key: `age-keygen -o ~/.config/tasks/backup-key.txt`. **Keep a
+   copy in your password manager.** Without it no backup can ever be read. The box only gets
+   the public half, from `age-keygen -y ~/.config/tasks/backup-key.txt`.
+2. Cloudflare → *R2* → create the bucket `tasks-backups`, then an API token with *Object Read
+   & Write* on that bucket only.
+3. On the box, put `age` and `rclone` in `~/.local/bin`, and fill in the backup settings in
+   `~/tasks/.env` (see `env.example`).
+4. Try it: `~/tasks/backup.sh` ends with `sent tasks-….sql.gz.age`.
+5. Copy `tasks-backup.service` and `tasks-backup.timer` to `~/.config/systemd/user/`, then
+   `systemctl --user daemon-reload && systemctl --user enable --now tasks-backup.timer`. The
+   service expects the rootless Podman of a shared box; with Docker, take out its
+   `DOCKER_HOST` line.
+
+Nothing tells you yet when a night fails. Look now and then:
+`systemctl --user status tasks-backup.service`.
+
+**Drill:** download a backup and run
+`deploy/restore-drill.sh FILE.sql.gz.age ~/.config/tasks/backup-key.txt`. It restores into a
+throwaway Postgres and counts the rows of every table.
+
+## A box that's shared
+
+The app runs on a box where another Caddy already has ports 80 and 443 and other services
+must not be disturbed. Only these things differ from the steps above:
+
+- **No Docker daemon.** The user `deploy` runs the containers with rootless Podman, so it has
+  no admin rights and the firewall stays as it is. `loginctl enable-linger deploy` lets its
+  services run without a login, and `systemctl --user enable --now podman.socket
+  podman-restart.service` gives Docker's command line something to talk to and starts the
+  containers after a reboot.
+- **Docker's command line without Docker.** The static `docker` binary is in
+  `~/.local/bin`, the compose plugin in `~/.docker/cli-plugins`, and `~/.bashrc` sets
+  `DOCKER_HOST=unix:///run/user/<uid>/podman/podman.sock`.
+- **SELinux.** `~/tasks` has the type `container_file_t`, so that the container may read the
+  `Caddyfile` in it.
+- **Ports.** In `.env`: `SITE_ADDRESS=http://tasks.ahmedatif.in`,
+  `HTTP_PORT=127.0.0.1:8090` and `HTTPS_PORT=127.0.0.1:8453`. This stack's Caddy then only
+  listens inside the box, over plain HTTP.
+- **The box's own Caddy** gets the certificate and forwards:
+
+  ```
+  tasks.ahmedatif.in {
+      header Strict-Transport-Security "max-age=31536000"
+      reverse_proxy 127.0.0.1:8090
+  }
+  ```
+
+One known gap: the inner Caddy trusts Cloudflare's addresses and not the outer Caddy, so the
+API sees every visitor under one IP address, and its rate limits count everybody together.
+
 ## Day to day
 
 **Deploy:** merge to `main`. The *Deploy* run is green when the public `/healthz` reports the
@@ -212,7 +273,7 @@ database login (migration `0010`). That version's migrate step expects settings 
 
 **Pre-deploy dumps:** every deploy first writes
 `~/tasks/backups/tasks-<UTC time>-before-<sha>.sql.gz`; the newest 10 are kept. They live
-only on the box. To restore one (it holds the schema of the commit that ran *before* `<sha>`):
+only on the box; the nightly backups are elsewhere. To restore one (it holds the schema of the commit that ran *before* `<sha>`):
 
 ```sh
 cd ~/tasks
@@ -252,9 +313,7 @@ docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --redact
 
 ## Deliberately later
 
-- **Off-box backups** (v0.3, D-065): a nightly `pg_dump` encrypted with `age`, sent to
-  Cloudflare R2, plus one timed restore drill written up in JOURNEY. Until then, the
-  pre-deploy dumps above are the only backups, and they die with the box.
+- **A warning when a backup fails.** Today you have to look.
 - **Only Cloudflare may reach 80/443**: restrict those ports to Cloudflare's IP ranges in
   the provider firewall, so nobody can bypass it by finding the box's IP.
 - **A narrower deploy key**: a `command=` restriction in `authorized_keys`, so a leaked key
