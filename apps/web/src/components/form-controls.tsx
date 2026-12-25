@@ -26,7 +26,8 @@ export const inputClass =
 
 const hintId = (id: string) => `${id}-hint`;
 const errorId = (id: string) => `${id}-error`;
-const warningId = (id: string) => `${id}-warning`;
+/** The id of a field's warning line, for another control the same warning is about. */
+export const warningId = (id: string) => `${id}-warning`;
 
 /** What can be said under an input. `warning: ''` keeps its live region, empty, for one to come. */
 interface Notes {
@@ -249,14 +250,14 @@ const belowSaveRow = 'mt-2 border-t border-slate-200 pt-5 dark:border-slate-800'
 /**
  * Archive, below the Save row. One tap saves the form with `day` (yesterday) as
  * the last day, so the day you archive doesn't count and the other edits go
- * with it; `hiddenNote` says beforehand what that would hide. Nothing is
+ * with it; `hiddenWarning` says beforehand what that would hide. Nothing is
  * erased: the weeks before stay on the calendar, and a later last day brings
  * back what it hid.
  */
 export function ArchiveSection({
   what,
   day,
-  hiddenNote,
+  hiddenWarning,
   onArchive,
   archiving,
   disabled,
@@ -264,7 +265,7 @@ export function ArchiveSection({
 }: {
   what: 'group' | 'class';
   day: ISODate;
-  hiddenNote: string | undefined;
+  hiddenWarning: string | undefined;
   onArchive: () => void;
   archiving: boolean;
   disabled: boolean;
@@ -287,8 +288,8 @@ export function ArchiveSection({
           Its last day becomes yesterday, {dateLabel(day)}, so today doesn't count. Everything up to
           then stays on the calendar.
         </p>
-        {hiddenNote !== undefined && (
-          <p className="mt-1 text-amber-800 dark:text-amber-300">{hiddenNote}</p>
+        {hiddenWarning !== undefined && (
+          <p className="mt-1 text-amber-800 dark:text-amber-300">{hiddenWarning}</p>
         )}
       </div>
     </section>
@@ -412,6 +413,10 @@ export function DeleteSection({
           />
           <p id="delete-name-hint" className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Capitals, spaces and symbols don't matter.
+          </p>
+          {/* The button turning on is silent. Always in the page, so the change is read out. */}
+          <p aria-live="polite" className="sr-only">
+            {allowed ? 'The name matches. Delete is available.' : ''}
           </p>
         </div>
       )}

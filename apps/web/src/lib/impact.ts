@@ -42,7 +42,7 @@ export function impactQuery<T extends Impact = Impact>(
 }
 
 /** "3 changes after 27 Nov 2026 will stop showing. A later date brings them back." */
-function note(count: number, where: string, undo: string): string | undefined {
+function warning(count: number, where: string, undo: string): string | undefined {
   if (count === 0) return undefined;
   const changes = count === 1 ? '1 change' : `${count} changes`;
   const them = count === 1 ? 'it' : 'them';
@@ -50,49 +50,54 @@ function note(count: number, where: string, undo: string): string | undefined {
 }
 
 /** "3 changes after 27 Nov 2026 will stop showing…", or nothing when it hides none. */
-export function hiddenChangesNote(changesAfter: number, lastDay: ISODate): string | undefined {
-  return note(changesAfter, `after ${dateLabel(lastDay)}`, 'A later date');
+export function hiddenChangesWarning(changesAfter: number, lastDay: ISODate): string | undefined {
+  return warning(changesAfter, `after ${dateLabel(lastDay)}`, 'A later date');
 }
 
 /** A series form's warnings, each under the field it's about. */
-export interface SeriesChangeNotes {
+export interface SeriesChangeWarnings {
   firstDay?: string | undefined;
   lastDay?: string | undefined;
   timing?: string | undefined;
 }
 
 /** The warning for each part of `ask` that hides something. */
-export function seriesChangeNotes(impact: SeriesImpact, ask: SeriesImpactQuery): SeriesChangeNotes {
+export function seriesChangeWarnings(
+  impact: SeriesImpact,
+  ask: SeriesImpactQuery,
+): SeriesChangeWarnings {
   const { firstDay, lastDay, byDay } = ask;
-  const notes: SeriesChangeNotes = {};
+  const warnings: SeriesChangeWarnings = {};
   if (firstDay !== undefined) {
-    const lines = [note(impact.changesBefore, `before ${dateLabel(firstDay)}`, 'An earlier date')];
+    const lines = [
+      warning(impact.changesBefore, `before ${dateLabel(firstDay)}`, 'An earlier date'),
+    ];
     // Every 2 weeks counts from the first day's week, so a new first day alone can
     // move the class off a change's week. With a new timing, its own warning says so.
     if (byDay === undefined) {
       lines.push(
-        note(impact.changesOffTiming, 'in weeks the class no longer meets', 'The old first day'),
+        warning(impact.changesOffTiming, 'in weeks the class no longer meets', 'The old first day'),
       );
     }
-    notes.firstDay = lines.filter(Boolean).join(' ') || undefined;
+    warnings.firstDay = lines.filter(Boolean).join(' ') || undefined;
   }
-  if (lastDay !== undefined) notes.lastDay = hiddenChangesNote(impact.changesAfter, lastDay);
+  if (lastDay !== undefined) warnings.lastDay = hiddenChangesWarning(impact.changesAfter, lastDay);
   if (byDay !== undefined) {
-    notes.timing = note(
+    warnings.timing = warning(
       impact.changesOffTiming,
       "on days the new timing doesn't produce",
       'The old timing',
     );
   }
-  return notes;
+  return warnings;
 }
 
 /**
- * The note for a last day a form is about to save: `lastDay` as typed (or
+ * The warning for a last day a form is about to save: `lastDay` as typed (or
  * Archive's day; '' or `undefined` for none) and `saved`, the row's own ('' for
  * none). Asks only about a saved row, and only once the date differs from its own.
  */
-export function useHiddenChangesNote(
+export function useHiddenChangesWarning(
   rowPath: string | null,
   lastDay: string | undefined,
   saved: string,
@@ -102,7 +107,7 @@ export function useHiddenChangesNote(
     impactQuery(rowPath, asking === undefined ? undefined : { lastDay: asking }),
   );
   if (data === undefined || asking === undefined) return undefined;
-  return hiddenChangesNote(data.changesAfter, asking);
+  return hiddenChangesWarning(data.changesAfter, asking);
 }
 
 /**
@@ -114,11 +119,11 @@ export function useHasHistory(rowPath: string | null): boolean | undefined {
 }
 
 /** The series form's warnings for `ask`, what its edit would change (`undefined`: nothing). */
-export function useSeriesChangeNotes(
+export function useSeriesChangeWarnings(
   rowPath: string | null,
   ask: SeriesImpactQuery | undefined,
-): SeriesChangeNotes {
+): SeriesChangeWarnings {
   const { data } = useQuery(impactQuery<SeriesImpact>(rowPath, ask));
   if (data === undefined || ask === undefined) return {};
-  return seriesChangeNotes(data, ask);
+  return seriesChangeWarnings(data, ask);
 }

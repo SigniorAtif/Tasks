@@ -152,7 +152,14 @@ describe('a restored answer', () => {
 });
 
 describe('lastGoodAnswers', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('saves a query whose refetch failed as a plain success with its answer', async () => {
+    // The clock stands at NOW: restoring drops answers older than 30 days, so with the
+    // real clock this test would start failing a month after the date it was written.
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     const persister = createPersister(memoryStore(), 0);
     const before = new QueryClient();
     failedRefetch(before);

@@ -13,6 +13,7 @@ export function DayToggles({
   days,
   onChange,
   error,
+  describedById,
   disabled,
   firstRef,
 }: {
@@ -21,14 +22,18 @@ export function DayToggles({
   days: readonly Weekday[];
   onChange: (days: Weekday[]) => void;
   error?: string | undefined;
+  /** A note drawn elsewhere that is about these days too, such as the timing warning. */
+  describedById?: string | undefined;
   disabled?: boolean;
   /** The Monday button, so the form can move the focus here when no day is picked. */
   firstRef?: Ref<HTMLButtonElement>;
 }) {
   const toggle = (day: Weekday) =>
     onChange(days.includes(day) ? days.filter((d) => d !== day) : [...days, day]);
+  const notes = describedBy(id, { error });
+  const describedByIds = [describedById, notes['aria-describedby']].filter(Boolean).join(' ');
   return (
-    <fieldset {...describedBy(id, { error })}>
+    <fieldset {...notes} aria-describedby={describedByIds === '' ? undefined : describedByIds}>
       <legend className="mb-1 block text-sm font-medium">{label}</legend>
       <div className="grid grid-cols-7 gap-1.5">
         {WEEKDAYS.map(({ day, short, long }, index) => {

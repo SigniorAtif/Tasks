@@ -18,10 +18,11 @@ import {
   FormBanner,
   inputClass,
   SaveRow,
+  warningId,
 } from '../components/form-controls.tsx';
 import { ApiError, describeSaveError } from '../lib/api.ts';
 import { hasProblems, mergeProblems, NO_PROBLEMS } from '../lib/form-problems.ts';
-import { useHasHistory, useHiddenChangesNote, useSeriesChangeNotes } from '../lib/impact.ts';
+import { useHasHistory, useHiddenChangesWarning, useSeriesChangeWarnings } from '../lib/impact.ts';
 import {
   newId,
   useCreateGroup,
@@ -130,8 +131,8 @@ export function SeriesForm({
           today,
           groups.find((g) => g.id === values.groupId),
         );
-  const notes = useSeriesChangeNotes(rowPath, impactAsk(values, initial));
-  const hiddenByArchive = useHiddenChangesNote(rowPath, archiveOn, initial.untilDate);
+  const warnings = useSeriesChangeWarnings(rowPath, impactAsk(values, initial));
+  const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
   const hasHistory = useHasHistory(rowPath);
 
   const choices = selectableGroups(groups, today, series?.groupId);
@@ -352,6 +353,7 @@ export function SeriesForm({
         days={values.days}
         onChange={(days) => set('days', days)}
         error={errors.days}
+        describedById={warnings.timing === undefined ? undefined : warningId('series-interval')}
         firstRef={register('days')}
       />
 
@@ -360,7 +362,7 @@ export function SeriesForm({
         id="series-interval"
         label={LABELS.interval}
         error={errors.interval}
-        warning={notes.timing ?? ''}
+        warning={warnings.timing ?? ''}
       >
         <select
           id="series-interval"
@@ -368,7 +370,7 @@ export function SeriesForm({
           value={values.interval}
           onChange={(e) => set('interval', Number(e.target.value))}
           className={inputClass}
-          {...describedBy('series-interval', { error: errors.interval, warning: notes.timing })}
+          {...describedBy('series-interval', { error: errors.interval, warning: warnings.timing })}
         >
           {[1, 2, 3, 4].map((n) => (
             <option key={n} value={n}>
@@ -429,7 +431,7 @@ export function SeriesForm({
           id="series-start-date"
           label={LABELS.startDate}
           error={errors.startDate}
-          warning={notes.firstDay ?? ''}
+          warning={warnings.firstDay ?? ''}
         >
           <input
             id="series-start-date"
@@ -440,7 +442,7 @@ export function SeriesForm({
             className={inputClass}
             {...describedBy('series-start-date', {
               error: errors.startDate,
-              warning: notes.firstDay,
+              warning: warnings.firstDay,
             })}
           />
         </Field>
@@ -449,7 +451,7 @@ export function SeriesForm({
           label={LABELS.untilDate}
           hint={HINTS.untilDate}
           error={errors.untilDate}
-          warning={notes.lastDay ?? ''}
+          warning={warnings.lastDay ?? ''}
         >
           <input
             id="series-until-date"
@@ -462,7 +464,7 @@ export function SeriesForm({
             {...describedBy('series-until-date', {
               hint: HINTS.untilDate,
               error: errors.untilDate,
-              warning: notes.lastDay,
+              warning: warnings.lastDay,
             })}
           />
         </Field>
@@ -479,7 +481,7 @@ export function SeriesForm({
         <ArchiveSection
           what="class"
           day={archiveOn}
-          hiddenNote={hiddenByArchive}
+          hiddenWarning={hiddenByArchive}
           onArchive={() => void archive(archiveOn)}
           archiving={archiving}
           disabled={busy || !online}

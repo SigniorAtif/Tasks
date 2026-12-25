@@ -292,7 +292,6 @@ export type CreateSeries = z.input<typeof createSeriesSchema>;
 export type UpdateSeries = z.input<typeof updateSeriesSchema>;
 export type CalendarQuery = z.input<typeof calendarQuerySchema>;
 export type UpdateOccurrence = z.input<typeof updateOccurrenceSchema>;
-export type ImpactQuery = z.input<typeof impactQuerySchema>;
 
 /**
  * A series' impact question as the server reads it: the days as a list, the

@@ -45,7 +45,6 @@ export {
   colorTokenSchema,
   createGroupSchema,
   createSeriesSchema,
-  type ImpactQuery,
   ianaZoneSchema,
   impactQuerySchema,
   isoDateSchema,
