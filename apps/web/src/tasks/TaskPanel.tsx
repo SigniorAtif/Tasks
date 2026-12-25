@@ -1,8 +1,9 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import type { Task } from '@tasks/core';
 import { groupColor } from '../calendar/model/palette.ts';
 import { useServerMinute } from '../calendar/use-server-minute.ts';
-import { OfflineNote } from '../components/form-controls.tsx';
+import { neutralTone, OfflineNote, quietButton } from '../components/form-controls.tsx';
 import { describeError } from '../lib/api.ts';
 import { meQuery, projectsQuery, tasksQuery } from '../lib/queries.ts';
 import { useSyncStatus } from '../lib/use-sync-status.ts';
@@ -14,7 +15,7 @@ export const TASK_PANEL_ID = 'task-panel';
 const headingClass = 'px-1 text-sm font-semibold text-slate-600 dark:text-slate-400';
 
 /** The open tasks beside the week, on a wide screen. The same rows as on the Tasks screen. */
-export function TaskPanel() {
+export function TaskPanel({ onOpen }: { onOpen: (task: Task) => void }) {
   const me = useSuspenseQuery(meQuery);
   const tasks = useQuery(tasksQuery);
   const projects = useQuery(projectsQuery);
@@ -26,13 +27,30 @@ export function TaskPanel() {
     <aside
       id={TASK_PANEL_ID}
       aria-label="Tasks"
+      // Takes the focus when the row that opened a sheet is gone.
+      tabIndex={-1}
       // The space at the end lets the last row scroll clear of a toast.
-      className="flex w-72 shrink-0 flex-col gap-5 overflow-y-auto border-l border-slate-200 px-3 pt-3 pb-24 dark:border-slate-800"
+      className="flex w-72 shrink-0 flex-col gap-5 overflow-y-auto border-l outline-none border-slate-200 px-3 pt-3 pb-24 dark:border-slate-800"
     >
       {offline && <OfflineNote />}
       {error !== null && (
-        <p role="alert" className="text-sm">
+        <div role="alert" className="flex flex-col items-start gap-2 text-sm">
           {describeError(error).message}
+          <button
+            type="button"
+            onClick={() => {
+              void tasks.refetch();
+              void projects.refetch();
+            }}
+            className={`${quietButton} ${neutralTone}`}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+      {error === null && !(tasks.data && projects.data) && (
+        <p role="status" className="px-1 text-sm text-slate-600 dark:text-slate-400">
+          Loading your tasks…
         </p>
       )}
       {tasks.data &&
@@ -67,6 +85,7 @@ export function TaskPanel() {
               now={now}
               offline={offline}
               fixedOrder
+              onOpen={onOpen}
             />
           ),
         )}

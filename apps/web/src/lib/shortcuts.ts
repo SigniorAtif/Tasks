@@ -28,7 +28,18 @@ export function isShortcut(
   return !press.metaKey && (press.getModifierState('AltGraph') || !(press.ctrlKey || press.altKey));
 }
 
-const TYPING = 'input, textarea, select, [contenteditable]';
+/** Inputs where a letter goes nowhere, so a shortcut may still have it. */
+const NO_TEXT = ['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'];
+
+/** Whether a key pressed in this element is typing. In a `<select>` it picks an option. */
+export function takesText(element: {
+  tagName: string;
+  type?: string;
+  isContentEditable?: boolean;
+}): boolean {
+  if (element.tagName === 'INPUT') return !NO_TEXT.includes(element.type ?? 'text');
+  return ['TEXTAREA', 'SELECT'].includes(element.tagName) || element.isContentEditable === true;
+}
 
 /** Runs `onPress` when the key is pressed anywhere on the screen. `null` switches it off. */
 export function useShortcut(key: string, onPress: (() => void) | null): void {
@@ -40,7 +51,7 @@ export function useShortcut(key: string, onPress: (() => void) | null): void {
     const onKeyDown = (event: KeyboardEvent) => {
       const { target } = event;
       const state = {
-        typing: target instanceof Element && target.closest(TYPING) !== null,
+        typing: target instanceof HTMLElement && takesText(target),
         covered: document.querySelector('dialog[open]') !== null,
       };
       if (latest.current === null || !isShortcut(event, key, state)) return;

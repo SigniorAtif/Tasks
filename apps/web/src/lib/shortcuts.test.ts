@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isShortcut } from './shortcuts.ts';
+import { isShortcut, takesText } from './shortcuts.ts';
 
 const press = (over: Partial<KeyboardEvent> = {}, altGraph = false) => ({
   key: ']',
@@ -29,5 +29,20 @@ describe('isShortcut', () => {
   it('stays out of the way while typing and behind a sheet', () => {
     expect(isShortcut(press(), ']', { typing: true, covered: false })).toBe(false);
     expect(isShortcut(press(), ']', { typing: false, covered: true })).toBe(false);
+  });
+});
+
+describe('takesText', () => {
+  it('is true where a letter would be typed', () => {
+    expect(takesText({ tagName: 'INPUT', type: 'text' })).toBe(true);
+    expect(takesText({ tagName: 'INPUT', type: 'date' })).toBe(true);
+    expect(takesText({ tagName: 'TEXTAREA' })).toBe(true);
+    expect(takesText({ tagName: 'SELECT' })).toBe(true);
+    expect(takesText({ tagName: 'DIV', isContentEditable: true })).toBe(true);
+  });
+
+  it('is false on a box that was just ticked, and on a button', () => {
+    expect(takesText({ tagName: 'INPUT', type: 'checkbox' })).toBe(false);
+    expect(takesText({ tagName: 'BUTTON', type: 'button' })).toBe(false);
   });
 });

@@ -475,7 +475,7 @@ function DayStrip({
   );
 }
 
-/** A message over the grid: loading, empty, or failed. */
+/** A message over the grid: loading, empty, or failed. `z-10`: above the line for now. */
 function Notice({ role, children }: { role: 'status' | 'alert'; children: ReactNode }) {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-24 z-10 flex justify-center px-4">
