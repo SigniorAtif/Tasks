@@ -21,6 +21,7 @@ export function TaskList({
   profile,
   now,
   offline,
+  fixedOrder = false,
 }: {
   tasks: readonly Task[];
   /** What a screen reader calls the list. */
@@ -31,6 +32,8 @@ export function TaskList({
   /** The server's clock, in ms: decides what was closed today. */
   now: number;
   offline: boolean;
+  /** No Reorder, for a place with little room. */
+  fixedOrder?: boolean;
 }) {
   const toast = useToast();
   const updateTask = useUpdateTask();
@@ -96,10 +99,10 @@ export function TaskList({
 
   return (
     <div ref={lists} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-      {(heading || toggle) && (
+      {(heading || (toggle && !fixedOrder)) && (
         <div className="-mb-1 flex min-h-8 items-center justify-between">
           <div>{heading}</div>
-          {toggle}
+          {!fixedOrder && toggle}
         </div>
       )}
       {announcement}
