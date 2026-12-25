@@ -6,43 +6,26 @@ import {
   OFFLINE_NOTE_ID,
   quietButton,
 } from '../components/form-controls.tsx';
-import type { ChecklistChange } from './checklist.ts';
-
-/** What's typed in the checklist and not saved yet. The sheet keeps it, so it can warn. */
-export interface ChecklistDrafts {
-  /** The box for a new item. */
-  added: string;
-  /** Item id → its text as typed. */
-  renamed: Readonly<Record<string, string>>;
-}
-
-export const NO_DRAFTS: ChecklistDrafts = { added: '', renamed: {} };
-
-export const hasDrafts = (drafts: ChecklistDrafts): boolean =>
-  drafts.added.trim() !== '' || Object.keys(drafts.renamed).length > 0;
+import type { ChecklistSaver, SaverState } from './checklist-saver.ts';
 
 /**
  * The checklist in the task's sheet. Unlike the fields above it, it saves as you go: a tick at
- * once, a text on Enter or when you leave its box.
+ * once, an item's text on Enter or when you leave its box, and a new item on Enter or Add.
  */
 export function Checklist({
   items,
   drafts,
-  onDrafts,
-  onChange,
-  onSaveDrafts,
-  error,
+  saver,
+  onType,
+  saveOnLeave,
   offline,
 }: {
   items: readonly ChecklistItem[];
-  drafts: ChecklistDrafts;
-  onDrafts: (change: (drafts: ChecklistDrafts) => ChecklistDrafts) => void;
-  /** A tick or a removal: saved right away. */
-  onChange: (change: ChecklistChange) => void;
-  /** Saves what was typed: the changed texts, and with `withNew` the new item too. */
-  onSaveDrafts: (what: { withNew: boolean }) => void;
-  /** Why the last change wasn't saved. */
-  error: string | null;
+  /** What's typed and not saved yet. */
+  drafts: SaverState;
+  saver: ChecklistSaver;
+  onType: () => void;
+  saveOnLeave: boolean;
   offline: boolean;
 }) {
   const newItem = useRef<HTMLInputElement>(null);
@@ -52,7 +35,7 @@ export function Checklist({
   const onEnter = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    onSaveDrafts({ withNew: true });
+    saver.saveAll(items);
   };
 
   return (
@@ -66,7 +49,7 @@ export function Checklist({
                 type="checkbox"
                 checked={item.done}
                 disabled={offline}
-                onChange={() => onChange({ type: 'edit', id: item.id, done: !item.done })}
+                onChange={() => saver.change({ type: 'edit', id: item.id, done: !item.done })}
                 aria-label={item.text}
                 {...offlineNote}
                 className="size-5 shrink-0 accent-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
@@ -77,13 +60,11 @@ export function Checklist({
                 readOnly={offline}
                 {...offlineNote}
                 onChange={(event) => {
-                  const text = event.target.value;
-                  onDrafts((now) => ({ ...now, renamed: { ...now.renamed, [item.id]: text } }));
+                  saver.typeText(item.id, event.target.value);
+                  onType();
                 }}
                 onKeyDown={onEnter}
-                onBlur={() => {
-                  if (Object.keys(drafts.renamed).length > 0) onSaveDrafts({ withNew: false });
-                }}
+                onBlur={() => saveOnLeave && saver.saveTexts(items)}
                 maxLength={MAX_TASK_TITLE}
                 autoComplete="off"
                 className={`min-w-0 flex-1 rounded bg-transparent px-1 py-2 focus-visible:outline-2 focus-visible:outline-indigo-600 ${item.done ? 'text-slate-500 line-through dark:text-slate-400' : ''}`}
@@ -94,7 +75,7 @@ export function Checklist({
                 disabled={offline}
                 {...offlineNote}
                 onClick={() => {
-                  onChange({ type: 'remove', id: item.id });
+                  saver.change({ type: 'remove', id: item.id });
                   // The button goes away with its row.
                   newItem.current?.focus();
                 }}
@@ -116,6 +97,38 @@ export function Checklist({
           ))}
         </ul>
       )}
+      {drafts.failed.length > 0 && (
+        <ul aria-label="Not saved" className="flex flex-col">
+          {drafts.failed.map(({ id, text }) => (
+            <li key={id} className="flex items-center gap-2 text-sm">
+              <span className="min-w-0 flex-1 break-words">{text}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  saver.saveAll(items);
+                  newItem.current?.focus();
+                }}
+                disabled={offline}
+                {...offlineNote}
+                className={`${quietButton} ${neutralTone}`}
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                aria-label={`Discard ${text}`}
+                onClick={() => {
+                  saver.discard(id);
+                  newItem.current?.focus();
+                }}
+                className={`${quietButton} ${neutralTone}`}
+              >
+                Discard
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex gap-2">
         <input
           ref={newItem}
@@ -125,8 +138,8 @@ export function Checklist({
           readOnly={full || offline}
           {...offlineNote}
           onChange={(event) => {
-            const added = event.target.value;
-            onDrafts((now) => ({ ...now, added }));
+            saver.typeNew(event.target.value);
+            onType();
           }}
           onKeyDown={onEnter}
           maxLength={MAX_TASK_TITLE}
@@ -137,7 +150,7 @@ export function Checklist({
         <button
           type="button"
           onClick={() => {
-            onSaveDrafts({ withNew: true });
+            saver.saveAll(items);
             newItem.current?.focus();
           }}
           disabled={offline || drafts.added.trim() === ''}
@@ -148,7 +161,7 @@ export function Checklist({
         </button>
       </div>
       <p role="status" className="text-sm font-medium text-red-700 empty:hidden dark:text-red-400">
-        {error}
+        {drafts.error}
       </p>
     </fieldset>
   );

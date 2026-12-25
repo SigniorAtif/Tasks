@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { MAX_TASK_TITLE, type Task, type TaskStatus, taskRef } from '@tasks/core';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   belowSaveRow,
   dangerTone,
@@ -14,13 +14,14 @@ import {
   SaveRow,
 } from '../components/form-controls.tsx';
 import { Sheet } from '../components/Sheet.tsx';
-import { ApiError, describeError, describeSaveError } from '../lib/api.ts';
+import { ApiError, describeSaveError } from '../lib/api.ts';
 import { hasProblems } from '../lib/form-problems.ts';
 import { newId } from '../lib/mutations.ts';
 import { projectsQuery, tasksQuery } from '../lib/queries.ts';
 import { useFormProblems } from '../lib/use-form-problems.ts';
-import { Checklist, hasDrafts, NO_DRAFTS } from './Checklist.tsx';
-import type { ChecklistChange } from './checklist.ts';
+import { Checklist } from './Checklist.tsx';
+import { checklistProblem } from './checklist.ts';
+import { createChecklistSaver, hasUnsaved } from './checklist-saver.ts';
 import { useDeleteTask, useUpdateTask } from './task-changes.ts';
 import {
   checkTaskForm,
@@ -57,22 +58,29 @@ export function TaskSheet({
   const [initial] = useState(() => taskValues(task));
   const [values, setValues] = useState(initial);
   /** The user tried to close the sheet with something unsaved in it. */
-  const [leaving, setLeaving] = useState<{ halfDay: boolean } | null>(null);
+  const [leaving, setLeaving] = useState<{ halfDay: boolean; close: () => void } | null>(null);
   const projects = useQuery(projectsQuery);
   const dueDate = useRef<HTMLInputElement>(null);
   const { problems, failure, banner, register, reset, clearProblem, showProblems, showFailure } =
     useFormProblems<TaskField>(firstTaskProblem);
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
-  const busy = updateTask.isPending || deleteTask.isPending;
 
   // The checklist saves as you go, so it's shown as it is now and not as it was at the start.
   const tasks = useQuery(tasksQuery);
   const { checklist } = tasks.data?.tasks.find(({ id }) => id === task.id) ?? task;
   const changeChecklist = useUpdateTask();
-  const [drafts, setDrafts] = useState(NO_DRAFTS);
-  const [checklistError, setChecklistError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(0);
+  const [saver] = useState(() =>
+    createChecklistSaver({
+      send: (change) => changeChecklist.mutateAsync({ task, changes: {}, checklist: change }),
+      describe: checklistProblem,
+      newId,
+    }),
+  );
+  const drafts = useSyncExternalStore(saver.subscribe, saver.get);
+  // Between pressing Save and the form's own request there's the checklist's.
+  const [submitting, setSubmitting] = useState(false);
+  const busy = submitting || deleteTask.isPending;
   const disabled = busy || offline;
   const errors = problems.fields;
   const open = task.status === 'open';
@@ -95,9 +103,12 @@ export function TaskSheet({
       showProblems(found);
       return null;
     }
-    if (!(await saveDrafts({ withNew: true }))) return null;
     const changes = { ...taskChanges(values, initial), ...(status && { status }) };
+    setSubmitting(true);
     try {
+      saver.saveAll(checklist);
+      // If that failed, the checklist says why.
+      if (!(await saver.settled())) return null;
       if (Object.keys(changes).length === 0) return task;
       return await updateTask.mutateAsync({ task, changes });
     } catch (error) {
@@ -107,51 +118,9 @@ export function TaskSheet({
         showFailure(error);
       }
       return null;
-    }
-  }
-
-  /** Saves one change to the checklist. `false` if that failed; the sheet then says why. */
-  async function saveItem(change: ChecklistChange): Promise<boolean> {
-    setSaving((n) => n + 1);
-    try {
-      await changeChecklist.mutateAsync({ task, changes: {}, checklist: change });
-      setChecklistError(null);
-      return true;
-    } catch (error) {
-      setChecklistError(`The checklist wasn't saved. ${describeError(error).message}`);
-      return false;
     } finally {
-      setSaving((n) => n - 1);
+      setSubmitting(false);
     }
-  }
-
-  /**
-   * Saves what was typed in the checklist. What fails goes back in its box, unless something
-   * else was typed there in the meantime.
-   */
-  async function saveDrafts({ withNew }: { withNew: boolean }): Promise<boolean> {
-    if (offline) return !hasDrafts(drafts);
-    const { added, renamed } = drafts;
-    setDrafts((now) => (withNew ? NO_DRAFTS : { ...now, renamed: {} }));
-    const saves = Object.entries(renamed).map(async ([id, typed]) => {
-      const text = typed.trim();
-      const item = checklist.find((candidate) => candidate.id === id);
-      // Emptied or unchanged: it keeps its old text. Removing has its own button.
-      if (item === undefined || text === '' || text === item.text) return true;
-      const saved = await saveItem({ type: 'edit', id, text });
-      if (!saved) setDrafts((now) => ({ ...now, renamed: { [id]: typed, ...now.renamed } }));
-      return saved;
-    });
-    const text = added.trim();
-    if (withNew && text !== '') {
-      saves.push(
-        saveItem({ type: 'add', id: newId(), text }).then((saved) => {
-          if (!saved) setDrafts((now) => (now.added === '' ? { ...now, added } : now));
-          return saved;
-        }),
-      );
-    }
-    return (await Promise.all(saves)).every(Boolean);
   }
 
   async function remove(close: () => void) {
@@ -166,7 +135,13 @@ export function TaskSheet({
     onDeleted();
   }
 
-  const unsaved = saving > 0 || hasDrafts(drafts) || isEdited(values, initial);
+  const unsaved = hasUnsaved(drafts, checklist) || isEdited(values, initial);
+
+  // Closed while only the checklist was still on its way: close once it has arrived.
+  useEffect(() => {
+    if (leaving === null || leaving.halfDay || busy || unsaved || drafts.error !== null) return;
+    leaving.close();
+  }, [leaving, busy, unsaved, drafts.error]);
 
   return (
     <Sheet
@@ -179,10 +154,10 @@ export function TaskSheet({
         </p>
       }
       onClose={onClose}
-      mayClose={() => {
+      mayClose={(close) => {
         const halfDay = dueDateUnfinished();
         const lossless = !busy && !unsaved && !halfDay;
-        setLeaving(lossless ? null : { halfDay });
+        setLeaving(lossless ? null : { halfDay, close });
         return lossless;
       }}
     >
@@ -276,30 +251,27 @@ export function TaskSheet({
           <Checklist
             items={checklist}
             drafts={drafts}
-            onDrafts={(change) => {
-              setDrafts(change);
-              setLeaving(null);
-            }}
-            onChange={(change) => void saveItem(change)}
-            onSaveDrafts={(what) => void saveDrafts(what)}
-            error={checklistError}
+            saver={saver}
+            onType={() => setLeaving(null)}
+            // About to be discarded, maybe: leaving a box must not save it then.
+            saveOnLeave={leaving === null}
             offline={offline}
           />
           <div role="status">
             {leaving !== null && !busy && (unsaved || leaving.halfDay) && (
               <p className="flex items-center justify-between gap-3 text-sm">
-                {saving > 0 ? 'Still saving the checklist.' : "Your changes aren't saved."}
+                {drafts.saving > 0 ? 'Still saving the checklist.' : "Your changes aren't saved."}
                 <button
                   type="button"
                   onClick={close}
                   className={`${quietButton} ${neutralTone} shrink-0`}
                 >
-                  Discard them
+                  {drafts.saving > 0 ? 'Close anyway' : 'Discard them'}
                 </button>
               </p>
             )}
           </div>
-          <SaveRow saving={updateTask.isPending} disabled={disabled} offline={offline} />
+          <SaveRow saving={submitting} disabled={disabled} offline={offline} />
           <div className={`${belowSaveRow} grid grid-cols-2 gap-3`}>
             <button
               type="button"

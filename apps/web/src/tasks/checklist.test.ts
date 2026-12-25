@@ -1,6 +1,7 @@
 import type { ChecklistItem } from '@tasks/core';
 import { describe, expect, it } from 'vitest';
-import { changedChecklist, checklistProgress } from './checklist.ts';
+import { ApiError, NetworkError } from '../lib/api.ts';
+import { changedChecklist, checklistProblem, checklistProgress } from './checklist.ts';
 
 const items: ChecklistItem[] = [
   { id: 'a', text: 'Load the kiln', done: true },
@@ -32,4 +33,20 @@ describe('changedChecklist', () => {
 it('says how many are ticked', () => {
   expect(checklistProgress([])).toBeNull();
   expect(checklistProgress(items)).toBe('1 of 2 ticked');
+});
+
+describe('checklistProblem', () => {
+  it("gives the server's own reason when it refused", () => {
+    const error = new ApiError({
+      status: 422,
+      code: 'validation_failed',
+      title: 'Invalid',
+      errors: [{ path: 'text', message: 'a checklist holds up to 100 items' }],
+    });
+    expect(checklistProblem(error)).toBe('Not saved: a checklist holds up to 100 items.');
+  });
+
+  it('says what else went wrong', () => {
+    expect(checklistProblem(new NetworkError())).toMatch(/^Not saved: couldn't reach the server/);
+  });
 });
