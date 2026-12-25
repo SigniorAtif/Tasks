@@ -27,7 +27,7 @@ async function insertUser(email: string) {
 }
 
 describe('the first migration', () => {
-  it('creates the four auth tables, profile and the calendar tables', async () => {
+  it('creates the four auth tables, profile, the calendar tables and the task tables', async () => {
     const { rows } = await testPool.query<{ tablename: string }>(
       `select tablename from pg_tables where schemaname = 'public' order by tablename`,
     );
@@ -42,6 +42,8 @@ describe('the first migration', () => {
       'profile',
       'schedule_group',
       'series',
+      'task',
+      'task_counter',
     ]);
   });
 
@@ -251,6 +253,8 @@ describe('row-level security on the calendar tables', () => {
       { relname: 'occurrence_override', on: true, forced: true },
       { relname: 'schedule_group', on: true, forced: true },
       { relname: 'series', on: true, forced: true },
+      { relname: 'task', on: true, forced: true },
+      { relname: 'task_counter', on: true, forced: true },
     ]);
   });
 

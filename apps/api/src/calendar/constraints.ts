@@ -43,6 +43,7 @@ const CHECKS: Record<string, FieldProblem[]> = {
     { path: 'colorToken', message: 'is needed for a class in no group' },
     { path: 'groupId', message: 'can only be empty together with a colour' },
   ],
+  task_title_length: [{ path: 'title', message: 'must be 1 to 300 characters' }],
   series_duration_min: [{ path: 'durationMin', message: 'must be from 1 to 1440 minutes' }],
 };
 
