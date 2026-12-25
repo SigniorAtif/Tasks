@@ -71,6 +71,10 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 9. The eighth slice: [[Usage counts]]: how the app measures itself, and why the counting sits inside the change it counts.
 10. The ninth slice: [[The API's own login]]: why the API can no longer drop a table, how a password reaches Postgres without touching git, and why it refuses to start with too much power.
 
+## Path 6: v1.0, tasks and projects
+
+1. [[Task and project choices]] (a decision): Misc, projects, checklists, the three states, the trash, numbers like T-42, and what waits for later. Read it before any of the code.
+
 ## Foundations, in order (bottom-up)
 
 Subject by subject. Inside each subject, each note builds on the ones above it. Subjects 1–4 are what the backend needs; 5–8 can wait until you meet them.

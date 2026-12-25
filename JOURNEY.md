@@ -163,7 +163,25 @@ Format: what was decided → why → alternatives considered.
   - The server counts events inside the change they count. The phone reports only opens and wrong classes, and an open that starts and ends offline isn't counted.
   - The API logs in to Postgres as `tasks_api`, which can only read and write rows. Migrations use the owner's login, which the running API never holds.
   - Node 26, the long-term support release since 2026-10-28, replaces Node 24.
-- **Status:** decided 2026-11-07, built 2026-12-25 in stacked pull requests, not merged yet.
+- **Status:** decided 2026-11-07, built and merged 2026-12-25.
+
+### ADR v1.0 · Tasks and projects (2026-12-25)
+- **Decision:** the brainstorm's v1 defaults, checked against what v0.3 and v0.3b turned out to be. Not grilled with me question by question: I asked for the recommended answers to be taken, so any of them can still change once I've used it. The words are in `CONTEXT.md`.
+  - **A task lives in one project, or in Misc.** Misc is simply "no project", like a class in no group. A task has a title, and optionally notes, a due day and an estimate. It's open, done or dropped.
+  - **Every task has a number** (`T-42`), counted per user and never reused, so a commit message can point at it later.
+  - **Depth stops at a checklist** (D-037). Checklist items have a text and a tick, nothing else: no due day, estimate, timer or number.
+  - **A project** has a name, a colour from the ten group colours, and an order. Two active projects can't share a name, whatever the capitals. Archiving hides a project and its tasks and changes nothing in them; an archived project can be brought back.
+  - **Done stays in sight for the day.** A finished task is struck through where it was, then folds under "Done" the next day, and leaves the list after seven days. It's never erased by that. The project keeps counting it.
+  - **Due days carry no guilt** (D-082). "Due Fri 8 Jan" reads the same before and after that day: no red, no "overdue", no counts on the tab.
+  - **Delete is a trash.** A deleted task or project can be undone from the toast and restored from "Recently deleted" for 30 days. A project takes its tasks along and brings exactly those back. After 30 days the rows go for good, cleaned up the next time I delete something, so no scheduled job is needed.
+  - **Order is by hand,** with Move up and Move down. New tasks go to the end. The server works out the sort key; the app only says which task it goes after.
+  - **Two sections.** Calendar and Tasks are tabs at the bottom on a phone and a rail on the left on a desktop. Dump joins them when it exists. The app still opens on the calendar, and from 1024 px the open tasks dock beside it.
+  - **Adding is one line of text.** Enter adds the task and keeps the box ready for the next one. `@name` picks a project and `~30m` sets an estimate, shown as chips before saving. Dates in words wait for v2's parser (D-085).
+  - **Offline:** tasks can be read, not changed (D-048), and the controls say so.
+- **Why:** the plan was written before the calendar existed, and it still fits: Misc is the same idea as "No group", and the row-level security, client ids and retries carry over unchanged. The trash is new. Classes are deleted for good after typing a name, because a semester is one careful decision, but a task gets deleted with a flick, and an Undo costs less than a question.
+- **Alternatives considered:** real subtasks with their own timers (recursive totals, unclear drags); numbers per project like `DSA-7` (they change meaning when a task moves); a due time as well as a day (nothing uses it before the scheduler in v2); a priority field (the order already says it); dragging to reorder (v1.1 brings a drag library, and up and down work with a keyboard and a thumb today); an offline queue for tasks (D-047's sync, not a small addition).
+- **Left for later milestones:** planning a task on the calendar (v1.1), the timer and frozen estimates (v1.2), tasks made from a thought (v1.3), and the nightly export (D-097), which needs the server.
+- **Status:** decided 2026-12-25, not built yet.
 
 ---
 
