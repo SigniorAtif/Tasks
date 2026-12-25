@@ -105,7 +105,8 @@ flowchart TD
 
    *From `.github/workflows/ci.yml` (shortened):*
    ```sh
-          docker run --rm --network host "${vars[@]}" tasks:ci node apps/api/src/db/migrate.ts
+          docker run --rm --network host -e DATABASE_URL -e MIGRATION_DATABASE_URL tasks:ci node apps/api/src/db/migrate.ts
+          # …
           docker run -d --name api --network host "${vars[@]}" tasks:ci
           sha=""
           for _ in $(seq 30); do
@@ -121,6 +122,7 @@ flowchart TD
           test "$sha" = "$GITHUB_SHA"
    ```
 
+   - Migrating gets both database logins; the API gets only its own ([[The API's own login]]). The left-out lines start the API once with the owner's login and check that it refuses.
    - The loop tries `/healthz` up to 30 times, a second apart. `curl -f` fails on an error status, so only a real answer gets past the `if`.
    - `jq -r .sha` pulls one field out of the JSON answer.
    - The last line is the verdict. `test` exits non-zero when the two differ, which turns the step, and the PR's check, red. `docker logs api` runs first, so a failure shows why.

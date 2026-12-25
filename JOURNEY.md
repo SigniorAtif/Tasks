@@ -185,7 +185,7 @@ Format: what was decided → why → alternatives considered.
 | No free LLM via ChatGPT | Addressed | Algorithmic-first; provider interface; free-tier / BYO-key options |
 | Mobile capture speed (widgets, share sheet are native-only) | **Open** | PWA first; native wrapper later if needed |
 | Timetable formats vary wildly | Parked | Support KIIT format first if built |
-| The API's database login is a superuser, so RLS stops forgotten filters but not arbitrary SQL | **Open** | A separate non-superuser login for the API before a second real person signs in |
+| The API's database login is a superuser, so RLS stops forgotten filters but not arbitrary SQL | Addressed | v0.3b: the API has its own login, `tasks_api`, which can only read and write rows. In production it refuses to start with a stronger one |
 | Two devices change the same class while one is offline: the last change to reach the server wins, and the other is silently lost | Accepted | One user, and both devices offline at once is rare. Version checks belong to the full sync D-047 postpones (ADR v0.3) |
 
 ---

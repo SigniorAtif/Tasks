@@ -330,10 +330,11 @@ Every technical term used in this vault and the code: one line each, plus the no
 | strict mode | Our TypeScript setting that, among other things, forbids `null` where a value is expected | [[TypeScript essentials]] |
 | structured clone | The browser's built-in deep copy, used to store values in IndexedDB | [[IndexedDB and offline storage]] |
 | `superRefine` (zod) | A check over a whole object that can blame any field, or several; ours: `byDay` and `interval` must come together | [[Series change warnings]] |
-| superuser | A Postgres role that skips every permission check and RLS; our `tasks` login is one | [[Roles and privileges]] |
+| superuser | A Postgres role that skips every permission check and RLS; our `tasks` login is one, and the API no longer uses it | [[Roles and privileges]] |
 | sweep (clash check) | Sort the expanded occurrences by start and walk through once, noting every pair that overlaps; how clashes are found | [[Swap, days off and series choices]], [[Interval partitioning]] |
 | sync badge | The "offline · last synced 2:02 PM" pill: the screen shows saved answers, last confirmed at that time; since v0.3 it also counts waiting changes | [[Offline reads]], [[Offline cancels]] |
 | TanStack Query | The app's cache of server data; refetches and stores answers | [[Server state and caching]] |
+| `tasks_api` | The login the API uses: reads and writes rows, owns nothing, and reaches the calendar tables only by switching to `tasks_app` | [[The API's own login]] |
 | `tasks_app` | The non-owner, non-superuser role each API request switches into, so RLS applies | [[Row-level security in our database]], [[Roles and privileges]] |
 | `tasks_e2e` | The end-to-end test's own database, emptied before every run | [[End-to-end test]] |
 | TCP | The reliable connection under HTTP: bytes arrive complete and in order | [[HTTP basics]] |

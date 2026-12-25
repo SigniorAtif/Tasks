@@ -34,11 +34,15 @@ The second style is called **failing fast**. In our app it's the last step of re
 
 *From `apps/api/src/env.ts`:*
 ```ts
-export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
-  const result = parseEnv(source);
+export const loadEnv = (): Env => envOrExit(parseEnv(process.env), "The API can't start");
+```
+
+*From `apps/api/src/env.ts`:*
+```ts
+function envOrExit<T>(result: EnvResult<T>, failure: string): T {
   if (!result.ok) {
     console.error(
-      `The API can't start: some environment variables are wrong (see .env.example).\n${result.problems
+      `${failure}: some environment variables are wrong (see .env.example).\n${result.problems
         .map((problem) => `  - ${problem}`)
         .join('\n')}`,
     );
@@ -51,7 +55,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
 What to notice:
 - `process.exit(1)` stops the program on the spot. Exit code 1 means "failed", and that's what makes a deploy or `docker compose` notice.
 - It prints *every* problem, one per line (`.map(...)` turns each into `  - DATABASE_URL: is required in production`), so you fix them all in one go instead of one per restart.
-- `source = process.env` is a default value: `main.ts` calls `loadEnv()` with nothing, and this is the one place in the server's code (test helpers aside) that touches `process.env`.
+- `loadEnv` and its twin for the migrate script, `loadMigrationEnv`, are the only places in the server's code (test helpers aside) that touch `process.env`. There are two because each program is given only what it needs: the migrate script never sees the Google secret, and the API never sees the owner's database login ([[The API's own login]]).
 
 Rules in our schema:
 - An empty value (`PORT=`) counts as unset.

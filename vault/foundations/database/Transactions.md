@@ -131,7 +131,7 @@ In our app, every request that touches the v0.2 tables (groups, series, override
 ```ts
   return db.transaction(async (tx) => {
     // `true` = local: both settings end with this transaction, so the pooled
-    // connection goes back to the pool as the owner again, naming nobody.
+    // connection goes back to the pool as the plain login, naming nobody.
     await tx.execute(sql`select set_config('app.user_id', ${userId}, true)`);
     await tx.execute(sql`set local role tasks_app`);
     return fn({ tx, userId } as UserScope);

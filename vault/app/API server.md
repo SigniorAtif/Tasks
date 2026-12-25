@@ -187,8 +187,8 @@ export const TEST_NOW = new Date('2026-10-12T04:30:00.000Z');
   const app = createApp({
     env,
     logger: logs.logger,
-    pool: testPool,
-    db: testDb,
+    pool: apiPool,
+    db: apiDb,
     auth,
     now: () => TEST_NOW,
   });
