@@ -34,6 +34,7 @@ import {
   time,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -423,6 +424,31 @@ export const appEvents = pgTable(
 // Tasks (v1.0). Row-level security as for the calendar: migration 0011.
 // ---------------------------------------------------------------------------
 
+/** A named, coloured set of tasks. */
+export const project = pgTable(
+  'project',
+  {
+    id: id(),
+    userId: ownerId(),
+    name: text('name').notNull(),
+    colorToken: text('color_token').$type<ColorToken>().notNull().default(DEFAULT_COLOR_TOKEN),
+    sortKey: sortKey('sort_key').notNull(),
+    archivedAt: instant('archived_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt().$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // The target of the composite foreign key from `task`.
+    unique('project_user_id_id_unique').on(table.userId, table.id),
+    // Only among active ones: an old project keeps its name without blocking it.
+    uniqueIndex('project_active_name_unique')
+      .on(table.userId, sql`lower(${table.name})`)
+      .where(sql`${table.archivedAt} is null`),
+    check('project_name_length', sql`char_length(${table.name}) between 1 and 80`),
+    check('project_color_token', sql`${table.colorToken} in (${sqlList(COLOR_TOKENS)})`),
+  ],
+);
+
 /** One thing to do. */
 export const task = pgTable(
   'task',
@@ -431,6 +457,8 @@ export const task = pgTable(
     userId: ownerId(),
     /** `T-42`: from `task_counter`, never reused. */
     ref: integer('ref').notNull(),
+    /** `null` = in Misc. */
+    projectId: uuid('project_id'),
     title: text('title').notNull(),
     status: text('status', { enum: TASK_STATUSES }).notNull().default('open'),
     closedAt: instant('closed_at'),
@@ -445,6 +473,13 @@ export const task = pgTable(
       'task_title_length',
       sql`char_length(${table.title}) between 1 and ${sql.raw(String(MAX_TASK_TITLE))}`,
     ),
+    // With the user in it, a task can only be in a project of the same user.
+    foreignKey({
+      name: 'task_project_fk',
+      columns: [table.userId, table.projectId],
+      foreignColumns: [project.userId, project.id],
+    }).onDelete('cascade'),
+    index('task_user_id_project_id_idx').on(table.userId, table.projectId),
     check('task_status', sql`${table.status} in (${sqlList(TASK_STATUSES)})`),
     // Closed exactly when there's a time it was closed at.
     check('task_closed_at', sql`(${table.status} = 'open') = (${table.closedAt} is null)`),

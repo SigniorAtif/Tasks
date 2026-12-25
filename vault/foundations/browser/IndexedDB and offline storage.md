@@ -54,8 +54,8 @@ In our app, the persister and its two guards:
 ```ts
 import { del, get, set } from 'idb-keyval';
 // …
-// v0.3b.3: an occurrence carries the start of its note instead of all of it.
-export const CACHE_BUSTER = 'v0.3b.3';
+// v1.0: a task says which project it's in.
+export const CACHE_BUSTER = 'v1.0';
 // …
 export const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 // …

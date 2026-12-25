@@ -10,17 +10,24 @@ import { forgetUnsaved, useCreateTask, useUnsavedTasks } from './task-changes.ts
  * One line of text and Enter. The box empties at once and stays ready for the next task; what
  * was typed waits above it until the server has it, and stays there if saving failed.
  */
-export function AddTask({ offline }: { offline: boolean }) {
+export function AddTask({
+  projectId,
+  offline,
+}: {
+  /** Where new tasks go. `null` = Misc. */
+  projectId: string | null;
+  offline: boolean;
+}) {
   const [title, setTitle] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const createTask = useCreateTask();
-  const unsaved = useUnsavedTasks();
+  const unsaved = useUnsavedTasks().filter(({ input: task }) => task.projectId === projectId);
 
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (title.trim() === '' || offline) return;
-    createTask.mutate({ id: newId(), title: title.trim() });
+    createTask.mutate({ id: newId(), title: title.trim(), projectId });
     setTitle('');
     input.current?.focus();
   };

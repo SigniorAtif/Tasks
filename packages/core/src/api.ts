@@ -10,7 +10,7 @@
 // ADR v0.3b let `groupId` be `null` and gave the rule a kind with no `interval`.
 
 import type { Clash } from './recurrence/clash.ts';
-import type { Task } from './tasks.ts';
+import type { Project, Task } from './tasks.ts';
 import type {
   DayException,
   IanaZone,
@@ -55,6 +55,8 @@ export const paths = {
   extras: '/api/v1/extras',
   /** `GET` lists (`TaskList`), `POST` creates; `PATCH /api/v1/tasks/:id` changes one. */
   tasks: '/api/v1/tasks',
+  /** Same shape as `tasks`: `GET` lists (`ProjectList`), `POST` creates, `PATCH …/:id` changes. */
+  projects: '/api/v1/projects',
   /** `POST` records that the app was opened, or that a class looks wrong. */
   events: '/api/v1/events',
   /**
@@ -125,6 +127,11 @@ export interface GroupList {
  */
 export interface TaskList {
   tasks: Task[];
+}
+
+/** `GET /api/v1/projects`: every project, archived ones too, in the user's own order. */
+export interface ProjectList {
+  projects: Project[];
 }
 
 /** `GET /api/v1/series`: every series, in every group and in none, by title. */

@@ -9,6 +9,7 @@ import { toInstant } from '../calendar/rows.ts';
 import { task, taskCounter } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
 import { alreadyCreated, type Created, guardedWrite } from '../db/writes.ts';
+import { lockLists } from './lock.ts';
 
 export type NewTask = z.output<typeof createTaskSchema>;
 export type TaskChanges = z.output<typeof updateTaskSchema>;
@@ -20,6 +21,7 @@ function toTask(row: TaskRow): Task {
   return {
     id: row.id,
     ref: row.ref,
+    projectId: row.projectId,
     title: row.title,
     status: row.status,
     closedAt: toInstant(row.closedAt),
@@ -47,25 +49,9 @@ export async function findTask(scope: UserScope, id: string): Promise<Task | und
 }
 
 /**
- * Locks the user's counter row until the transaction ends, making it first if needed, and
- * returns the last number given out. Whoever comes second waits here, then sees everything
- * the first one did: two new tasks never share a number or a place in the list.
+ * The sort key after every task of the user's, in any project, closed ones too. What comes
+ * after everything also comes last in its own list, so the lists need no keys of their own.
  */
-async function lockCounter(scope: UserScope): Promise<number> {
-  const [row] = await scope.tx
-    .insert(taskCounter)
-    .values({ userId: scope.userId })
-    // Changing nothing still takes the lock; `do nothing` wouldn't.
-    .onConflictDoUpdate({
-      target: taskCounter.userId,
-      set: { lastRef: sql`${taskCounter.lastRef}` },
-    })
-    .returning();
-  if (!row) throw new Error(`no task counter for user ${scope.userId}`);
-  return row.lastRef;
-}
-
-/** The sort key after every task of the user's, closed ones too. */
 async function keyAtEnd(scope: UserScope): Promise<string> {
   const [row] = await scope.tx
     .select({ last: max(task.sortKey) })
@@ -76,7 +62,7 @@ async function keyAtEnd(scope: UserScope): Promise<string> {
 
 /** Adds an open task at the end, or finds the one an earlier try with this id made. */
 export async function createTask(scope: UserScope, input: NewTask): Promise<Created<Task>> {
-  const lastRef = await lockCounter(scope);
+  const lastRef = await lockLists(scope);
   // Looked up under the lock: a retry sent while the first try was still running finds the
   // task it made, and uses up no number.
   const existing = await findTask(scope, input.id);
@@ -100,15 +86,24 @@ export async function createTask(scope: UserScope, input: NewTask): Promise<Crea
   return { row: toTask(row), created: true };
 }
 
+/** The columns that put a task at the end of another list. Nothing for the list it's in. */
+async function placedIn(scope: UserScope, id: string, projectId: string | null) {
+  await lockLists(scope);
+  const current = await findTask(scope, id);
+  if (!current || current.projectId === projectId) return {};
+  return { projectId, sortKey: await keyAtEnd(scope) };
+}
+
 /** Applies the changes and returns the task as it is now; `undefined` if there's none. */
 export async function updateTask(
   scope: UserScope,
   id: string,
-  { status, ...fields }: TaskChanges,
+  { status, projectId, ...fields }: TaskChanges,
   now: Date,
 ): Promise<Task | undefined> {
   const set = {
     ...fields,
+    ...(projectId !== undefined && (await placedIn(scope, id, projectId))),
     ...(status !== undefined && {
       status,
       closedAt:
@@ -119,7 +114,7 @@ export async function updateTask(
     }),
   };
   if (Object.keys(set).length === 0) return findTask(scope, id);
-  const [row] = await guardedWrite(Object.keys(fields), () =>
+  const [row] = await guardedWrite(['projectId', ...Object.keys(fields)], () =>
     scope.tx.update(task).set(set).where(mine(scope, id)).returning(),
   );
   return row && toTask(row);

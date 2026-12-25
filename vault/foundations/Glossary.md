@@ -192,6 +192,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | layer (image) | A cached snapshot of the files one Dockerfile step changed | [[Containers and images]] |
 | leader election | Choosing one tab (or one server) to do a job the others must not do at the same time | [[Web Locks and BroadcastChannel]] |
 | least privilege | Give each part only the permissions its job needs, so a bug can do only that much damage | [[Roles and privileges]] |
+| left join | Joins two tables and keeps the left row even if nothing on the right matches, like a project with no tasks | [[Projects]] |
 | linter / formatter | Finds suspicious code / rewrites layout consistently | [[Tooling choices]] |
 | literal type | A type that is one exact value, like `'not_held'` | [[TypeScript essentials]] |
 | Live region | An element (`role="status"`) whose new text screen readers announce; it must be in the page before the text arrives | [[Dialogs and toasts]] |
@@ -248,6 +249,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 |---|---|---|
 | parameter (`$1`) | A value sent separately from the SQL text, which makes SQL injection impossible | [[Postgres and SQL basics]] |
 | parse, don't validate | Turn unknown input into a typed value or a list of errors, instead of a yes/no check | [[Validating input with schemas]] |
+| partial index | An index over only some rows, chosen with `where`. Ours keeps project names unique among the ones that aren't archived | [[Projects]] |
 | `Partial<T>` / `Record<K, V>` | TypeScript helpers: every field of T optional / an object with a V for each key in K | [[Shared form pieces]] |
 | `PATCH` vs `PUT` | Change the fields I send / replace the whole thing; our edits use `PATCH` | [[REST resources and CRUD]] |
 | paused (mutation) | A pending mutation that's waiting instead of sending: the browser says offline, or it isn't its turn in its scope | [[Mutations and offline queues]] |

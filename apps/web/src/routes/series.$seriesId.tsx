@@ -2,7 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { chainOf, lastPiece } from '@tasks/core';
 import { useState } from 'react';
-import { type BackTo, backFrom, GoneScreen, ScreenFrame } from '../components/ScreenFrame.tsx';
+import { backFrom, type ClassBackTo, GoneScreen, ScreenFrame } from '../components/ScreenFrame.tsx';
 import { isUnauthenticated } from '../lib/api.ts';
 import { groupsQuery, meQuery, seriesListQuery } from '../lib/queries.ts';
 import { requireSession } from '../lib/require-session.ts';
@@ -35,7 +35,7 @@ function EditSeriesRoute() {
   return <EditSeriesScreen key={seriesId} seriesId={seriesId} back={backFrom(from)} />;
 }
 
-function EditSeriesScreen({ seriesId, back }: { seriesId: string; back: BackTo }) {
+function EditSeriesScreen({ seriesId, back }: { seriesId: string; back: ClassBackTo }) {
   const me = useSuspenseQuery(meQuery);
   const list = useSuspenseQuery(seriesListQuery);
   const groups = useSuspenseQuery(groupsQuery);

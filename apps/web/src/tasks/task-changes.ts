@@ -11,7 +11,7 @@ import {
 } from '@tanstack/react-query';
 import { type CreateTask, paths, type Task, type TaskList, type UpdateTask } from '@tasks/core';
 import { apiSend } from '../lib/api.ts';
-import { tasksQuery } from '../lib/queries.ts';
+import { projectsQuery, tasksQuery } from '../lib/queries.ts';
 
 /** Every write to tasks has this key, so the last one to finish can be told apart. */
 const TASK_WRITE = ['task-write'];
@@ -50,6 +50,8 @@ const isLastWrite = (queryClient: QueryClient) =>
 function refetchAfterLast(queryClient: QueryClient) {
   if (!isLastWrite(queryClient)) return;
   void queryClient.invalidateQueries({ queryKey: tasksQuery.queryKey });
+  // They count their tasks.
+  void queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey });
 }
 
 // The options apart from the hooks, so tests can run them without React.
@@ -90,7 +92,7 @@ export function changedTask({ task, changes }: TaskChange, now: number): Task {
   const { status = task.status } = changes;
   const closedAt =
     status === task.status ? task.closedAt : status === 'open' ? null : new Date(now).toISOString();
-  return { ...task, title: changes.title ?? task.title, status, closedAt };
+  return { ...task, ...changes, status, closedAt };
 }
 
 export function updateTaskOptions(queryClient: QueryClient) {

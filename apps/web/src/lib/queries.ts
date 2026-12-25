@@ -11,6 +11,7 @@ import {
   type Healthz,
   type Me,
   type OccurrenceNote,
+  type ProjectList,
   paths,
   type SeriesList,
   type TaskList,
@@ -59,6 +60,12 @@ export const daysOffQuery = queryOptions({
 export const tasksQuery = queryOptions({
   queryKey: ['tasks'],
   queryFn: ({ signal }) => apiGet<TaskList>(paths.tasks, { signal }),
+});
+
+/** Every project, archived ones too, with its tasks counted. */
+export const projectsQuery = queryOptions({
+  queryKey: ['projects'],
+  queryFn: ({ signal }) => apiGet<ProjectList>(paths.projects, { signal }),
 });
 
 /** The whole note of one occurrence, for its sheet. The calendar only carries the start of it. */

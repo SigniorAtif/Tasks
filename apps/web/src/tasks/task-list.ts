@@ -3,6 +3,10 @@
 import type { Profile, Task } from '@tasks/core';
 import { todayFor } from '../lib/time.ts';
 
+/** The tasks of one project, or of Misc (`null`). */
+export const tasksIn = (tasks: readonly Task[], projectId: string | null): Task[] =>
+  tasks.filter((task) => task.projectId === projectId);
+
 export interface TaskSections {
   /** What's in the list: the open ones, and those closed today, struck through in place. */
   shown: Task[];

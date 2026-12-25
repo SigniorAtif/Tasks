@@ -45,6 +45,8 @@ const CHECKS: Record<string, FieldProblem[]> = {
     { path: 'groupId', message: 'can only be empty together with a colour' },
   ],
   task_title_length: [{ path: 'title', message: `must be 1 to ${MAX_TASK_TITLE} characters` }],
+  project_name_length: [{ path: 'name', message: 'must be 1 to 80 characters' }],
+  project_color_token: [{ path: 'colorToken', message: 'must be one of the palette colours' }],
   series_duration_min: [{ path: 'durationMin', message: 'must be from 1 to 1440 minutes' }],
 };
 
@@ -55,6 +57,12 @@ const CHECKS: Record<string, FieldProblem[]> = {
  */
 const FOREIGN_KEYS: Record<string, FieldProblem> = {
   series_group_fk: { path: 'groupId', message: 'must be one of your groups' },
+  task_project_fk: { path: 'projectId', message: 'must be one of your projects' },
+};
+
+/** UNIQUE index → the field to name. */
+const UNIQUES: Record<string, FieldProblem> = {
+  project_active_name_unique: { path: 'name', message: 'is already used by another project' },
 };
 
 /**
@@ -73,6 +81,10 @@ export function rejectedWrite(error: unknown, sent: readonly string[]): AppError
     problem = sides.find((side) => sent.includes(side.path)) ?? sides[0];
   } else if (pg.code === SQLSTATE.foreignKeyViolation) {
     problem = FOREIGN_KEYS[pg.constraint];
+  } else if (pg.code === SQLSTATE.uniqueViolation) {
+    problem = UNIQUES[pg.constraint];
+    // Any other clash (an id, a task number) isn't a field to correct: a 500.
+    if (!problem) return undefined;
   } else {
     return undefined;
   }

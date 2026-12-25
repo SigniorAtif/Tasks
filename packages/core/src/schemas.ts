@@ -509,13 +509,34 @@ export type SeriesImpactQuery = z.output<typeof seriesImpactQuerySchema>;
 export const createTaskSchema = z.object({
   id: newIdSchema,
   title: text(MAX_TASK_TITLE),
+  /** `null` = Misc. */
+  projectId: idSchema.nullable().default(null),
 });
 export type CreateTask = z.input<typeof createTaskSchema>;
 
 /** `PATCH /api/v1/tasks/:id`: only the fields that change. */
 export const updateTaskSchema = z.object({
   title: text(MAX_TASK_TITLE).optional(),
+  /** Another project, or `null` for Misc. The task goes to the end of its new list. */
+  projectId: idSchema.nullable().optional(),
   /** Setting the status it already has changes nothing, the closing time included. */
   status: z.enum(TASK_STATUSES).optional(),
 });
 export type UpdateTask = z.input<typeof updateTaskSchema>;
+
+/** `POST /api/v1/projects`. The project goes to the end of the list. */
+export const createProjectSchema = z.object({
+  id: newIdSchema,
+  name: text(80),
+  colorToken: colorTokenSchema.default(DEFAULT_COLOR_TOKEN),
+});
+export type CreateProject = z.input<typeof createProjectSchema>;
+
+/** `PATCH /api/v1/projects/:id`: only the fields that change. */
+export const updateProjectSchema = z.object({
+  name: text(80).optional(),
+  colorToken: colorTokenSchema.optional(),
+  /** `false` brings it back. Setting what it already is changes nothing. */
+  archived: z.boolean().optional(),
+});
+export type UpdateProject = z.input<typeof updateProjectSchema>;

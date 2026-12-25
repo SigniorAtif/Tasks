@@ -9,7 +9,14 @@ const uuid = z.uuid();
  * What a 404 names. An occurrence isn't a row (D-021): it's named by its series id
  * and original date.
  */
-type ResourceKind = 'group' | 'series' | 'occurrence' | 'extra class' | 'day off' | 'task';
+type ResourceKind =
+  | 'group'
+  | 'series'
+  | 'occurrence'
+  | 'extra class'
+  | 'day off'
+  | 'task'
+  | 'project';
 
 /**
  * Returns the id if it's a UUID. Anything else is a 404, the same answer as a
