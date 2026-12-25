@@ -1,11 +1,12 @@
 import { type Profile, type Task, taskRef } from '@tasks/core';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { OFFLINE_NOTE_ID } from '../components/form-controls.tsx';
 import { rowsClass } from '../components/rows.tsx';
 import { useToast } from '../components/toast-context.ts';
 import { describeError } from '../lib/api.ts';
+import { useReorder } from './Reorder.tsx';
 import { TaskSheet } from './TaskSheet.tsx';
-import { type TaskChange, useRestoreTask, useUpdateTask } from './task-changes.ts';
+import { type TaskChange, useMove, useRestoreTask, useUpdateTask } from './task-changes.ts';
 import { taskSections, taskSummary } from './task-list.ts';
 import { restoreProblem } from './trash.ts';
 
@@ -16,6 +17,7 @@ import { restoreProblem } from './trash.ts';
 export function TaskList({
   tasks,
   label,
+  heading,
   profile,
   now,
   offline,
@@ -23,6 +25,8 @@ export function TaskList({
   tasks: readonly Task[];
   /** What a screen reader calls the list. */
   label: string;
+  /** Shown above the list, beside Reorder. */
+  heading?: ReactNode;
   profile: Profile;
   /** The server's clock, in ms: decides what was closed today. */
   now: number;
@@ -31,6 +35,7 @@ export function TaskList({
   const toast = useToast();
   const updateTask = useUpdateTask();
   const restoreTask = useRestoreTask();
+  const moveTask = useMove('tasks');
   // The task itself and not its id: after a move it's no longer in this list, and the sheet
   // still has to show what happened to the save.
   const [opened, setOpened] = useState<Task | null>(null);
@@ -62,15 +67,28 @@ export function TaskList({
       .mutateAsync(task.id)
       .catch((error: unknown) => toast({ text: restoreProblem(task.title, error) }));
 
-  const rows = (list: readonly Task[], name: string) => (
+  const { toggle, buttonsFor } = useReorder({
+    rows: shown,
+    nameOf: (task) => task.title,
+    onMove: (task, after) =>
+      void moveTask
+        .mutateAsync({ id: task.id, after })
+        .catch((error: unknown) =>
+          toast({ text: `Couldn't move “${task.title}”. ${describeError(error).message}` }),
+        ),
+    offline,
+  });
+
+  const rows = (list: readonly Task[], name: string, ordered: boolean) => (
     <ul aria-label={name} className={rowsClass}>
-      {list.map((task) => (
+      {list.map((task, index) => (
         <TaskRow
           key={task.id}
           task={task}
           offline={offline}
           onTick={() => tick(task)}
           onOpen={() => setOpened(task)}
+          moveButtons={ordered ? buttonsFor(index) : null}
         />
       ))}
     </ul>
@@ -78,8 +96,12 @@ export function TaskList({
 
   return (
     <div ref={lists} tabIndex={-1} className="flex flex-col gap-4 outline-none">
+      <div className="-mb-1 flex min-h-8 items-center justify-between empty:hidden">
+        <div>{heading}</div>
+        {toggle}
+      </div>
       {shown.length > 0 ? (
-        rows(shown, label)
+        rows(shown, label, true)
       ) : (
         <p className="rounded-xl p-5 text-center text-slate-600 ring-1 ring-slate-200 dark:text-slate-400 dark:ring-slate-800">
           Nothing to do here.
@@ -90,7 +112,7 @@ export function TaskList({
           <summary className="cursor-pointer rounded px-1 text-sm font-semibold text-slate-600 focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-slate-400">
             Done ({folded.length})
           </summary>
-          <div className="mt-2">{rows(folded, `${label}, done`)}</div>
+          <div className="mt-2">{rows(folded, `${label}, done`, false)}</div>
         </details>
       )}
       {opened !== null && (
@@ -120,11 +142,13 @@ function TaskRow({
   offline,
   onTick,
   onOpen,
+  moveButtons,
 }: {
   task: Task;
   offline: boolean;
   onTick: () => void;
   onOpen: () => void;
+  moveButtons: ReactNode;
 }) {
   const closed = task.status !== 'open';
   const summary = taskSummary(task);
@@ -162,6 +186,7 @@ function TaskRow({
           {taskRef(task)}
         </span>
       </button>
+      {moveButtons}
     </li>
   );
 }

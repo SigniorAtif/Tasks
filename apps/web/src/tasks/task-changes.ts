@@ -12,6 +12,7 @@ import {
 import { type CreateTask, paths, type Task, type TaskList, type UpdateTask } from '@tasks/core';
 import { apiSend } from '../lib/api.ts';
 import { projectsQuery, tasksQuery, trashQuery } from '../lib/queries.ts';
+import { inOrderOf, placeAfter } from './order.ts';
 
 /** Every write to tasks has this key, so the last one to finish can be told apart. */
 const TASK_WRITE = ['task-write'];
@@ -70,9 +71,12 @@ export function createTaskOptions(queryClient: QueryClient) {
   });
 }
 
+/** A task's own fields. Its place in the list is a `Move`. */
+type TaskFields = Omit<UpdateTask, 'after'>;
+
 export interface TaskChange {
   task: Task;
-  changes: UpdateTask;
+  changes: TaskFields;
 }
 
 /** The task as the server last had it, shared by the changes to it that are under way. */
@@ -121,6 +125,57 @@ export function updateTaskOptions(queryClient: QueryClient) {
       // the task is what the server last said, never a guess an earlier change made.
       if (confirmed && changesUnderWay(queryClient, task.id).length <= 1) {
         putTask(queryClient, confirmed.task);
+      }
+      refetchAfterLast(queryClient);
+    },
+  });
+}
+
+/** What can be put in order, where its list is kept, and where a move is sent. */
+const ORDERED = {
+  tasks: { query: tasksQuery, path: paths.tasks },
+  projects: { query: projectsQuery, path: paths.projects },
+};
+type OrderedKind = keyof typeof ORDERED;
+
+export interface Move {
+  id: string;
+  after: string | null;
+}
+
+/** Moves a row at once, and back to where the server has it if that fails. */
+export function moveOptions(queryClient: QueryClient, kind: OrderedKind) {
+  const { query, path } = ORDERED[kind];
+  const mutationKey = [...TASK_WRITE, 'move', kind];
+  const reorder = (change: (rows: readonly { id: string }[]) => { id: string }[]) =>
+    queryClient.setQueryData(query.queryKey as readonly string[], (list: unknown) => {
+      if (list === undefined) return undefined;
+      return { [kind]: change((list as Record<OrderedKind, { id: string }[]>)[kind]) };
+    });
+  const underWay = () => queryClient.getMutationCache().findAll({ mutationKey, status: 'pending' });
+
+  return mutationOptions({
+    mutationKey,
+    scope: IN_ORDER,
+    mutationFn: ({ id, after }: Move) => apiSend<unknown>('PATCH', `${path}/${id}`, { after }),
+    onMutate: async (move) => {
+      await queryClient.cancelQueries({ queryKey: query.queryKey });
+      const [earlier] = underWay();
+      const list = queryClient.getQueryData(query.queryKey as readonly string[]) as
+        | Record<OrderedKind, { id: string }[]>
+        | undefined;
+      // The order the server last agreed to, shared by the moves that are under way.
+      const confirmed = (earlier?.state.context as { rows: { id: string }[] } | undefined) ?? {
+        rows: (list?.[kind] ?? []).map(({ id }) => ({ id })),
+      };
+      reorder((rows) => placeAfter(rows, move.id, move.after));
+      return confirmed;
+    },
+    onSettled: (_saved, error, { id, after }, confirmed) => {
+      if (confirmed && !error) confirmed.rows = placeAfter(confirmed.rows, id, after);
+      if (confirmed && underWay().length <= 1) {
+        const order = confirmed.rows.map((row) => row.id);
+        reorder((rows) => inOrderOf(rows, order));
       }
       refetchAfterLast(queryClient);
     },
@@ -179,5 +234,6 @@ export function forgetUnsaved(queryClient: QueryClient, id: string): void {
   }
 }
 
+export const useMove = (kind: OrderedKind) => useMutation(moveOptions(useQueryClient(), kind));
 export const useCreateTask = () => useMutation(createTaskOptions(useQueryClient()));
 export const useUpdateTask = () => useMutation(updateTaskOptions(useQueryClient()));

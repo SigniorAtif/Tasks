@@ -43,10 +43,12 @@ function TasksScreen() {
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-3 pb-24">
         {offline && <OfflineNote />}
         <section aria-labelledby="misc" className="flex flex-col gap-3">
-          <h2 id="misc" className={headingClass}>
-            Misc
-          </h2>
           <TaskList
+            heading={
+              <h2 id="misc" className={headingClass}>
+                Misc
+              </h2>
+            }
             tasks={tasksIn(list.data.tasks, null)}
             label="Misc"
             profile={me.data.profile}
@@ -67,7 +69,7 @@ function TasksScreen() {
               <span aria-hidden="true">+</span> New project
             </Link>
           </div>
-          <ProjectRows projects={projects.data.projects} />
+          <ProjectRows projects={projects.data.projects} offline={offline} />
         </section>
         <Link
           to="/tasks/deleted"

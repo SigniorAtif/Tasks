@@ -2,7 +2,7 @@ import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import type { Task, TaskList } from '@tasks/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tasksQuery } from '../lib/queries.ts';
-import { changedTask, putTask, updateTaskOptions } from './task-changes.ts';
+import { changedTask, moveOptions, putTask, updateTaskOptions } from './task-changes.ts';
 
 const NOW = Date.parse('2026-10-12T10:00:00Z');
 const open: Task = {
@@ -125,5 +125,50 @@ describe('a tick and its Undo', () => {
     ]);
     expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
     expect(queryClient.getQueryData(tasksQuery.queryKey)).toEqual({ tasks: [open] });
+  });
+});
+
+const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const offline = () => {
+  throw new TypeError('Failed to fetch');
+};
+
+describe('moveOptions', () => {
+  it('moves at once, and goes back to the order the server has when it fails', async () => {
+    const queryClient = new QueryClient();
+    const rows = ['a', 'b', 'c'].map((id) => ({ ...open, id }));
+    const order = () =>
+      queryClient
+        .getQueryData<TaskList>(tasksQuery.queryKey)
+        ?.tasks.map(({ id }) => id)
+        .join('');
+    queryClient.setQueryData<TaskList>(tasksQuery.queryKey, { tasks: rows });
+    const answers = [() => Response.json({}), offline, offline];
+    vi.stubGlobal('fetch', async () => {
+      await tick(20);
+      return answers.shift()?.();
+    });
+    const move = (id: string, after: string | null) =>
+      new MutationObserver(queryClient, {
+        ...moveOptions(queryClient, 'tasks'),
+        networkMode: 'always',
+      }).mutate({ id, after });
+
+    // The first is saved, the other two get no answer. As taps: one after the other, all
+    // before the first answer.
+    const saved = move('c', 'a');
+    await tick(1);
+    const second = move('c', null);
+    await tick(1);
+    const third = move('b', null);
+    const moves = Promise.allSettled([saved, second, third]);
+    await tick(1);
+    expect(order()).toBe('bca');
+    expect((await moves).map(({ status }) => status)).toEqual([
+      'fulfilled',
+      'rejected',
+      'rejected',
+    ]);
+    expect(order()).toBe('acb');
   });
 });
