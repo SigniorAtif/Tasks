@@ -6,8 +6,10 @@ import {
   paths,
   type ScheduleGroup,
   type Series,
+  type UpdateSeries,
 } from '@tasks/core';
 import { type FormEvent, useRef, useState } from 'react';
+import { dateLabel } from '../calendar/model/format.ts';
 import {
   ArchiveSection,
   ColorSwatches,
@@ -37,9 +39,11 @@ import { DayToggles } from './controls.tsx';
 import {
   blankValues,
   changedFields,
+  changesTiming,
   checkCreateSeries,
   checkGroup,
   checkUpdateSeries,
+  correctsAll,
   type FieldName,
   firstProblemField,
   impactAsk,
@@ -53,9 +57,13 @@ import {
   toCreateGroup,
   toCreateSeries,
   toFullUpdate,
+  toSplit,
   valuesFromSeries,
+  withFirstDay,
   withGroupChosen,
+  withoutNewTiming,
 } from './form-values.ts';
+import { earlierTiming } from './series-list.ts';
 
 const HINTS = {
   title: 'The short name on the calendar, like “DS”.',
@@ -84,12 +92,15 @@ const QUICK_DURATIONS = [
  */
 export function SeriesForm({
   series,
+  earlier = [],
   groups,
   seriesList = [],
   today,
   back = 'calendar',
 }: {
   series: Series | null;
+  /** What the class was before its timing changed, oldest first. `series` is what it is now. */
+  earlier?: readonly Series[];
   groups: readonly ScheduleGroup[];
   /** Every series, for a new class: its first day suggests the earliest future first day in its group. */
   seriesList?: readonly Series[];
@@ -104,7 +115,7 @@ export function SeriesForm({
   const online = useSyncStatus().state !== 'offline';
   // What the form started with: an edit sends only what differs from it.
   const [initial] = useState(() =>
-    series === null ? blankValues(today, groups, seriesList) : valuesFromSeries(series),
+    series === null ? blankValues(today, groups, seriesList) : valuesFromSeries(series, today),
   );
   const [values, setValues] = useState<SeriesFormValues>(initial);
   const { problems, failure, banner, register, reset, clearProblem, showProblems, showFailure } =
@@ -112,7 +123,7 @@ export function SeriesForm({
 
   // Ids for the rows this form creates: made on the first Save and kept, so
   // pressing Save again after a failure re-sends the same ids (D-042).
-  const pendingIds = useRef<{ group?: string; series?: string }>({});
+  const pendingIds = useRef<{ group?: string; series?: string; split?: string }>({});
 
   const createGroup = useCreateGroup();
   const createSeries = useCreateSeries();
@@ -123,12 +134,19 @@ export function SeriesForm({
   const [archiving, setArchiving] = useState(false);
 
   const once = values.interval === NEVER;
+  const retimed = series !== null && changesTiming(values, initial);
+  const appliesHint = correctsAll(values)
+    ? earlier.length === 0
+      ? 'From its first day: corrects every class, past ones too.'
+      : `From ${dateLabel(values.startDate)}: corrects this timing, and leaves the earlier one.`
+    : 'Classes before this day keep the old timing.';
   // Archive takes the earlier of the last day as typed, the group's and
   // yesterday (none for a class that starts today or later). What Archive, or
   // the first day, last day and timing as typed, would hide is said before saving.
   const rowPath = series === null ? null : `${paths.series}/${series.id}`;
   const typed = {
-    startDate: values.startDate,
+    // The class began with its first piece, even when its newest timing hasn't yet.
+    startDate: earlier[0]?.startDate ?? values.startDate,
     untilDate: (once ? values.startDate : values.untilDate) || null,
   };
   const archiveOn =
@@ -168,11 +186,17 @@ export function SeriesForm({
       set('groupId', groupId);
     }
   }
-  /** The id for the group or series this form creates: the same one on every try. */
-  function pendingId(kind: 'group' | 'series'): string {
+  /** The id for the group, series or new timing this form creates: the same one on every try. */
+  function pendingId(kind: 'group' | 'series' | 'split'): string {
     const id = pendingIds.current[kind] ?? newId();
     pendingIds.current[kind] = id;
     return id;
+  }
+  /** `split` for the request, when the timing changes from a later day on. */
+  function splitOf(next: SeriesFormValues): Pick<UpdateSeries, 'split'> {
+    if (series === null) return {};
+    const split = toSplit(next, initial, pendingId('split'), earlier.length > 0);
+    return split === undefined ? {} : { split };
   }
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -181,7 +205,9 @@ export function SeriesForm({
 
   /** Save, with Archive's last day. */
   async function archive(day: ISODate) {
-    const next = { ...values, untilDate: day };
+    // A class that ends yesterday can't change its timing today: that edit is left out.
+    const kept = toSplit(values, initial, '') ? withoutNewTiming(values, initial) : values;
+    const next = { ...kept, untilDate: day };
     setValues(next);
     clearProblem('untilDate');
     setArchiving(true);
@@ -206,7 +232,7 @@ export function SeriesForm({
     const found = mergeProblems(
       groupBody === null ? NO_PROBLEMS : checkGroup(groupBody),
       createBody === null
-        ? checkUpdateSeries(toFullUpdate(next, groupId))
+        ? checkUpdateSeries({ ...toFullUpdate(next, groupId), ...splitOf(next) })
         : checkCreateSeries(createBody),
     );
     if (hasProblems(found)) return showProblems(found);
@@ -220,7 +246,10 @@ export function SeriesForm({
       } else if (series !== null) {
         const changes = changedFields(next, initial, groupId);
         if (Object.keys(changes).length > 0) {
-          await updateSeries.mutateAsync({ id: series.id, changes });
+          await updateSeries.mutateAsync({
+            id: series.id,
+            changes: { ...changes, ...splitOf(next) },
+          });
         }
       }
     } catch (error) {
@@ -230,7 +259,10 @@ export function SeriesForm({
       }
       // The id is already used by a row we can't see (with UUIDv7, practically
       // never): make a new one for the next try.
-      if (error instanceof ApiError && error.code === 'conflict') delete pendingIds.current[step];
+      if (error instanceof ApiError && error.code === 'conflict') {
+        delete pendingIds.current[step];
+        delete pendingIds.current.split;
+      }
       return showFailure(error);
     }
     // The calendar refetches by itself: the save invalidated it.
@@ -390,7 +422,7 @@ export function SeriesForm({
           className={inputClass}
           {...describedBy('series-interval', { error: errors.interval, warning: warnings.timing })}
         >
-          <option value={NEVER}>Never: it happens once</option>
+          {earlier.length === 0 && <option value={NEVER}>Never: it happens once</option>}
           {[1, 2, 3, 4].map((n) => (
             <option key={n} value={n}>
               {n === 1 ? 'Every week' : `Every ${n} weeks`}
@@ -457,26 +489,63 @@ export function SeriesForm({
         <FieldNotes id="series-duration" error={errors.durationMin} />
       </div>
 
-      <div className={once ? undefined : 'grid grid-cols-2 gap-3'}>
+      {retimed && (
         <Field
-          id="series-start-date"
-          label={once ? 'Day' : LABELS.startDate}
-          error={once ? errors.startDate?.replace(LABELS.startDate, 'Day') : errors.startDate}
-          warning={warnings.firstDay ?? ''}
+          id="series-applies-from"
+          label={LABELS.appliesFrom}
+          hint={appliesHint}
+          error={errors.appliesFrom}
         >
           <input
-            id="series-start-date"
-            ref={register('startDate')}
+            id="series-applies-from"
+            ref={register('appliesFrom')}
             type="date"
-            value={values.startDate}
-            onChange={(e) => set('startDate', e.target.value)}
+            value={values.appliesFrom}
+            min={earlier.length === 0 ? values.startDate : undefined}
+            onChange={(e) => set('appliesFrom', e.target.value)}
             className={inputClass}
-            {...describedBy('series-start-date', {
-              error: errors.startDate,
-              warning: warnings.firstDay,
+            {...describedBy('series-applies-from', {
+              hint: appliesHint,
+              error: errors.appliesFrom,
             })}
           />
         </Field>
+      )}
+
+      {earlier.length > 0 && (
+        <div className="text-sm text-slate-600 dark:text-slate-400">
+          <p>This timing is from {dateLabel(values.startDate)}.</p>
+          {earlier.map((piece) => (
+            <p key={piece.id}>Earlier: {earlierTiming(piece)}</p>
+          ))}
+        </div>
+      )}
+
+      <div className={once || earlier.length > 0 ? undefined : 'grid grid-cols-2 gap-3'}>
+        {earlier.length === 0 && (
+          <Field
+            id="series-start-date"
+            label={once ? 'Day' : LABELS.startDate}
+            error={once ? errors.startDate?.replace(LABELS.startDate, 'Day') : errors.startDate}
+            warning={warnings.firstDay ?? ''}
+          >
+            <input
+              id="series-start-date"
+              ref={register('startDate')}
+              type="date"
+              value={values.startDate}
+              onChange={(e) => {
+                setValues((v) => withFirstDay(v, e.target.value));
+                clearProblem('startDate');
+              }}
+              className={inputClass}
+              {...describedBy('series-start-date', {
+                error: errors.startDate,
+                warning: warnings.firstDay,
+              })}
+            />
+          </Field>
+        )}
         {!once && (
           <Field
             id="series-until-date"

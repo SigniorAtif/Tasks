@@ -43,6 +43,13 @@
       "when": 1798151305803,
       "tag": "0005_one_offs_and_no_group",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798152096179,
+      "tag": "0006_one_next_piece",
+      "breakpoints": true
     }
   ]
 }

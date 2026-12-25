@@ -135,8 +135,8 @@ export interface Impact {
 
 /**
  * A series' answer, which can also weigh a new first day (`?firstDay=`), a new group
- * (`?groupId=`) and a new timing (`?byDay=&interval=`). Each change is counted once, by the date it shows
- * on, so the form can word each warning.
+ * (`?groupId=`) and a new timing (`?byDay=&interval=`, and `&from=` when it starts later).
+ * Each change is counted once, by the date it shows on, so the form can word each warning.
  */
 export interface SeriesImpact extends Impact {
   /** Before a later `firstDay`: "1 change before 1 Oct will stop showing". 0 without one. */
@@ -146,8 +146,8 @@ export interface SeriesImpact extends Impact {
   /**
    * Between those, on a day the class no longer meets: one the new timing doesn't
    * produce, or, every 2 or more weeks, one a new first day moves it off (its weeks
-   * count from the first day's week). 0 without either. From v0.3b a new timing
-   * applies from a chosen day (ADR v0.3b), and this counts only the changes from then on.
+   * count from the first day's week). 0 without either. With `from`, only
+   * the changes from that day on.
    */
   changesOffTiming: number;
 }

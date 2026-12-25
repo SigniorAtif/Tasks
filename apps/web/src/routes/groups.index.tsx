@@ -6,6 +6,7 @@ import { isUnauthenticated } from '../lib/api.ts';
 import { groupsQuery, meQuery, seriesListQuery } from '../lib/queries.ts';
 import { requireSession } from '../lib/require-session.ts';
 import { todayFor } from '../lib/time.ts';
+import { classesIn } from '../series/series-list.ts';
 
 // `/groups`: every group, the running ones first, then the classes in no group
 // and the archived groups.
@@ -34,7 +35,7 @@ function GroupsRoute() {
     <ScreenFrame title="Groups" back="calendar" action={<NewGroupLink />}>
       <GroupList
         groups={groups.data.groups}
-        ungrouped={(list.data?.series ?? []).filter((s) => s.groupId === null)}
+        ungrouped={classesIn(list.data?.series ?? [], null)}
         today={todayFor(me.data.profile)}
       />
     </ScreenFrame>

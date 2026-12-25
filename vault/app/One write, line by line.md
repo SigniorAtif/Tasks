@@ -62,9 +62,9 @@ sequenceDiagram
    *From `apps/web/src/series/SeriesForm.tsx` and `apps/web/src/lib/mutations.ts` (shortened):*
    ```tsx
    // apps/web/src/series/SeriesForm.tsx
-     const pendingIds = useRef<{ group?: string; series?: string }>({});
+     const pendingIds = useRef<{ group?: string; series?: string; split?: string }>({});
      // …
-     function pendingId(kind: 'group' | 'series'): string {
+     function pendingId(kind: 'group' | 'series' | 'split'): string {
        const id = pendingIds.current[kind] ?? newId();
        pendingIds.current[kind] = id;
        return id;
@@ -107,7 +107,7 @@ sequenceDiagram
        const found = mergeProblems(
          groupBody === null ? NO_PROBLEMS : checkGroup(groupBody),
          createBody === null
-           ? checkUpdateSeries(toFullUpdate(next, groupId))
+           ? checkUpdateSeries({ ...toFullUpdate(next, groupId), ...splitOf(next) })
            : checkCreateSeries(createBody),
        );
        if (hasProblems(found)) return showProblems(found);

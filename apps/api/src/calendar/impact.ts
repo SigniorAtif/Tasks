@@ -5,20 +5,24 @@
 // says whether Delete would lose anything (`hasHistory`).
 
 import {
+  chainOf,
   dayBefore,
   expandDates,
   type Impact,
   type ISODate,
+  lastPiece,
+  occursOn,
   type ScheduleGroup,
   type Series,
   type SeriesImpact,
   type SeriesImpactQuery,
+  splitSeries,
   stopShowing,
 } from '@tasks/core';
 import type { UserScope } from '../db/user-scope.ts';
 import { findGroup, groupOfSeries } from './groups.ts';
 import { listOverridesOf } from './overrides.ts';
-import { findSeries, listSeries } from './series.ts';
+import { listSeries } from './series.ts';
 
 /** Whether the series met on any day before `today`. Its group's last day counts. */
 function metBefore(series: Series, group: ScheduleGroup | undefined, today: ISODate): boolean {
@@ -67,28 +71,39 @@ export async function seriesImpact(
   ask: SeriesImpactQuery,
   today: ISODate,
 ): Promise<SeriesImpact | undefined> {
-  const series = await findSeries(scope, id);
-  if (!series) return undefined;
+  const chain = chainOf(await listSeries(scope), id);
+  if (!chain) return undefined;
+  const series = lastPiece(chain);
   const group = await groupOfSeries(scope, series);
   // A group that isn't the user's changes nothing here: saving it is what gets refused.
   const newGroup = ask.groupId === undefined ? undefined : await findGroup(scope, ask.groupId);
   const nextGroup = newGroup ?? group;
-  const overrides = await listOverridesOf(scope, [id]);
-  const { byDay, interval } = ask;
+  const overrides = await listOverridesOf(
+    scope,
+    chain.map((piece) => piece.id),
+  );
+  const { byDay, interval, from } = ask;
+  const rule =
+    byDay === undefined || interval === undefined
+      ? series.rule
+      : { freq: 'weekly' as const, interval, byDay };
+  const firstDay = ask.firstDay ?? series.startDate;
+  // A timing that starts later leaves the occurrences before it alone.
+  const splitsAt = from !== undefined && from > firstDay ? from : undefined;
   const next = {
     ...series,
     groupId: nextGroup?.id ?? null,
-    startDate: ask.firstDay ?? series.startDate,
+    startDate: firstDay,
     untilDate: ask.lastDay ?? series.untilDate,
-    rule:
-      byDay === undefined || interval === undefined
-        ? series.rule
-        : { freq: 'weekly' as const, interval, byDay },
+    rule: splitsAt === undefined ? rule : series.rule,
   };
+  const earlier = chain.slice(0, -1);
+  const regrouped = earlier.map((piece) => ({ ...piece, groupId: next.groupId }));
+  const nextGroups = nextGroup ? [nextGroup] : [];
   const hidden = stopShowing(
     overrides,
-    { groups: group ? [group] : [], series: [series] },
-    { groups: nextGroup ? [nextGroup] : [], series: [next] },
+    { groups: group ? [group] : [], series: chain },
+    { groups: nextGroups, series: [...regrouped, next] },
   );
   const groupEnds = nextGroup?.untilDate ?? null;
 
@@ -100,14 +115,32 @@ export async function seriesImpact(
     changesBefore: 0,
     changesAfterGroup: 0,
     changesOffTiming: 0,
-    hasHistory: overrides.length > 0 || metBefore(series, group, today),
+    hasHistory: overrides.length > 0 || chain.some((piece) => metBefore(piece, group, today)),
   };
   for (const o of hidden) {
     const date = o.kind === 'extra' ? o.newDate : o.originalDate;
-    if (date < next.startDate) counts.changesBefore += 1;
+    if (o.seriesId === series.id && date < next.startDate) counts.changesBefore += 1;
     else if (next.untilDate !== null && date > next.untilDate) counts.changesAfter += 1;
     else if (groupEnds !== null && date > groupEnds) counts.changesAfterGroup += 1;
     else counts.changesOffTiming += 1;
+  }
+  if (splitsAt !== undefined) {
+    // Of what still shows, the changes from that day on that the new timing leaves out.
+    const kept = overrides.filter((o) => !hidden.includes(o));
+    const plan = splitSeries({
+      series: next,
+      at: splitsAt,
+      changes: { rule },
+      overrides: kept,
+      newId: 'next',
+    });
+    const gone = kept.filter(
+      (o) =>
+        o.kind === 'modified' &&
+        plan.orphaned.includes(o.id) &&
+        occursOn(next, o.originalDate, nextGroup),
+    );
+    counts.changesOffTiming += gone.length;
   }
   return counts;
 }

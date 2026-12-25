@@ -86,12 +86,13 @@ In our app, that table is the last two lines of `createSeries` plus a small help
   if (row) return { row: toSeries(row), created: true };
   return alreadyCreated(await findSeries(scope, input.id));
 // apps/api/src/calendar/writes.ts
+export const idTaken = () =>
+  new AppError('conflict', {
+    detail: 'That id is already in use. Make a new one and try again.',
+  });
+// …
 export function alreadyCreated<T>(visible: T | undefined): Created<T> {
-  if (visible === undefined) {
-    throw new AppError('conflict', {
-      detail: 'That id is already in use. Make a new one and try again.',
-    });
-  }
+  if (visible === undefined) throw idTaken();
   return { row: visible, created: false };
 }
 ```

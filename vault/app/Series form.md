@@ -95,7 +95,9 @@ export function suggestedFirstDay(
   today: ISODate,
 ): ISODate {
   const upcoming = seriesList
-    .filter((s) => s.groupId === groupId && s.rule.freq !== 'once' && s.startDate >= today)
+    .filter((s) => s.groupId === groupId && s.startDate >= today)
+    // Neither a one-off nor a new timing part-way is when the classes start.
+    .filter((s) => s.rule.freq !== 'once' && s.previousSeriesId === null)
     .map((s) => s.startDate)
     .sort();
   return upcoming[0] ?? today;
@@ -104,7 +106,7 @@ export function suggestedFirstDay(
 
 What to notice:
 - `s.startDate >= today` compares two `YYYY-MM-DD` strings. That's safe because the format puts the biggest unit first, so text order is date order ([[Dates, times and instants]]). The same trick makes `.sort()` sort by date.
-- `s.rule.freq !== 'once'` leaves one-offs out: an orientation on 28 Dec isn't when the classes start.
+- The second filter leaves out two kinds of first day that aren't when the classes start: a one-off (an orientation on 28 Dec), and the new half of a class whose timing changed part-way ([[Changing the timing part-way]]).
 - `>=`, not `>`: a series starting today still counts. On the semester's first day, "today" is the right answer anyway.
 - `upcoming[0] ?? today`: an empty list has no `[0]`, which is `undefined`, and `??` swaps in today.
 
@@ -230,7 +232,7 @@ The group is created first, because the series must point at a group that exists
     const found = mergeProblems(
       groupBody === null ? NO_PROBLEMS : checkGroup(groupBody),
       createBody === null
-        ? checkUpdateSeries(toFullUpdate(next, groupId))
+        ? checkUpdateSeries({ ...toFullUpdate(next, groupId), ...splitOf(next) })
         : checkCreateSeries(createBody),
     );
     if (hasProblems(found)) return showProblems(found);
@@ -244,7 +246,10 @@ The group is created first, because the series must point at a group that exists
       } else if (series !== null) {
         const changes = changedFields(next, initial, groupId);
         if (Object.keys(changes).length > 0) {
-          await updateSeries.mutateAsync({ id: series.id, changes });
+          await updateSeries.mutateAsync({
+            id: series.id,
+            changes: { ...changes, ...splitOf(next) },
+          });
         }
       }
     } catch (error) {
@@ -253,7 +258,10 @@ The group is created first, because the series must point at a group that exists
         return showProblems(problemsFromErrors(error.errors, step));
       }
       // …
-      if (error instanceof ApiError && error.code === 'conflict') delete pendingIds.current[step];
+      if (error instanceof ApiError && error.code === 'conflict') {
+        delete pendingIds.current[step];
+        delete pendingIds.current.split;
+      }
       return showFailure(error);
     }
     // The calendar refetches by itself: the save invalidated it.
@@ -273,9 +281,9 @@ What to notice:
 *From `apps/web/src/series/SeriesForm.tsx` and `apps/web/src/lib/mutations.ts` (shortened):*
 ```tsx
 // apps/web/src/series/SeriesForm.tsx
-  const pendingIds = useRef<{ group?: string; series?: string }>({});
+  const pendingIds = useRef<{ group?: string; series?: string; split?: string }>({});
   // …
-  function pendingId(kind: 'group' | 'series'): string {
+  function pendingId(kind: 'group' | 'series' | 'split'): string {
     const id = pendingIds.current[kind] ?? newId();
     pendingIds.current[kind] = id;
     return id;
@@ -330,19 +338,19 @@ What to notice:
 Details:
 - A **subject left empty follows the title**, as its placeholder promises. Rename "DS" to "Data Str." and the subject becomes "Data Str." too. Type a subject of your own, and it stays.
 - A series with a **daily** rule (the sample "Evening run") shows as every day of every week, which means the same thing. The rule is only sent back if you change the days.
-- The change applies to every week of the class, past ones too. "From this week on" edits come in v0.3b with `splitSeries` (D-023).
+- Title, room, subject, colour and group change for every week of the class, past ones too. A new **timing** asks which day it applies from ([[Changing the timing part-way]]).
 
 **Not found.** The series comes from the cached series list (there's no "one series" request yet), and an id that isn't in it shows "This class doesn't exist any more" with a link home. After you delete a class, the list is refetched without it while the screen is still open, so the screen keeps the series it first found until it has gone home, instead of flashing "doesn't exist".
 
 *From `apps/web/src/routes/series.$seriesId.tsx` (shortened):*
 ```tsx
-  const found = list.data.series.find((s) => s.id === seriesId);
+  const found = chainOf(list.data.series, seriesId);
   // …
   const [firstFound] = useState(found);
-  const series = found ?? firstFound;
+  const chain = found ?? firstFound;
 
   if (isUnauthenticated(me.error)) return <Navigate to="/login" replace />;
-  if (series === undefined) {
+  if (chain === undefined) {
     return <GoneScreen title="This class doesn't exist any more" back={back} />;
   }
 ```

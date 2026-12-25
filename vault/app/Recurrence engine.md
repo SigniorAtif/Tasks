@@ -252,7 +252,7 @@ function assertZoneName(tzid: string): void {
 - **Nothing left after the split** → just end the old series (`end_only`).
 - Overrides on or after the split move to the new series if it still generates their date (`rekeyed`). Otherwise they're `orphaned`, so the UI can ask: "2 changes on Mondays won't apply any more."
 
-It returns a *plan*, not database writes, and the API (v0.3b) applies it in one transaction. The new series' id comes from the caller, because making a UUID needs randomness and the clock, which core doesn't touch.
+It returns a *plan*, not database writes, and the API applies it in one transaction. The API goes one step further with the orphans: it hands **every** later override to the new series, so an orphan waits there, hidden, and shows again if its days come back ([[Changing the timing part-way]]). The new series' id comes from the caller, because making a UUID needs randomness and the clock, which core doesn't touch.
 
 The decision points, in order:
 

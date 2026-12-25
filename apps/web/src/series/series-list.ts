@@ -1,7 +1,15 @@
 // What the lists of classes say: the ones in a group (its own screen) and the
 // ones in no group (the Groups screen). SeriesList.tsx draws them.
 
-import { type ISODate, isArchived, type Rule, type ScheduleGroup, type Series } from '@tasks/core';
+import {
+  chainsOf,
+  type ISODate,
+  isArchived,
+  lastPiece,
+  type Rule,
+  type ScheduleGroup,
+  type Series,
+} from '@tasks/core';
 import { dateLabel, dayLabel, wallTimeLabel } from '../calendar/model/format.ts';
 import { WEEKDAYS } from './form-values.ts';
 
@@ -38,6 +46,17 @@ export function seriesSummary(series: Series, today: ISODate): string {
     }
   }
   return parts.join(' · ');
+}
+
+/** The classes of one group, or in none (`null`). A class whose timing changed is one, as it is now. */
+export function classesIn(series: readonly Series[], groupId: string | null): Series[] {
+  return chainsOf(series.filter((s) => s.groupId === groupId)).map(lastPiece);
+}
+
+/** What an earlier piece of a class was: `Mon, Wed · 10:00 AM, until 3 Nov 2026`. */
+export function earlierTiming(piece: Series): string {
+  const timing = `${repeatLabel(piece.rule, piece.startDate)} · ${wallTimeLabel(piece.startTime)}`;
+  return piece.untilDate === null ? timing : `${timing}, until ${dateLabel(piece.untilDate)}`;
 }
 
 /**

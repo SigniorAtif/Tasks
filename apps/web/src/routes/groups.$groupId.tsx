@@ -7,6 +7,7 @@ import { groupsQuery, meQuery, seriesListQuery } from '../lib/queries.ts';
 import { requireSession } from '../lib/require-session.ts';
 import { todayFor } from '../lib/time.ts';
 import { SeriesList } from '../series/SeriesList.tsx';
+import { classesIn } from '../series/series-list.ts';
 
 // `/groups/<id>`: one group's classes, and the form to change it. The Groups screen opens it from a row.
 export const Route = createFileRoute('/groups/$groupId')({
@@ -40,7 +41,7 @@ function EditGroupScreen({ groupId }: { groupId: string }) {
   }
 
   const today = todayFor(me.data.profile);
-  const classes = (list.data?.series ?? []).filter((s) => s.groupId === groupId);
+  const classes = classesIn(list.data?.series ?? [], groupId);
   return (
     <ScreenFrame title="Edit group" back="groups">
       {classes.length > 0 && (

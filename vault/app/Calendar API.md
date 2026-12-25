@@ -217,12 +217,13 @@ export async function createSeries(scope: UserScope, input: NewSeries): Promise<
   return alreadyCreated(await findSeries(scope, input.id));
 }
 // apps/api/src/calendar/writes.ts
+export const idTaken = () =>
+  new AppError('conflict', {
+    detail: 'That id is already in use. Make a new one and try again.',
+  });
+// …
 export function alreadyCreated<T>(visible: T | undefined): Created<T> {
-  if (visible === undefined) {
-    throw new AppError('conflict', {
-      detail: 'That id is already in use. Make a new one and try again.',
-    });
-  }
+  if (visible === undefined) throw idTaken();
   return { row: visible, created: false };
 }
 // apps/api/src/routes/series.ts

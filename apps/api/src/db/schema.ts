@@ -253,6 +253,8 @@ export const series = pgTable(
   },
   (table) => [
     unique('series_user_id_id_unique').on(table.userId, table.id),
+    // A series is continued by at most one other, so a chain of splits never forks.
+    unique('series_previous_series_id_unique').on(table.previousSeriesId),
     // Deleting a group deletes its series. With no group there's nothing to check:
     // Postgres skips a composite foreign key when any of its columns is NULL.
     foreignKey({

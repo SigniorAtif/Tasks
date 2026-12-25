@@ -14,12 +14,14 @@ export {
 } from './api.ts';
 export { archiveDay, dayBefore, isArchived, localDateOf } from './days.ts';
 export { COLOR_TOKENS, type ColorToken, DEFAULT_COLOR_TOKEN } from './palette.ts';
+export { chainOf, chainsOf, lastPiece } from './recurrence/chain.ts';
 export {
   assertValidRule,
   expandDates,
   type GroupLastDay,
   MAX_INTERVAL,
   occursOn,
+  sameRule,
   untilDateForCount,
 } from './recurrence/dates.ts';
 export {
@@ -32,10 +34,12 @@ export {
 } from './recurrence/expand.ts';
 export { extraKey, occurrenceKey } from './recurrence/keys.ts';
 export {
+  firstDayOfRule,
   type SeriesChanges,
   type SplitInput,
   type SplitPlan,
   splitSeries,
+  TIMING_FIELDS,
 } from './recurrence/split.ts';
 export {
   type CalendarQuery,

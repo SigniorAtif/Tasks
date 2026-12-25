@@ -7,7 +7,7 @@ import { type ISODate, type Occurrence, occurrenceOn, occursOn } from '@tasks/co
 import type { UserScope } from '../db/user-scope.ts';
 import { groupOfSeries } from './groups.ts';
 import { type OccurrenceChanges, setCancellation } from './overrides.ts';
-import { findSeries } from './series.ts';
+import { lockChain } from './series.ts';
 
 /**
  * Cancels, restores or changes the reason of one occurrence, and returns it as
@@ -20,12 +20,17 @@ export async function changeOccurrence(
   originalDate: ISODate,
   change: OccurrenceChanges,
 ): Promise<Occurrence | undefined> {
-  const series = await findSeries(scope, seriesId);
+  // Locked, so a split at the same moment can't take the date to another piece in between.
+  const chain = await lockChain(scope, seriesId);
+  if (!chain) return undefined;
+  // Every piece is in the same group.
+  const group = await groupOfSeries(scope, chain[0]);
+  // A change made offline can name the piece that had this date before a split: the
+  // piece that has it now takes it. The pieces never share a date.
+  const series = chain.find((piece) => occursOn(piece, originalDate, group));
   if (!series) return undefined;
-  const group = await groupOfSeries(scope, series);
-  if (!occursOn(series, originalDate, group)) return undefined;
 
-  const override = await setCancellation(scope, seriesId, originalDate, change);
+  const override = await setCancellation(scope, series.id, originalDate, change);
   // Holidays and days off (`day_exception`) arrive in v0.3b, as in the calendar route.
   return occurrenceOn({ series, group, override, dayExceptions: [] }, originalDate);
 }

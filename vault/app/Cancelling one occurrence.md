@@ -111,7 +111,7 @@ After the write, the route doesn't build the answer by hand. It asks the engine:
 
 *From `apps/api/src/calendar/occurrences.ts`:*
 ```ts
-  const override = await setCancellation(scope, seriesId, originalDate, change);
+  const override = await setCancellation(scope, series.id, originalDate, change);
   // Holidays and days off (`day_exception`) arrive in v0.3b, as in the calendar route.
   return occurrenceOn({ series, group, override, dayExceptions: [] }, originalDate);
 ```

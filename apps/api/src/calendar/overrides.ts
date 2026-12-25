@@ -9,7 +9,7 @@ import type {
   OccurrenceOverride,
   updateOccurrenceSchema,
 } from '@tasks/core';
-import { and, between, eq, getTableColumns, inArray, isNull, or } from 'drizzle-orm';
+import { and, between, eq, getTableColumns, gte, inArray, isNull, or } from 'drizzle-orm';
 import type { z } from 'zod';
 import { occurrenceOverride } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
@@ -130,4 +130,27 @@ export async function setCancellation(
   const override = toOverride(row);
   if (override.kind !== 'modified') throw new Error(`override ${row.id} has an original date`);
   return override;
+}
+
+/**
+ * Hands overrides from one piece of a split series to another. With `since`, those of the
+ * occurrences from that day on, for the piece that continues it. Those on days the new
+ * timing never produces go too: they're hidden there, and show again if the old timing
+ * comes back. Extras stay: they have a date of their own, which a split doesn't touch.
+ * Without `since`, every one, extras too, for a piece that is about to go.
+ */
+export async function moveOverrides(
+  scope: UserScope,
+  { from, to, since }: { from: string; to: string; since?: ISODate },
+): Promise<void> {
+  await scope.tx
+    .update(occurrenceOverride)
+    .set({ seriesId: to })
+    .where(
+      and(
+        eq(occurrenceOverride.userId, scope.userId),
+        eq(occurrenceOverride.seriesId, from),
+        since === undefined ? undefined : gte(occurrenceOverride.originalDate, since),
+      ),
+    );
 }

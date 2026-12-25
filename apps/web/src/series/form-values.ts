@@ -19,10 +19,12 @@ import {
   type ScheduleGroup,
   type Series,
   type SeriesImpactQuery,
+  TIMING_FIELDS,
   type UpdateSeries,
   updateSeriesSchema,
   type Weekday,
 } from '@tasks/core';
+import { halfTyped } from '../calendar/model/format.ts';
 import { sortedByName } from '../groups/group-list.ts';
 import type { FieldError } from '../lib/api.ts';
 import {
@@ -78,6 +80,8 @@ export interface SeriesFormValues {
   startDate: string;
   /** `''` = no last day. */
   untilDate: string;
+  /** The day a new timing takes effect. Only used, and shown, when `changesTiming`. */
+  appliesFrom: string;
 }
 
 /** Every input that can show an error, in the order they appear on screen. */
@@ -93,6 +97,7 @@ export const FIELD_ORDER = [
   'days',
   'startTime',
   'durationMin',
+  'appliesFrom',
   'startDate',
   'untilDate',
 ] as const;
@@ -112,6 +117,7 @@ export const LABELS: Record<FieldName, string> = {
   interval: 'Repeats',
   startTime: 'Starts at',
   durationMin: 'Duration in minutes',
+  appliesFrom: 'Applies from',
   startDate: 'First day',
   untilDate: 'Last day',
 };
@@ -140,7 +146,10 @@ export function selectableGroups(
 }
 
 /** Where each series sits and when it starts: all a first-day suggestion needs. */
-export type SeriesFirstDays = readonly Pick<Series, 'groupId' | 'startDate' | 'rule'>[];
+export type SeriesFirstDays = readonly Pick<
+  Series,
+  'groupId' | 'startDate' | 'rule' | 'previousSeriesId'
+>[];
 
 /**
  * The first day a new series in this group suggests: the earliest first day of a
@@ -153,7 +162,9 @@ export function suggestedFirstDay(
   today: ISODate,
 ): ISODate {
   const upcoming = seriesList
-    .filter((s) => s.groupId === groupId && s.rule.freq !== 'once' && s.startDate >= today)
+    .filter((s) => s.groupId === groupId && s.startDate >= today)
+    // Neither a one-off nor a new timing part-way is when the classes start.
+    .filter((s) => s.rule.freq !== 'once' && s.previousSeriesId === null)
     .map((s) => s.startDate)
     .sort();
   return upcoming[0] ?? today;
@@ -197,6 +208,7 @@ export function blankValues(
     durationMin: '60',
     startDate: suggestedFirstDay(groupId, seriesList, today),
     untilDate: '',
+    appliesFrom: '',
   };
 }
 
@@ -215,9 +227,10 @@ function repeatsOf(rule: Rule): Pick<SeriesFormValues, 'interval' | 'days'> {
 /**
  * The form filled in from an existing series. A daily rule shows as every day of
  * every week, which is the same thing for "every day" (the form only makes
- * weekly rules); it's only sent back if the user changes the days.
+ * weekly rules); it's only sent back if the user changes the days. A new timing
+ * suggests starting today, or on the first day of a class that hasn't begun.
  */
-export function valuesFromSeries(series: Series): SeriesFormValues {
+export function valuesFromSeries(series: Series, today: ISODate): SeriesFormValues {
   const { rule } = series;
   return {
     title: series.title,
@@ -233,6 +246,7 @@ export function valuesFromSeries(series: Series): SeriesFormValues {
     startDate: series.startDate,
     // A one-off's last day is only its first again: the form doesn't show it.
     untilDate: rule.freq === 'once' ? '' : (series.untilDate ?? ''),
+    appliesFrom: series.startDate > today ? series.startDate : today,
   };
 }
 
@@ -327,6 +341,57 @@ export function changedFields(
 }
 
 /**
+ * Whether the edit changes the timing of a class that repeats, before and after. A
+ * one-off has a single day, so there's no "from then on".
+ */
+export function changesTiming(values: SeriesFormValues, initial: SeriesFormValues): boolean {
+  if (values.interval === NEVER || initial.interval === NEVER) return false;
+  const changes = changedFields(values, initial, values.groupId);
+  return TIMING_FIELDS.some((field) => changes[field] !== undefined);
+}
+
+/**
+ * The part of a `PATCH` that starts a new timing on a day, in a new piece with this id.
+ * `undefined` when the timing is the same, or corrected from the first day on. A class
+ * whose timing already changed once (`retimed`) always says the day: other days can make
+ * the newer timing begin earlier than the old ones did.
+ */
+export function toSplit(
+  values: SeriesFormValues,
+  initial: SeriesFormValues,
+  id: string,
+  retimed = false,
+): UpdateSeries['split'] {
+  if (!changesTiming(values, initial) || (correctsAll(values) && !retimed)) return undefined;
+  return { from: values.appliesFrom, id };
+}
+
+/**
+ * Whether "Applies from" is the first day or earlier: a correction, past classes included.
+ * Not while its year is still being typed (`0202-…`).
+ */
+export function correctsAll({ appliesFrom, startDate }: SeriesFormValues): boolean {
+  return !halfTyped(appliesFrom) && appliesFrom !== '' && appliesFrom <= startDate;
+}
+
+/**
+ * A new first day. "Applies from" goes with it while the two are the same day, as they
+ * are for a class that hasn't begun.
+ */
+export function withFirstDay(values: SeriesFormValues, startDate: string): SeriesFormValues {
+  const together = values.appliesFrom === values.startDate;
+  return { ...values, startDate, appliesFrom: together ? startDate : values.appliesFrom };
+}
+
+/** The form with its timing as it was: what Archive saves, since an ended class can't get a new one. */
+export function withoutNewTiming(
+  values: SeriesFormValues,
+  { days, interval, startTime, durationMin }: SeriesFormValues,
+): SeriesFormValues {
+  return { ...values, days, interval, startTime, durationMin };
+}
+
+/**
  * What the series impact read is asked about an edit: the first day, last day,
  * timing and group Save would send, the four changes that can hide cancels. A
  * cleared last day, a new group or none hides nothing, and an empty first day or
@@ -344,6 +409,9 @@ export function impactAsk(
   if (rule?.freq === 'weekly' && rule.byDay.length > 0) {
     ask.byDay = rule.byDay;
     ask.interval = rule.interval;
+    if (values.appliesFrom && changesTiming(values, initial) && !correctsAll(values)) {
+      ask.from = values.appliesFrom;
+    }
   }
   return Object.keys(ask).length > 0 ? ask : undefined;
 }
@@ -378,6 +446,7 @@ const SERIES_FIELDS: FieldMap<FieldName> = {
     durationMin: 'durationMin',
     startDate: 'startDate',
     untilDate: 'untilDate',
+    split: 'appliesFrom',
   },
   sentence: fieldMessage,
 };

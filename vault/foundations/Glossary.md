@@ -97,6 +97,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | depth (overlap) | The most calendar blocks happening at one moment; the fewest columns any layout can use | [[Interval partitioning]] |
 | `<dialog>`, `showModal()` | The browser's built-in dialog element; opened as a modal it moves focus in, makes the page behind inert and closes on Escape | [[Dialogs and toasts]] |
 | digest | A fingerprint of an image's exact content (`@sha256:…`), unlike a movable tag | [[Containers and images]] |
+| chain (of a series) | The linked rows a class becomes when its timing changes part-way, oldest first. They read as one class | [[Changing the timing part-way]] |
 | discriminated union | "One of several shapes", told apart by one field (`freq`, `kind`) | [[TypeScript essentials]], [[Core types]] |
 | display zone | The zone the calendar draws in: your `profile.tzid`, never the phone's own setting | [[Calendar grid]] |
 | DNS | Turns a name (`tasks.ahmedatif.in`) into an IP address | [[How a request travels]] |
