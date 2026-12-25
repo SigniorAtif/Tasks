@@ -18,7 +18,7 @@ import { groupColor } from '../calendar/model/palette.ts';
 import type { ErrorText } from '../lib/api.ts';
 import { nameMatches } from '../lib/name-match.ts';
 import { quip } from '../lib/quips.ts';
-import { BACK, type BackTo } from './ScreenFrame.tsx';
+import { type BackTo, backTarget } from './ScreenFrame.tsx';
 
 /** The look of every text, date, time, number and select input. 16px text: iOS zooms in on less. */
 export const inputClass =
@@ -26,7 +26,8 @@ export const inputClass =
 
 const hintId = (id: string) => `${id}-hint`;
 const errorId = (id: string) => `${id}-error`;
-const warningId = (id: string) => `${id}-warning`;
+/** The id of a field's warning line, for another control the same warning is about. */
+export const warningId = (id: string) => `${id}-warning`;
 
 /** What can be said under an input. `warning: ''` keeps its live region, empty, for one to come. */
 interface Notes {
@@ -205,12 +206,15 @@ export function SaveRow({
   disabled,
   offline,
   cancelTo,
+  label = 'Save',
 }: {
   saving: boolean;
   disabled: boolean;
   offline: boolean;
   /** Where Cancel goes: the screen this form was opened from. */
   cancelTo: BackTo;
+  /** The main button's word, when it isn't Save. */
+  label?: string;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -226,10 +230,10 @@ export function SaveRow({
           aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
           className="flex-1 rounded-lg bg-indigo-600 px-4 py-3 font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-indigo-500 dark:hover:bg-indigo-400"
         >
-          {saving ? 'Saving…' : 'Save'}
+          {saving ? 'Saving…' : label}
         </button>
         <Link
-          to={BACK[cancelTo].to}
+          {...backTarget(cancelTo)}
           className="rounded-lg px-4 py-3 font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
         >
           Cancel
@@ -240,23 +244,23 @@ export function SaveRow({
 }
 
 /** The buttons below the Save row: outlined, so Save stays the one filled button. */
-const quietButton =
+export const quietButton =
   'rounded-lg px-4 py-2.5 font-medium ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60';
-const neutralTone =
+export const neutralTone =
   'text-slate-700 ring-slate-300 hover:bg-slate-100 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800';
-const belowSaveRow = 'mt-2 border-t border-slate-200 pt-5 dark:border-slate-800';
+export const belowSaveRow = 'mt-2 border-t border-slate-200 pt-5 dark:border-slate-800';
 
 /**
  * Archive, below the Save row. One tap saves the form with `day` (yesterday) as
  * the last day, so the day you archive doesn't count and the other edits go
- * with it; `hiddenNote` says beforehand what that would hide. Nothing is
+ * with it; `hiddenWarning` says beforehand what that would hide. Nothing is
  * erased: the weeks before stay on the calendar, and a later last day brings
  * back what it hid.
  */
 export function ArchiveSection({
   what,
   day,
-  hiddenNote,
+  hiddenWarning,
   onArchive,
   archiving,
   disabled,
@@ -264,7 +268,7 @@ export function ArchiveSection({
 }: {
   what: 'group' | 'class';
   day: ISODate;
-  hiddenNote: string | undefined;
+  hiddenWarning: string | undefined;
   onArchive: () => void;
   archiving: boolean;
   disabled: boolean;
@@ -287,8 +291,8 @@ export function ArchiveSection({
           Its last day becomes yesterday, {dateLabel(day)}, so today doesn't count. Everything up to
           then stays on the calendar.
         </p>
-        {hiddenNote !== undefined && (
-          <p className="mt-1 text-amber-800 dark:text-amber-300">{hiddenNote}</p>
+        {hiddenWarning !== undefined && (
+          <p className="mt-1 text-amber-800 dark:text-amber-300">{hiddenWarning}</p>
         )}
       </div>
     </section>
@@ -412,6 +416,10 @@ export function DeleteSection({
           />
           <p id="delete-name-hint" className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Capitals, spaces and symbols don't matter.
+          </p>
+          {/* The button turning on is silent. Always in the page, so the change is read out. */}
+          <p aria-live="polite" className="sr-only">
+            {allowed ? 'The name matches. Delete is available.' : ''}
           </p>
         </div>
       )}

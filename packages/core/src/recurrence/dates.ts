@@ -26,6 +26,7 @@ const daysBetween = (a: PlainDate, b: PlainDate) => a.until(b, { largestUnit: 'd
  * The API validates input properly with zod; this is the engine's own last line of defence.
  */
 export function assertValidRule(rule: Rule): void {
+  if (rule.freq === 'once') return;
   if (rule.freq !== 'daily' && rule.freq !== 'weekly') {
     throw new RangeError(`Unsupported rule frequency: ${String((rule as { freq: unknown }).freq)}`);
   }
@@ -44,7 +45,8 @@ export function assertValidRule(rule: Rule): void {
 /**
  * Every date in [lo, hi] that `rule` generates, ascending, when its phase is anchored on `anchor`.
  * "Every 2 weeks" counts weeks from the Monday of the anchor's week; "every 3 days" counts days
- * from the anchor itself. The caller guarantees `anchor <= lo`.
+ * from the anchor itself; "once" is the anchor and nothing else. The caller guarantees
+ * `anchor <= lo`.
  */
 export function ruleDates(
   rule: Rule,
@@ -54,6 +56,8 @@ export function ruleDates(
 ): PlainDate[] {
   const out: PlainDate[] = [];
   if (compare(lo, hi) > 0) return out;
+
+  if (rule.freq === 'once') return compare(anchor, lo) >= 0 ? [anchor] : out;
 
   if (rule.freq === 'daily') {
     // Jump straight to the first aligned day >= lo: the loop costs one step per occurrence,
@@ -135,6 +139,10 @@ export function untilDateForCount(rule: Rule, startDate: ISODate, count: number)
     throw new RangeError('count must be a whole number of at least 1');
   }
   assertValidRule(rule);
+  if (rule.freq === 'once') {
+    if (count > 1) throw new RangeError('A one-off happens once');
+    return startDate;
+  }
   const start = Temporal.PlainDate.from(startDate);
   // Enough days to be sure of `count` dates. Weekly: the start's own week may contribute
   // nothing (its days can fall before the start), and every later "on" week contributes
@@ -147,15 +155,16 @@ export function untilDateForCount(rule: Rule, startDate: ISODate, count: number)
 
 /** Whether two rules generate the same dates from the same anchor. */
 export function sameRule(a: Rule, b: Rule): boolean {
+  if (a.freq === 'once' || b.freq === 'once') return a.freq === b.freq;
   if (a.freq !== b.freq || a.interval !== b.interval) return false;
   if (a.freq === 'daily' || b.freq === 'daily') return true;
   const days = (r: { byDay: Weekday[] }) => [...new Set(r.byDay)].sort().join(',');
   return days(a) === days(b);
 }
 
-/** The first date on or after `from` whose weekday the rule uses. For daily rules, `from` itself. */
+/** The first date on or after `from` whose weekday the rule uses. For the others, `from` itself. */
 export function firstMatchOnOrAfter(rule: Rule, from: PlainDate): PlainDate {
-  if (rule.freq === 'daily') return from;
+  if (rule.freq !== 'weekly') return from;
   const ahead = rule.byDay.map((day) => (WEEKDAY_NUMBER[day] - from.dayOfWeek + 7) % 7);
   return from.add({ days: Math.min(...ahead) });
 }

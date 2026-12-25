@@ -130,8 +130,8 @@ A test in `sheet.test.ts` asks for the buttons on two days and checks that the l
 *From `apps/web/src/calendar/CalendarScreen.tsx`:*
 ```tsx
     const cancelled = applyChange(occ, change);
-    setToast({
-      text: `${title} · ${statusLabel(cancelled)}`,
+    toast({
+      text: `${occ.title} · ${statusLabel(cancelled)}`,
       quip: cancelQuip(cancelled, shown.occurrences, quipDay),
 ```
 

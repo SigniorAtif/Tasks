@@ -21,17 +21,19 @@ import {
   schemaErrors,
 } from '../lib/form-problems.ts';
 
-/** What the form holds while the user types. "Observes holidays" waits for v0.3b. */
+/** What the form holds while the user types. */
 export interface GroupFormValues {
   name: string;
   colorToken: ColorToken;
   /** Cancels ask for a reason (not held or skipped), so attendance can be counted. */
   attendance: boolean;
+  /** Holidays cancel its classes. */
+  observesHolidays: boolean;
   /** `''` = no last day. */
   untilDate: string;
 }
 
-/** The inputs that can show an error, in screen order. Attendance is a checkbox: never wrong. */
+/** The inputs that can show an error, in screen order. The checkboxes are never wrong. */
 export const GROUP_FIELD_ORDER = ['name', 'colorToken', 'untilDate'] as const;
 
 export type GroupField = (typeof GROUP_FIELD_ORDER)[number];
@@ -45,7 +47,13 @@ export const GROUP_LABELS: Record<GroupField, string> = {
 
 /** A blank form. Attendance starts on, as the API's own default does. */
 export function blankGroupValues(): GroupFormValues {
-  return { name: '', colorToken: DEFAULT_COLOR_TOKEN, attendance: true, untilDate: '' };
+  return {
+    name: '',
+    colorToken: DEFAULT_COLOR_TOKEN,
+    attendance: true,
+    observesHolidays: true,
+    untilDate: '',
+  };
 }
 
 /** The form filled in from an existing group. */
@@ -54,6 +62,7 @@ export function valuesFromGroup(group: ScheduleGroup): GroupFormValues {
     name: group.name,
     colorToken: group.colorToken,
     attendance: group.attendance,
+    observesHolidays: group.observesHolidays,
     untilDate: group.untilDate ?? '',
   };
 }
@@ -64,6 +73,7 @@ function groupFields(values: GroupFormValues) {
     name: values.name,
     colorToken: values.colorToken,
     attendance: values.attendance,
+    observesHolidays: values.observesHolidays,
     untilDate: values.untilDate === '' ? null : values.untilDate,
   };
 }
@@ -85,6 +95,9 @@ export function groupChanges(values: GroupFormValues, initial: GroupFormValues):
   if (now.name !== before.name) changes.name = now.name;
   if (now.colorToken !== before.colorToken) changes.colorToken = now.colorToken;
   if (now.attendance !== before.attendance) changes.attendance = now.attendance;
+  if (now.observesHolidays !== before.observesHolidays) {
+    changes.observesHolidays = now.observesHolidays;
+  }
   if (now.untilDate !== before.untilDate) changes.untilDate = now.untilDate;
   return changes;
 }

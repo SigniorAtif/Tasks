@@ -1,5 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, Link, Outlet, useMatches } from '@tanstack/react-router';
+import { useState } from 'react';
+import { Toast, type ToastMessage } from '../components/Toast.tsx';
+import { ToastContext } from '../components/toast-context.ts';
 
 /** What every route receives in `context` (see src/router.ts). */
 export interface RouterContext {
@@ -26,6 +29,16 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function RootLayout() {
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  return (
+    <ToastContext value={setToast}>
+      <Layout />
+      <Toast message={toast} onDismiss={() => setToast(null)} />
+    </ToastContext>
+  );
+}
+
+function Layout() {
   const wide = useMatches({ select: (matches) => matches.some((m) => m.staticData.wide) });
 
   if (wide) {

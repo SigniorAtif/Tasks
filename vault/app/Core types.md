@@ -157,7 +157,7 @@ Left out on purpose (each is additive later): a `deleted` status (01's "this cla
 
 ## The `note` field (added 2026-10-12)
 
-`OverrideFields.note: string | null`, copied to `Occurrence.note`. It's the one override field that isn't a patch: the series has no note, so `null` means "no note", not "inherit". It matches the `note text` column in `docs/brainstorm/01` §5.3 and 02.
+`OverrideFields.note: string | null`. An `Occurrence` carries only its first words, as `notePreview` ([[Notes on one class]]). It's the one override field that isn't a patch: the series has no note, so `null` means "no note", not "inherit". It matches the `note text` column in `docs/brainstorm/01` §5.3 and 02.
 
 It's **inert**: it never changes when or whether the occurrence happens. So it must not count as "placing" the occurrence the way a new date or time does. Otherwise, writing "Essay still due" on a class would stop a later holiday from cancelling it.
 
@@ -178,7 +178,7 @@ interface OverrideFields {
 
 The type can't *enforce* "inert". The engine does, by leaving `note` out of its "placed" check ([[Recurrence engine]], "The layers for one occurrence").
 
-There's no length limit in core, which passes text through as it is. The cap belongs in the database `CHECK` and the API schema. v0.2 created the `note` column, but no route writes overrides yet, so the cap arrives with v0.3's override routes. The session notes in 02 use `<= 4000`, and the same is a sensible default.
+The length limit is in the request schema: 3,000 words, and 30,000 characters so that one endless "word" can't get around it. v0.2 created the `note` column, and v0.3b was the first to write it.
 
 ## The rest of `packages/core` (added in v0.2)
 

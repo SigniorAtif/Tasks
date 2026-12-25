@@ -184,7 +184,7 @@ cp deploy/env.example deploy/.env
 #    then edit deploy/.env:
 #      IMAGE=tasks-local   SITE_ADDRESS=http://localhost   HTTP_PORT=8080   HTTPS_PORT=8443
 #      BETTER_AUTH_URL=http://localhost:8080
-#      POSTGRES_PASSWORD=<openssl rand -hex 32>, and the same password inside DATABASE_URL
+#      POSTGRES_PASSWORD=<openssl rand -hex 32>   API_DB_PASSWORD=<another one>
 #      BETTER_AUTH_SECRET=<openssl rand -base64 32>
 #      GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET = any placeholder text
 
@@ -208,7 +208,7 @@ What this proves that `pnpm dev` doesn't:
 
 **Checking offline opening (v0.2).** Only a production build has a service worker, so use this stack (or `pnpm build` + `pnpm --filter @tasks/web preview`). Open the calendar once online, then in Chrome's DevTools → Network, set the throttling menu to **Offline** and reload. The calendar should still draw your week, with "offline · last synced …" under the title bar ([[Offline reads]]). The same menu has "Slow 4G" and "Fast 4G" presets, the closest your laptop gets to your phone on campus data.
 
-**A quicker image check.** Without the whole Compose stack, the image can run against the dev database directly, the way CI's "Build and boot the image" job does: `docker run --rm --network host -e DATABASE_URL=postgres://tasks:tasks@127.0.0.1:5432/tasks -e BETTER_AUTH_URL=http://localhost:3000 -e BETTER_AUTH_SECRET=$(openssl rand -base64 32) -e GOOGLE_CLIENT_ID=x -e GOOGLE_CLIENT_SECRET=x -e AUTH_ALLOWED_EMAILS=you@example.com tasks-local:$SHA`, then open `http://localhost:3000`. Stop `pnpm dev`'s API first, since it also wants port 3000. This skips Caddy, so it doesn't check compression or HTTPS.
+**A quicker image check.** Without the whole Compose stack, the image can run against the dev database directly, the way CI's "Build and boot the image" job does: `docker run --rm --network host -e DATABASE_URL=postgres://tasks_api:tasks_api@127.0.0.1:5432/tasks -e BETTER_AUTH_URL=http://localhost:3000 -e BETTER_AUTH_SECRET=$(openssl rand -base64 32) -e GOOGLE_CLIENT_ID=x -e GOOGLE_CLIENT_SECRET=x -e AUTH_ALLOWED_EMAILS=you@example.com tasks-local:$SHA`, then open `http://localhost:3000`. Stop `pnpm dev`'s API first, since it also wants port 3000. This skips Caddy, so it doesn't check compression or HTTPS.
 
 For comparison, here's CI's version of the same check, which also migrates first:
 
@@ -216,7 +216,8 @@ For comparison, here's CI's version of the same check, which also migrates first
 ```sh
           vars=(-e DATABASE_URL -e BETTER_AUTH_URL -e BETTER_AUTH_SECRET -e GOOGLE_CLIENT_ID
                 -e GOOGLE_CLIENT_SECRET -e AUTH_ALLOWED_EMAILS)
-          docker run --rm --network host "${vars[@]}" tasks:ci node apps/api/src/db/migrate.ts
+          docker run --rm --network host -e DATABASE_URL -e MIGRATION_DATABASE_URL tasks:ci node apps/api/src/db/migrate.ts
+          # …
           docker run -d --name api --network host "${vars[@]}" tasks:ci
           # …
           test "$sha" = "$GITHUB_SHA"

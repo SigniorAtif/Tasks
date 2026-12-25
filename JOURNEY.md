@@ -136,7 +136,7 @@ Format: what was decided → why → alternatives considered.
 - **Alternatives considered:** keeping the group's start as a stored default for new series (it goes stale the day the semester starts); archiving the group to change one series' time (every series in it re-created, where a split changes one); a stored `archived_at` flag (two answers that can disagree); erasing overrides when a last day moves earlier (no way back); a long typed sentence to delete; rotating button labels (a mis-tap changes the attendance number); version checks for offline conflicts (the full sync D-047 postpones).
 - **Contradicts:** D-035's default day boundary (04:00, now midnight). D-004 and D-030 (a group's active date range) and `docs/brainstorm/01-recurrence.md` §5.7 (a move whose original slot disappears is hidden). Also, once: D-041's "only add things" to `/api/v1` (the group loses three fields, and the only client is the PWA from the same image) and D-066's expand-only migrations (migration 0003 drops and renames columns; nothing is deployed yet, so there is no older app to roll back to).
 - **Estimate:** about 16 h with an alarm at 20 h, up from 8 h / 10 h. There's no deadline (D-011); the cap is an alarm, set to the real size.
-- **Status:** decided 2026-10-15, not built yet.
+- **Status:** decided 2026-10-15, built and merged 2026-11-10 (PR #27).
 
 ### ADR v0.3b · The semester swap, days off, and changing a series (2026-11-07)
 - **Decision:** settled by grilling before any code, after v0.3's own grilling; the words are in `CONTEXT.md`.
@@ -157,7 +157,13 @@ Format: what was decided → why → alternatives considered.
 - **Alternatives considered:** an empty new group plus retyping (already possible, no new code) and a timetable import (D-008, still later) for the swap; copy-and-archive in one step with a 10-minute undo (the old group's last day and the new group's first day are different dates, with exams in between); the three-way edit-scope chooser; editing a start time in place (D-023's original rule); a hidden built-in "No group" folder (one shared colour, special cases everywhere) and a required "Personal" group; a one-off stored as "daily, first day = last day" (the row would say daily when it means once) or a nullable rule (nothing forces the null check); picking groups on every day off; a weekly note quota; sending full notes with the calendar (megabytes on a cold 4G open); files in my Google Drive, which I'll add as a feature once the app is built.
 - **Contradicts:** D-023 (a start-time change edited in place), D-030 (the swap no longer archives the old group in the same step, and there's no 10-minute undo) and v0.3's Restore, which now leaves an explicit `scheduled` row behind on a day off.
 - **Estimate:** about 16 h with an alarm at 20 h, up from 10 h / 13 h, for extras, groupless series, one-offs, note previews and the wrong-class report.
-- **Status:** decided 2026-11-07, not built yet. Built after v0.3.
+- **Settled while building** (2026-12-25; the details are in the spec, issue #30, and in the vault):
+  - The clash check runs after the save and stays silent if it fails. Days off cover at most 120 days at once, and a holiday wins over "I'm away" on the same day.
+  - A cancelled class must be restored before it moves. Only the group's last day can hide a move or an extra. An extra can't be moved: remove it and add it again.
+  - The server counts events inside the change they count. The phone reports only opens and wrong classes, and an open that starts and ends offline isn't counted.
+  - The API logs in to Postgres as `tasks_api`, which can only read and write rows. Migrations use the owner's login, which the running API never holds.
+  - Node 26, the long-term support release since 2026-10-28, replaces Node 24.
+- **Status:** decided 2026-11-07, built 2026-12-25 in stacked pull requests, not merged yet.
 
 ---
 
@@ -185,7 +191,7 @@ Format: what was decided → why → alternatives considered.
 | No free LLM via ChatGPT | Addressed | Algorithmic-first; provider interface; free-tier / BYO-key options |
 | Mobile capture speed (widgets, share sheet are native-only) | **Open** | PWA first; native wrapper later if needed |
 | Timetable formats vary wildly | Parked | Support KIIT format first if built |
-| The API's database login is a superuser, so RLS stops forgotten filters but not arbitrary SQL | **Open** | A separate non-superuser login for the API before a second real person signs in |
+| The API's database login is a superuser, so RLS stops forgotten filters but not arbitrary SQL | Addressed | v0.3b: the API has its own login, `tasks_api`, which can only read and write rows. In production it refuses to start with a stronger one. What's left: SQL that got through could still name another user, because the database believes the API about who is asking |
 | Two devices change the same class while one is offline: the last change to reach the server wins, and the other is silently lost | Accepted | One user, and both devices offline at once is rare. Version checks belong to the full sync D-047 postpones (ADR v0.3) |
 
 ---
@@ -279,3 +285,13 @@ Format: what was decided → why → alternatives considered.
 - Grilled v0.3b early, in 39 questions over five rounds: the swap, days off, splits, clashes, moves, extras and notes (ADR v0.3b).
 - Two ideas of mine reshaped it. Things like "feed the dog" shouldn't need a group, so a series can now sit in none, and a one-off appointment became a series that happens once instead of a new kind of thing.
 - I wanted notes with PDFs from my Google Drive. Text turned out to be tiny (a semester of full notes is about 9 MB, so no quota), while Drive needs a new Google permission, stored keys and Google's 7-day token rule for apps in testing. It waits until the app is built.
+
+### 2026-12-25 · v0.3b built locally
+- Turned the plan into one spec (#30) and twelve tickets (#31–#42), and built them in order, each on its own branch on top of the one before.
+- Each branch was reviewed by a second reader that hadn't written it. Three things those reviews caught:
+  - a class every 2 weeks could miss its group's last day and never show, with no warning, because the form worked out its first day differently from the calendar;
+  - an open on a weak signal was tried twice and then lost, which would have cost days in the "12 of 14 days" check;
+  - a failed statement would have written the API's database password into Postgres' log.
+- Closed the oldest open risk: the API is no longer a database superuser.
+- 854 unit and integration tests (core 198, API 315, web 341) and one end-to-end test.
+- **Next:** merge the stack in order, set up the server, then use the calendar for two weeks of real classes (D-014).

@@ -172,6 +172,28 @@ describe('GET /api/v1/series/:id/impact: a new first day or timing', () => {
     });
   });
 
+  it("counts the changes after another group's last day, apart from the class's own", async () => {
+    const { client, ds } = await withTimetable();
+    await cancel(client, ds.id, '2026-11-18', '2026-11-23', '2026-11-25');
+    const shorter = await json<ScheduleGroup>(
+      await client.post(GROUPS, groupBody({ untilDate: '2026-11-20' })),
+    );
+
+    const path = `${SERIES}/${ds.id}`;
+    expect(await impact(client, path, { groupId: shorter.id })).toMatchObject({
+      changesAfterGroup: 2,
+      changesAfter: 0,
+    });
+    // The class's own new last day hides both first, so they count there.
+    expect(
+      await impact(client, path, { groupId: shorter.id, lastDay: '2026-11-19' }),
+    ).toMatchObject({ changesAfterGroup: 0, changesAfter: 2 });
+    // Someone else's group, or none at all: saving is refused, so nothing would hide.
+    expect(await impact(client, path, { groupId: newId() })).toMatchObject({
+      changesAfterGroup: 0,
+    });
+  });
+
   it('counts the changes on days the new days leave out', async () => {
     const { client, ds } = await withTimetable();
     await cancel(client, ds.id, '2026-09-09', '2026-09-11');
@@ -276,6 +298,17 @@ describe('PATCH /api/v1/series/:id: new days hide, never erase', () => {
     await client.patch(`${SERIES}/${ds.id}`, {
       rule: { freq: 'weekly', interval: 1, byDay: ['MO', 'WE', 'FR'] },
     });
+    expect(await lastWeek(client, ds.id)).toMatchObject({ '2026-11-25': 'cancelled' });
+  });
+
+  it('keeps the changes a later first day hides, and the earlier day brings them back', async () => {
+    const { client, ds } = await withTimetable();
+    await cancel(client, ds.id, '2026-11-25');
+
+    await client.patch(`${SERIES}/${ds.id}`, { startDate: '2026-11-26' });
+    expect(await lastWeek(client, ds.id)).toEqual({ '2026-11-27': 'scheduled' });
+
+    await client.patch(`${SERIES}/${ds.id}`, { startDate: '2026-07-13' });
     expect(await lastWeek(client, ds.id)).toMatchObject({ '2026-11-25': 'cancelled' });
   });
 });

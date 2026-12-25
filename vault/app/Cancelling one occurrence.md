@@ -17,7 +17,7 @@ You tap **Me** on Wednesday's Data Structures. What row, if any, does the server
 | `packages/core/src/recurrence/expand.ts` | `occurrenceOn`: one occurrence by its original date, computed exactly as `expand()` would |
 | `apps/api/src/routes/occurrences.ts` | The route: checks the path, parses the body, answers 200 or 404 |
 | `apps/api/src/calendar/occurrences.ts` | `changeOccurrence`: finds the series and group, checks the date, writes, computes the answer |
-| `apps/api/src/calendar/overrides.ts` | `setCancellation`: the upsert, then "delete it if it says nothing" |
+| `apps/api/src/calendar/overrides.ts` | `setOverride`: the upsert, then "delete it if it says nothing" |
 | `apps/web/src/calendar/model/sheet.ts` | `sheetActions`: which buttons the sheet shows. Pure, tested in Node |
 | `apps/web/src/calendar/OccurrenceSheet.tsx` | The sheet: a native `<dialog>`, bottom sheet on a phone, centred from 768 px |
 | `apps/web/src/components/Toast.tsx` | The app's first toast, with one optional button |
@@ -111,42 +111,55 @@ After the write, the route doesn't build the answer by hand. It asks the engine:
 
 *From `apps/api/src/calendar/occurrences.ts`:*
 ```ts
-  const override = await setCancellation(scope, seriesId, originalDate, change);
-  // Holidays and days off (`day_exception`) arrive in v0.3b, as in the calendar route.
-  return occurrenceOn({ series, group, override, dayExceptions: [] }, originalDate);
+  // …
+  const restored = on(before && { ...before, status: null, cancelReason: null });
+  const status = change.status ?? (restored?.cancelOrigin === 'holiday' ? 'scheduled' : null);
+  const now = await write({ status, cancelReason: change.cancelReason ?? null });
+  if (now) await recordStatus(scope, was, now);
+  return now;
 ```
 
-`occurrenceOn` runs the same layers `expand()` runs, for one date. So the answer is byte for byte what `GET /api/v1/calendar` would show, and a test checks exactly that, including for an occurrence moved to another day.
+`write` saves the fields and hands the row that comes back to `on`. `on(override)` is a small helper that calls core's `occurrenceOn` for this class and date. (The lines about `restored` matter only on a holiday: [[Days off]]. `recordStatus` counts the cancel: [[Usage counts]].) `occurrenceOn` runs the same layers `expand()` runs, for one date. So the answer is byte for byte what `GET /api/v1/calendar` would show, and a test checks exactly that, including for an occurrence moved to another day.
 
 The phone then puts that answer straight into its cache, in every cached week that shows it. The queued change's `onSuccess` calls this ([[Offline cancels]]):
 
 *From `apps/web/src/lib/mutations.ts`:*
 ```ts
 export function putOccurrence(queryClient: QueryClient, occurrence: Occurrence): void {
+  const replaced = (list: Occurrence[]) =>
+    list.map((o) => (o.key === occurrence.key ? occurrence : o));
   queryClient.setQueriesData<CalendarResponse>({ queryKey: ['calendar'] }, (window) => {
-    if (!window?.occurrences.some((o) => o.key === occurrence.key)) return window;
+    // A moved one can be in two weeks: where it is, and the mark where it was.
+    const shown = [...(window?.occurrences ?? []), ...(window?.ghosts ?? [])];
+    if (!window || !shown.some((o) => o.key === occurrence.key)) return window;
     return {
       ...window,
-      occurrences: window.occurrences.map((o) => (o.key === occurrence.key ? occurrence : o)),
+      occurrences: replaced(window.occurrences),
+      ghosts: replaced(window.ghosts),
     };
   });
 }
 ```
 
-Until now every write *invalidated* the calendar ([[Server state and caching]]): "this is stale, fetch it again". Here the server already sent the new truth, so we write it in and fetch nothing. `setQueriesData` with the `['calendar']` prefix visits every cached window; a week without that occurrence is returned unchanged, which tells TanStack Query nothing changed there.
+Until now every write *invalidated* the calendar ([[Server state and caching]]): "this is stale, fetch it again". Here the server already sent the new truth, so we write it in and fetch nothing. `setQueriesData` with the `['calendar']` prefix visits every cached window; a week without that occurrence is returned unchanged, which tells TanStack Query nothing changed there. The `ghosts` list holds the marks that moved classes leave behind ([[Moving one class]]); each carries the whole class, so it needs the new state too.
 
 ## The sheet: which buttons
 
 Which buttons show is one pure function of two things: the occurrence, and its group's attendance setting. (Since ticket #15 it takes a third, the user's day, which only picks the small line under Prof and Me: [[Quips]].) The occurrence is the one the calendar shows, with any queued change already applied ([[Offline cancels]]).
 
-*From `apps/web/src/calendar/model/sheet.ts`:*
+*From `apps/web/src/calendar/model/sheet.ts` (shortened):*
 ```ts
   if (occ.status !== 'cancelled') {
-    return { ...NOTHING, cancel: group.attendance ? [prof(day), me(day)] : [NOT_TODAY] };
+    return {
+      ...NOTHING,
+      cancel: group.attendance ? [prof(day), me(day)] : [NOT_TODAY],
+      move: !occ.extra,
+    };
   }
+  // …
   return {
+    ...NOTHING,
     state: reasonInWords(occ.cancelReason, group.attendance),
-    cancel: [],
     restore: RESTORE,
     changeReason: group.attendance
       ? [prof(day), me(day)].filter((b) => b.change.cancelReason !== occ.cancelReason)
@@ -179,25 +192,24 @@ The screen makes the offer the moment you tap, not when the server answers:
 
 *From `apps/web/src/calendar/CalendarScreen.tsx`:*
 ```tsx
-  const queueChange = (occ: Occurrence, change: UpdateOccurrence) => {
-    const { seriesId, originalDate, title } = occ;
-    if (originalDate === null) return;
-    queueOccurrenceChange(queryClient, { seriesId, originalDate, title, change });
+  const queueChange = (occ: Occurrence, change: CancelChange) => {
+    const named = { ...occurrenceName(occ), title: occ.title };
+    queueOccurrenceChange(queryClient, { ...named, change });
     if (change.status !== 'cancelled' || occ.status === 'cancelled') return;
     const cancelled = applyChange(occ, change);
-    setToast({
-      text: `${title} · ${statusLabel(cancelled)}`,
+    toast({
+      text: `${occ.title} · ${statusLabel(cancelled)}`,
       quip: cancelQuip(cancelled, shown.occurrences, quipDay),
       action: {
         label: 'Undo',
-        onClick: () =>
-          queueOccurrenceChange(queryClient, { seriesId, originalDate, title, change: RESTORE }),
+        onClick: () => queueOccurrenceChange(queryClient, { ...named, change: RESTORE }),
       },
     });
   };
 ```
 
 What to notice:
+- `occurrenceName(occ)` is how the request names the class: its series and original date, or, for an extra class, the extra's own id ([[Extra classes]]).
 - The sheet only hands over the change (its `onChange` prop) and closes itself. The screen queues it.
 - `quip` is the smaller second line under the fact, added in ticket #15: the day's line for that kind of cancel, or the roast at the third skip ([[Quips]]).
 - The early `return` keeps the toast to one case: a cancel (`change.status === 'cancelled'`) of a class that wasn't cancelled already. A restore, or a new reason on a class that's already cancelled, offers no Undo.

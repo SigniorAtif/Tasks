@@ -27,6 +27,7 @@ export const dayInSpan = (min = 0, max = SPAN_DAYS - 1) =>
 
 export const weekday = fc.constantFrom<Weekday>('MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU');
 
+/** A rule that repeats. `seriesWith` adds one-offs, whose last day has to follow from the first. */
 export const rule: fc.Arbitrary<Rule> = fc.oneof(
   fc.record({ freq: fc.constant('daily' as const), interval: fc.integer({ min: 1, max: 10 }) }),
   fc.record({
@@ -50,10 +51,10 @@ export const tzid = fc.constantFrom(
   'UTC',
 );
 
-export const seriesWith = (id: string, groupId: string): fc.Arbitrary<Series> =>
+export const seriesWith = (id: string, groupId: string | null): fc.Arbitrary<Series> =>
   fc
     .record({
-      rule,
+      rule: fc.oneof({ weight: 5, arbitrary: rule }, fc.constant<Rule>({ freq: 'once' })),
       start: fc.integer({ min: 0, max: 60 }),
       length: fc.option(fc.integer({ min: 0, max: 90 }), { nil: null }),
       startTime: wallTime,
@@ -64,9 +65,15 @@ export const seriesWith = (id: string, groupId: string): fc.Arbitrary<Series> =>
       series({
         id,
         groupId,
+        colorToken: groupId === null ? 'teal' : null,
         ...fields,
         startDate: SPAN_START.add({ days: start }).toString(),
-        untilDate: length === null ? null : SPAN_START.add({ days: start + length }).toString(),
+        untilDate:
+          fields.rule.freq === 'once'
+            ? SPAN_START.add({ days: start }).toString()
+            : length === null
+              ? null
+              : SPAN_START.add({ days: start + length }).toString(),
       }),
     );
 
@@ -109,11 +116,11 @@ export interface World {
   dayExceptions: DayException[];
 }
 
-/** One to three series across two groups, with overrides and day exceptions. */
+/** One to three series across two groups and no group, with overrides and day exceptions. */
 export const world: fc.Arbitrary<World> = fc
   .tuple(
     groups,
-    fc.array(fc.constantFrom('g', 'h'), { minLength: 1, maxLength: 3 }),
+    fc.array(fc.constantFrom('g', 'h', null), { minLength: 1, maxLength: 3 }),
     fc.uniqueArray(
       fc
         .tuple(dayInSpan(), fc.constantFrom<'not_held' | 'skipped'>('not_held', 'skipped'))

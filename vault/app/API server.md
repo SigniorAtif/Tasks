@@ -132,7 +132,8 @@ The same order in `createApp`, line by line (the numbers in the comments are the
 
   // …
   const scoped = userScope(db);
-  for (const prefix of [paths.groups, paths.series, paths.calendar, paths.occurrences]) {
+  const { groups, series, calendar, occurrences, extras, daysOff, events } = paths;
+  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff, events]) {
     app.use(`${prefix}/*`, scoped); // 8a
   }
   groupsRoutes(app, { db, now }); // 8b
@@ -186,8 +187,8 @@ export const TEST_NOW = new Date('2026-10-12T04:30:00.000Z');
   const app = createApp({
     env,
     logger: logs.logger,
-    pool: testPool,
-    db: testDb,
+    pool: apiPool,
+    db: apiDb,
     auth,
     now: () => TEST_NOW,
   });

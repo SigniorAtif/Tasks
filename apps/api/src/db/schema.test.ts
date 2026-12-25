@@ -27,15 +27,17 @@ async function insertUser(email: string) {
 }
 
 describe('the first migration', () => {
-  it('creates the four auth tables, profile and the three calendar tables', async () => {
+  it('creates the four auth tables, profile and the calendar tables', async () => {
     const { rows } = await testPool.query<{ tablename: string }>(
       `select tablename from pg_tables where schemaname = 'public' order by tablename`,
     );
     expect(rows.map((row) => row.tablename)).toEqual([
+      'app_events',
       'auth_account',
       'auth_session',
       'auth_user',
       'auth_verification',
+      'day_exception',
       'occurrence_override',
       'profile',
       'schedule_group',
@@ -236,7 +238,7 @@ describe('the calendar tables', () => {
 });
 
 describe('row-level security on the calendar tables', () => {
-  it('is enabled and forced on all three, and nowhere else', async () => {
+  it('is enabled and forced on every one of them, and nowhere else', async () => {
     const { rows } = await testPool.query<{ relname: string; on: boolean; forced: boolean }>(
       `select relname, relrowsecurity as on, relforcerowsecurity as forced
          from pg_class join pg_namespace on pg_namespace.oid = relnamespace
@@ -244,6 +246,8 @@ describe('row-level security on the calendar tables', () => {
         order by relname`,
     );
     expect(rows).toEqual([
+      { relname: 'app_events', on: true, forced: true },
+      { relname: 'day_exception', on: true, forced: true },
       { relname: 'occurrence_override', on: true, forced: true },
       { relname: 'schedule_group', on: true, forced: true },
       { relname: 'series', on: true, forced: true },

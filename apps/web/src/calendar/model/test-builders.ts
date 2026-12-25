@@ -11,6 +11,7 @@ export function occurrence(fields: Partial<Occurrence> = {}): Occurrence {
     key: 's:2026-10-06',
     seriesId: 's',
     groupId: 'g',
+    colorToken: null,
     title: 'DS',
     subject: 'Data Structures',
     location: null,
@@ -24,10 +25,11 @@ export function occurrence(fields: Partial<Occurrence> = {}): Occurrence {
     cancelOrigin: null,
     holidayLabel: null,
     moved: false,
+    slot: null,
     extra: false,
     dstShifted: false,
     confirmedAt: null,
-    note: null,
+    notePreview: null,
     ...fields,
   };
 }

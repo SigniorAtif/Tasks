@@ -88,7 +88,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 |---|---|---|
 | daemon (`dockerd`) | A background service; Docker's does the real work, the `docker` command just asks it | [[Containers and images]] |
 | day boundary (`dayBoundary`) | The wall time your day starts at: midnight by default (04:00 until migration `0004`); set later, a late night still counts as yesterday (D-035) | [[The user's day]] |
-| debounce | Wait until something stops happening, then act once; our notes save a second after the typing stops, not on every key | [[Swap, days off and series choices]] |
+| debounce | Wait until something stops happening, then act once; our notes save a second after the typing stops, not on every key | [[Notes on one class]], [[Swap, days off and series choices]] |
 | default deny | With RLS on, a row is hidden unless a policy lets it through; no policy, or no user set, means no rows | [[Row-level security]] |
 | default parameter | The value an argument takes when the caller leaves it out: `epochMs = Date.now()` | [[The user's day]] |
 | defence in depth | Two independent guards on the same risk, so one bug isn't enough (app filters plus RLS) | [[Row-level security]] |
@@ -97,6 +97,8 @@ Every technical term used in this vault and the code: one line each, plus the no
 | depth (overlap) | The most calendar blocks happening at one moment; the fewest columns any layout can use | [[Interval partitioning]] |
 | `<dialog>`, `showModal()` | The browser's built-in dialog element; opened as a modal it moves focus in, makes the page behind inert and closes on Escape | [[Dialogs and toasts]] |
 | digest | A fingerprint of an image's exact content (`@sha256:…`), unlike a movable tag | [[Containers and images]] |
+| chain (of a series) | The linked rows a class becomes when its timing changes part-way, oldest first. They read as one class | [[Changing the timing part-way]] |
+| sweep | Finding overlaps by sorting on start time and walking through once, comparing only with what is still going on | [[Next semester and clashes]] |
 | discriminated union | "One of several shapes", told apart by one field (`freq`, `kind`) | [[TypeScript essentials]], [[Core types]] |
 | display zone | The zone the calendar draws in: your `profile.tzid`, never the phone's own setting | [[Calendar grid]] |
 | DNS | Turns a name (`tasks.ahmedatif.in`) into an IP address | [[How a request travels]] |
@@ -110,15 +112,18 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `ensureQueryData` | Return a query's cached answer, or fetch it if there is none; used in a route's `beforeLoad` and loader | [[Offline reads]], [[Web app]] |
 | end-to-end test | A test where a real browser drives the real built app, through the API to the database and back; ours: `pnpm e2e` | [[End-to-end tests and Playwright]], [[End-to-end test]] |
 | entity | A kind of thing the app stores as its own row with its own id, in its own table: group, series, override. A series in no group is still a series, not a new entity | [[Swap, days off and series choices]], [[Database and migrations]] |
+| discriminated union | A type that is one of several shapes, told apart by one field: a rule is `once`, `daily` or `weekly` by its `freq` | [[One-offs and no group]], [[TypeScript essentials]] |
+| `is not distinct from` | SQL for "equal, and NULL counts as a value". A plain `=` with a NULL gives NULL (unknown), which a CHECK lets through | [[One-offs and no group]] |
 | `enum` | A TypeScript feature we can't use: it needs generated code, and our settings allow only types Node can delete | [[TypeScript essentials]] |
 | environment variable | A named setting handed to a program at start (`PORT=3000`) | [[Environment variables and config]] |
 | epoch milliseconds | A moment as milliseconds since 1 January 1970 UTC: what `Date.now()` returns, and what `submittedAt` and `dataUpdatedAt` hold | [[Mutations and offline queues]] |
 | erasableSyntaxOnly | Our setting that allows only TypeScript that can be deleted to get JavaScript, because Node runs `.ts` by stripping types | [[TypeScript essentials]], [[TypeScript checking vs running]] |
 | eviction | The browser deleting a site's stored data to free space, without asking | [[IndexedDB and offline storage]] |
 | `excluded` | Inside `on conflict … do update`, the row the insert tried to write | [[Upserts and row locks]] |
+| event (usage) | One row saying that something happened: an open, a cancel, a swap. Only ever added, never changed | [[Usage counts]] |
 | expand / contract | Migration style: add new things first, remove old ones later, so rollbacks stay safe | [[Database migrations]] |
 | expansion (layout) | After columns are assigned, a block stretches right over columns that are free for its whole time | [[Interval partitioning]] |
-| extra (override) | An override that adds a class on a date the rule doesn't make, like a make-up class; only its group's last day hides it | [[Recurrence engine]], [[Archive and last days]] |
+| extra (override) | An override that adds a class on a date the rule doesn't make, like a make-up class; only its group's last day hides it | [[Extra classes]], [[Recurrence engine]], [[Archive and last days]] |
 | fast-forward / `--no-ff` | Merge styles; `--no-ff` always records a merge commit, keeping the branch visible | [[Local workflow]] |
 | `fetchQuery` | Fetch now and return the answer; with `staleTime: 0` it always asks the server, unlike `ensureQueryData` | [[Offline cancels]] |
 | `FieldMap` | One form's map from a body path (`rule.byDay`) to its field, and how to word a message there | [[Shared form pieces]] |
@@ -132,6 +137,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `gcTime` | How long TanStack Query keeps a query in memory once no screen shows it; ours is `Infinity` | [[Offline reads]], [[Offline and form choices]] |
 | generic (`<T>`) | A type with a blank the caller fills in: `apiGet<Me>`, `Promise<Profile>` | [[TypeScript essentials]] |
 | GHCR | GitHub's storage for images: CI pushes, the server pulls | [[Containers and images]] |
+| ghost | The faded dashed box a moved class leaves at its old slot, with Put back | [[Moving one class]] |
 | gitleaks | Scans the whole git history for leaked secrets | [[Secret scanning]] |
 | `GoneScreen` | "This group doesn't exist any more", with a link back: for an id that isn't in the cached list | [[Shared form pieces]] |
 | `GRANT` / `REVOKE` | Give / take away a privilege, e.g. `grant select on series to tasks_app` | [[Roles and privileges]] |
@@ -214,6 +220,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `navigator.onLine` | The browser's "connected to a network" flag; `false` is reliable, `true` doesn't mean the internet works | [[IndexedDB and offline storage]] |
 | `networkMode` | What a query does while the browser says offline: `online` waits, `always` tries anyway, `offlineFirst` tries once | [[Offline reads]], [[Offline and form choices]] |
 | noUncheckedIndexedAccess | Our setting: `rows[0]` may be `undefined`, so you must check it | [[TypeScript essentials]] |
+| move (an occurrence) | Placing one class on a different day and time. It stays there, whatever the series does later; only the group's last day hides it | [[Moving one class]] |
 | now line | The red line across today's column at the current time, moved once a minute | [[Calendar grid]] |
 | `nullif(x, '')` | Turns empty text into `NULL`; guards RLS policies against the empty-setting trap | [[Row-level security]] |
 | OAuth | The standard behind "Sign in with Google": Google vouches for you, and the app never sees your Google password | [[OAuth sign-in]] |
@@ -315,7 +322,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | SQLSTATE | Postgres' five-character error code, stable unlike the message: `23505` unique, `23503` foreign key, `23514` check, `42501` not allowed | [[Calendar API]] |
 | `sr-only` | A Tailwind class that hides text from the eye and leaves it for screen readers | [[Quips]] |
 | SSH | Encrypted remote login; the deploy job uses it to run `deploy.sh` on the server | [[Deploy and CI]] |
-| SSRF | Server-side request forgery: tricking a server that fetches URLs into reaching places only it can see; our notes' links are never fetched | [[Swap, days off and series choices]] |
+| SSRF | Server-side request forgery: tricking a server that fetches URLs into reaching places only it can see; our notes' links are never fetched | [[Notes on one class]], [[Swap, days off and series choices]] |
 | `staleTime` | How long TanStack Query treats an answer as fresh and won't refetch it; the calendar uses a minute. An invalidated answer is stale whatever its age | [[Calendar grid]], [[Server state and caching]], [[Offline reads]] |
 | status code | The 3-digit result of a request (200, 401, 404, 500) | [[HTTP basics]] |
 | `steal` (Web Locks) | Take a lock from its holder at once; the holder's request rejects, and its code must notice and stop | [[Web Locks and BroadcastChannel]] |
@@ -323,10 +330,11 @@ Every technical term used in this vault and the code: one line each, plus the no
 | strict mode | Our TypeScript setting that, among other things, forbids `null` where a value is expected | [[TypeScript essentials]] |
 | structured clone | The browser's built-in deep copy, used to store values in IndexedDB | [[IndexedDB and offline storage]] |
 | `superRefine` (zod) | A check over a whole object that can blame any field, or several; ours: `byDay` and `interval` must come together | [[Series change warnings]] |
-| superuser | A Postgres role that skips every permission check and RLS; our `tasks` login is one | [[Roles and privileges]] |
+| superuser | A Postgres role that skips every permission check and RLS; our `tasks` login is one, and the API no longer uses it | [[Roles and privileges]] |
 | sweep (clash check) | Sort the expanded occurrences by start and walk through once, noting every pair that overlaps; how clashes are found | [[Swap, days off and series choices]], [[Interval partitioning]] |
 | sync badge | The "offline · last synced 2:02 PM" pill: the screen shows saved answers, last confirmed at that time; since v0.3 it also counts waiting changes | [[Offline reads]], [[Offline cancels]] |
 | TanStack Query | The app's cache of server data; refetches and stores answers | [[Server state and caching]] |
+| `tasks_api` | The login the API uses: reads and writes rows, owns nothing, and reaches the calendar tables only by switching to `tasks_app` | [[The API's own login]] |
 | `tasks_app` | The non-owner, non-superuser role each API request switches into, so RLS applies | [[Row-level security in our database]], [[Roles and privileges]] |
 | `tasks_e2e` | The end-to-end test's own database, emptied before every run | [[End-to-end test]] |
 | TCP | The reliable connection under HTTP: bytes arrive complete and in order | [[HTTP basics]] |

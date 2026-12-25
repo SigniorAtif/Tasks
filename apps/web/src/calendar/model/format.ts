@@ -6,7 +6,7 @@
 // class in Bhubaneswar as 10:00 AM. The app is English-only for now, so the
 // locale is fixed, which also keeps the tests' expected strings stable.
 
-import type { CancelReason, IanaZone, ISODate, Occurrence } from '@tasks/core';
+import type { CancelReason, IanaZone, ISODate, Occurrence, WallTime } from '@tasks/core';
 import { Temporal } from 'temporal-polyfill';
 
 const WEEKDAYS_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -141,9 +141,31 @@ export function timeRangeLabel(start: number, end: number, zone: IanaZone): stri
     : `${from.time} ${from.period}–${to.time} ${to.period}`;
 }
 
+/** A stored wall-clock time on a 12-hour clock: `08:00` → `8:00 AM`. It has no zone to convert. */
+export function wallTimeLabel(time: WallTime): string {
+  const hour = Number(time.slice(0, 2));
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${time.slice(3, 5)} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+/** `Sat 17 Oct, 2:00–3:30 PM`: a day and a time range in one. */
+export function dayTimeLabel(
+  { date, start, end }: { date: ISODate; start: string; end: string },
+  zone: IanaZone,
+): string {
+  return `${dayLabel(date)}, ${timeRangeLabel(Date.parse(start), Date.parse(end), zone)}`;
+}
+
+/**
+ * What a screen reader hears for the mark a moved class left. It starts with "Moved away",
+ * so it can't be taken for a class: `Moved away: Physics, now Sat 17 Oct, 2:00–3:30 PM`.
+ */
+export function ghostDescription(occ: Occurrence, zone: IanaZone): string {
+  return `Moved away: ${occ.subject || occ.title}, now ${dayTimeLabel(occ, zone)}`;
+}
+
 /** The short word a block shows for its state, or `null` for an ordinary one. */
 export function statusLabel(occ: Occurrence): string | null {
-  if (occ.status === 'cancelled') return userReason(occ) ?? 'Cancelled';
+  if (occ.status === 'cancelled') return occ.holidayLabel ?? userReason(occ) ?? 'Cancelled';
   if (occ.moved) return 'Moved';
   if (occ.extra) return 'Extra';
   return null;
@@ -170,7 +192,7 @@ export function blockDescription(occ: Occurrence, zone: IanaZone, groupName?: st
   } else if (occ.extra) {
     parts.push('extra class');
   }
-  if (occ.note) parts.push(`note: ${occ.note}`);
+  if (occ.notePreview) parts.push(`note: ${occ.notePreview}`);
   return parts.join(', ');
 }
 
@@ -185,3 +207,11 @@ export function reasonLabel(reason: CancelReason | null): string | null {
 function userReason(occ: Occurrence): string | null {
   return occ.cancelOrigin === 'holiday' ? null : reasonLabel(occ.cancelReason);
 }
+
+/**
+ * A date box's value while its year is still being typed: typing 2026 sets
+ * 0002-11-20, then 0020-…, then 0202-… before 2026-11-20. Asking about those
+ * would flash a count for the year 2. No class is dated before the year 1000.
+ */
+export const halfTyped = (date: ISODate | undefined): boolean =>
+  date !== undefined && date !== '' && date < '1000';

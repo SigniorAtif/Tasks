@@ -13,6 +13,7 @@ import {
   type ColorToken,
   DEFAULT_COLOR_TOKEN,
   DEFAULT_PROFILE,
+  EVENT_NAMES,
   type Rule,
 } from '@tasks/core';
 import { sql } from 'drizzle-orm';
@@ -228,12 +229,15 @@ export const series = pgTable(
   {
     id: id(),
     userId: ownerId(),
-    groupId: uuid('group_id').notNull(),
+    /** `null` = in no group (ADR v0.3b). */
+    groupId: uuid('group_id'),
+    /** Its own colour, used only while it's in no group. */
+    colorToken: text('color_token').$type<ColorToken>(),
     title: text('title').notNull(),
     /** What attendance is counted by (B8). Defaults to the title when created. */
     subject: text('subject').notNull(),
     location: text('location'),
-    /** `{ freq: 'daily', interval }` or `{ freq: 'weekly', interval, byDay }`. */
+    /** `{ freq: 'once' }`, `{ freq: 'daily', interval }` or `{ freq: 'weekly', interval, byDay }`. */
     rule: jsonb('rule').$type<Rule>().notNull(),
     startDate: day('start_date').notNull(),
     untilDate: day('until_date'),
@@ -250,7 +254,10 @@ export const series = pgTable(
   },
   (table) => [
     unique('series_user_id_id_unique').on(table.userId, table.id),
-    // Deleting a group deletes its series.
+    // A series is continued by at most one other, so a chain of splits never forks.
+    unique('series_previous_series_id_unique').on(table.previousSeriesId),
+    // Deleting a group deletes its series. With no group there's nothing to check:
+    // Postgres skips a composite foreign key when any of its columns is NULL.
     foreignKey({
       name: 'series_group_fk',
       columns: [table.userId, table.groupId],
@@ -259,8 +266,25 @@ export const series = pgTable(
     index('series_user_id_group_id_idx').on(table.userId, table.groupId),
     // The database's own last check on the rule's shape; the API validates it
     // properly with zod first (ruleSchema in core).
-    check('series_rule_freq', sql`${table.rule}->>'freq' in ('daily', 'weekly')`),
-    check('series_rule_interval', sql`jsonb_typeof(${table.rule}->'interval') = 'number'`),
+    check('series_rule_freq', sql`${table.rule}->>'freq' in ('once', 'daily', 'weekly')`),
+    check(
+      'series_rule_interval',
+      sql`${table.rule}->>'freq' = 'once' or jsonb_typeof(${table.rule}->'interval') = 'number'`,
+    ),
+    // `is not distinct from`, not `=`: with no last day, `=` gives NULL, and a check
+    // only refuses a row when it's false.
+    check(
+      'series_once_dates',
+      sql`${table.rule}->>'freq' <> 'once' or ${table.untilDate} is not distinct from ${table.startDate}`,
+    ),
+    check(
+      'series_color_token',
+      sql`${table.colorToken} is null or ${table.colorToken} in (${sqlList(COLOR_TOKENS)})`,
+    ),
+    check(
+      'series_no_group_color',
+      sql`${table.groupId} is not null or ${table.colorToken} is not null`,
+    ),
     check(
       'series_rule_weekly_days',
       sql`case when ${table.rule}->>'freq' <> 'weekly' then true
@@ -279,10 +303,34 @@ export const series = pgTable(
 );
 
 /**
+ * A day off: one row per day (D-026, ADR v0.3b). The days entered together share a
+ * `batch_id`. Migration 0007 turns row-level security on for it.
+ */
+export const dayException = pgTable(
+  'day_exception',
+  {
+    id: id(),
+    userId: ownerId(),
+    batchId: uuid('batch_id').notNull(),
+    day: day('day').notNull(),
+    /** `not_held`: a holiday, for groups that observe them. `skipped`: "I'm away", for everything. */
+    effect: text('effect').$type<CancelReason>().notNull(),
+    label: text('label').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // One row per day of a batch. Two batches can share a day: a holiday inside a trip.
+    unique('day_exception_user_id_batch_id_day_unique').on(table.userId, table.batchId, table.day),
+    index('day_exception_user_id_day_idx').on(table.userId, table.day),
+    check('day_exception_effect', sql`${table.effect} in ('not_held', 'skipped')`),
+    check('day_exception_label_length', sql`char_length(${table.label}) between 1 and 60`),
+  ],
+);
+
+/**
  * Something said about one occurrence (D-021, D-022). `modified` rows are keyed by
  * the date the rule generated (`original_date`); `extra` rows are one-off
  * occurrences the rule never generated, such as a make-up class (D-031).
- * v0.2 only reads this table; v0.3 starts writing it (cancel and skip).
  */
 export const occurrenceOverride = pgTable(
   'occurrence_override',
@@ -298,6 +346,8 @@ export const occurrenceOverride = pgTable(
     status: text('status', { enum: ['scheduled', 'cancelled'] }),
     cancelReason: text('cancel_reason').$type<CancelReason>(),
     durationMin: integer('duration_min'),
+    /** An extra's own room. `null` = the series', an empty text = none. */
+    location: text('location'),
     confirmedAt: instant('confirmed_at'),
     note: text('note'),
     createdAt: createdAt(),
@@ -337,5 +387,25 @@ export const occurrenceOverride = pgTable(
       'occurrence_override_duration_min',
       sql`${table.durationMin} is null or ${table.durationMin} between 1 and 1440`,
     ),
+  ],
+);
+
+/**
+ * What the app counts for its own exit check (D-096): one row per event, only ever added.
+ * No note text and no class titles go in `props`; a report's own words do, since typing
+ * them there is the point.
+ */
+export const appEvents = pgTable(
+  'app_events',
+  {
+    id: id(),
+    userId: ownerId(),
+    at: instant('at').notNull().defaultNow(),
+    name: text('name', { enum: EVENT_NAMES }).notNull(),
+    props: jsonb('props').$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (table) => [
+    index('app_events_user_id_at_idx').on(table.userId, table.at),
+    check('app_events_name', sql`${table.name} in (${sqlList(EVENT_NAMES)})`),
   ],
 );

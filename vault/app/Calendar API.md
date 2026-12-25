@@ -70,7 +70,8 @@ Step by step, with the files open:
    ```ts
    // apps/api/src/app.ts
      const scoped = userScope(db);
-     for (const prefix of [paths.groups, paths.series, paths.calendar, paths.occurrences]) {
+     const { groups, series, calendar, occurrences, extras, daysOff, events } = paths;
+  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff, events]) {
        app.use(`${prefix}/*`, scoped);
      }
    // apps/api/src/http/user-scope.ts
@@ -120,8 +121,8 @@ Step by step, with the files open:
    ```
 
    Drizzle's `and`, `or`, `eq` and `between` build the SQL `where user_id = $1 and (original_date between $2 and $3 or new_date between $4 and $5)`. The `or` is the "moved in or moved out" rule: last Friday's lab has its `original_date` outside this week but its `new_date` inside it, so the second `between` catches it. `eq(…userId, scope.userId)` is the app's own filter, on top of the RLS policy.
-6. **`COMMIT`**. The transaction lasted three short queries, and the pooled connection goes back as the owner, naming nobody.
-7. **`expand()`** from `@tasks/core` runs *after* the commit. It's pure computation, and no database connection should wait on it. `dayExceptions` is `[]` until v0.3b adds holidays.
+6. **`COMMIT`**. The transaction lasted four short queries, and the pooled connection goes back as the owner, naming nobody.
+7. **`expand()`** from `@tasks/core` runs *after* the commit. It's pure computation, and no database connection should wait on it. `ghosts()` lists the marks moved classes left in this window ([[Moving one class]]), and `daysOff` is for the day headers ([[Days off]]).
 
    *From `apps/api/src/routes/calendar.ts`:*
    ```ts
@@ -129,12 +130,16 @@ Step by step, with the files open:
          groups: await listGroups(scope),
          series: await listSeries(scope),
          overrides: await listOverridesIn(scope, window),
+         dayExceptions: await listDaysOffIn(scope, window),
        }));
 
        // Pure computation, after the transaction ended, so no connection waits on it.
-       // Holidays and days off (`day_exception`) arrive in v0.3b.
-       const occurrences = expand({ ...rows, dayExceptions: [], window });
-       const body: CalendarResponse = { ...window, occurrences };
+       const body: CalendarResponse = {
+         ...window,
+         occurrences: expand({ ...rows, window }),
+         ghosts: ghosts({ ...rows, window }),
+         daysOff: rows.dayExceptions,
+       };
        return c.json(body);
    ```
 
@@ -217,12 +222,13 @@ export async function createSeries(scope: UserScope, input: NewSeries): Promise<
   return alreadyCreated(await findSeries(scope, input.id));
 }
 // apps/api/src/calendar/writes.ts
+export const idTaken = () =>
+  new AppError('conflict', {
+    detail: 'That id is already in use. Make a new one and try again.',
+  });
+// …
 export function alreadyCreated<T>(visible: T | undefined): Created<T> {
-  if (visible === undefined) {
-    throw new AppError('conflict', {
-      detail: 'That id is already in use. Make a new one and try again.',
-    });
-  }
+  if (visible === undefined) throw idTaken();
   return { row: visible, created: false };
 }
 // apps/api/src/routes/series.ts
@@ -296,7 +302,9 @@ The first fix, in `routes/calendar.ts`, was a **pipe**: `z.object({ from: isoDat
 export const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'must be a date like 2026-10-13', abort: true })
-  .refine(isRealDate, 'is not a real date');
+  .refine(isRealDate, 'is not a real date')
+  // Typing a year in a date box passes through 0002, 0020 and 0202.
+  .refine((date) => date >= '1900', 'needs a year like 2026');
 // …
 export const calendarQuerySchema = z
   .object({ from: isoDateSchema, to: isoDateSchema })

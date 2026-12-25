@@ -3,6 +3,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { OtherTabScreen } from './components/OtherTabScreen.tsx';
+import { recordOpen } from './lib/events.ts';
 import { sendQueuedChanges } from './lib/occurrence-queue.ts';
 import { runInOneTab } from './lib/one-tab.ts';
 import { handOverSavedCopies, restoreQueryCache, stopSavingCopies } from './lib/persist.ts';
@@ -37,6 +38,7 @@ async function startApp() {
   // Then send any changes queued before the app was closed, or before the
   // session ran out (signing in again reloads the app, which lands here).
   void sendQueuedChanges(queryClient);
+  void recordOpen();
 
   root.render(
     <StrictMode>

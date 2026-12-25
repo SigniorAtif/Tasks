@@ -1,6 +1,7 @@
 import type {
   CalendarResponse,
   Occurrence,
+  OccurrenceNote,
   Problem,
   ScheduleGroup,
   Series,
@@ -10,10 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { occurrenceOverride } from '../db/schema.ts';
 import {
   alice,
+  bob,
   type Client,
   calendarTestApp,
   groupBody,
   json,
+  newId,
   seriesBody,
   signIn,
 } from '../test/calendar.ts';
@@ -119,22 +122,15 @@ describe('PATCH /api/v1/occurrences/:seriesId/:originalDate', () => {
 
   it('keeps the note when restoring an occurrence that has one', async () => {
     const { client, ds } = await withTimetable();
-    // Nothing writes notes until v0.3b, so the test writes this one directly.
-    await testDb.insert(occurrenceOverride).values({
-      userId: client.userId,
-      seriesId: ds.id,
-      kind: 'modified',
-      originalDate: WEDNESDAY,
-      status: 'cancelled',
-      cancelReason: 'not_held',
-      note: 'Bring the lab manual',
-    });
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    await client.patch(path, { status: 'cancelled', cancelReason: 'not_held' });
+    await client.patch(path, { note: 'Bring the lab manual' });
 
     const response = await client.patch(occurrencePath(ds.id, WEDNESDAY), RESTORE);
 
     expect(await json<Occurrence>(response)).toMatchObject({
       status: 'scheduled',
-      note: 'Bring the lab manual',
+      notePreview: 'Bring the lab manual',
     });
     expect(await overrideRows()).toHaveLength(1);
   });
@@ -290,5 +286,261 @@ describe('PATCH /api/v1/occurrences/:seriesId/:originalDate', () => {
         expect(response.status, JSON.stringify(body)).toBe(422);
       }
     });
+  });
+});
+
+describe('moving one occurrence', () => {
+  const SATURDAY = '2026-10-17';
+  const move = (date = SATURDAY, startTime = '14:00', durationMin = 90): UpdateOccurrence => ({
+    move: { date, startTime, durationMin },
+  });
+  const BACK: UpdateOccurrence = { move: null };
+  const week = async (client: Client, from: string, to: string) =>
+    json<CalendarResponse>(await client.get(`/api/v1/calendar?from=${from}&to=${to}`));
+
+  it('shows it at its new time, in another week too, and leaves a ghost', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    const moved = await json<Occurrence>(await client.patch(path, move('2026-10-24')));
+    expect(moved).toMatchObject({
+      key: `${ds.id}:${WEDNESDAY}`,
+      date: '2026-10-24',
+      start: '2026-10-24T08:30:00Z',
+      end: '2026-10-24T10:00:00Z',
+      moved: true,
+      slot: { date: WEDNESDAY, start: '2026-10-14T02:30:00Z' },
+    });
+    expect(await onCalendar(client, ds.id, WEDNESDAY, '2026-10-24')).toEqual(moved);
+    const old = await week(client, WEDNESDAY, WEDNESDAY);
+    expect(old).toMatchObject({ occurrences: [], ghosts: [moved] });
+  });
+
+  it('moves again from where it landed, and goes back leaving nothing', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    const before = await onCalendar(client, ds.id, WEDNESDAY);
+    await client.patch(path, move());
+    await client.patch(path, move('2026-10-18', '09:00', 45));
+    expect(await onCalendar(client, ds.id, WEDNESDAY, '2026-10-18')).toMatchObject({
+      start: '2026-10-18T03:30:00Z',
+      end: '2026-10-18T04:15:00Z',
+    });
+    expect(await json<Occurrence>(await client.patch(path, BACK))).toEqual(before);
+    expect(await overrideRows()).toEqual([]);
+    // Moved by hand to where it was is the same as put back.
+    await client.patch(path, move());
+    await client.patch(path, move(WEDNESDAY, '08:00', 60));
+    expect(await overrideRows()).toEqual([]);
+  });
+
+  it("refuses a day after the group's last day, on the date", async () => {
+    const { client, group, ds } = await withTimetable();
+    await client.patch(`/api/v1/groups/${group.id}`, { untilDate: '2026-10-16' });
+    const response = await client.patch(occurrencePath(ds.id, WEDNESDAY), move());
+    expect(response.status).toBe(422);
+    expect((await json<Problem>(response)).errors).toEqual([
+      { path: 'move.date', message: "must be on or before the group's last day" },
+    ]);
+    const lastDay = await client.patch(occurrencePath(ds.id, WEDNESDAY), move('2026-10-16'));
+    expect(lastDay.status).toBe(200);
+  });
+
+  it('is refused for a cancelled class until it is restored', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    await client.patch(path, ME);
+    expect((await client.patch(path, move())).status).toBe(409);
+    await client.patch(path, RESTORE);
+    expect((await client.patch(path, move())).status).toBe(200);
+  });
+
+  it('stays moved when it is cancelled and restored', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    const moved = await json<Occurrence>(await client.patch(path, move()));
+    expect(await json<Occurrence>(await client.patch(path, PROF))).toMatchObject({
+      date: SATURDAY,
+      status: 'cancelled',
+    });
+    expect(await json<Occurrence>(await client.patch(path, RESTORE))).toEqual(moved);
+  });
+
+  it('put back on a holiday, it is cancelled by the holiday, also after a cancel and restore', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    await client.patch(path, move());
+    await client.post('/api/v1/days-off', {
+      batchId: '0199d8a2-0000-7000-8000-00000000000a',
+      from: WEDNESDAY,
+      to: WEDNESDAY,
+      effect: 'not_held',
+      label: 'Holiday',
+    });
+    await client.patch(path, ME);
+    await client.patch(path, RESTORE);
+    expect(await json<Occurrence>(await client.patch(path, BACK))).toMatchObject({
+      status: 'cancelled',
+      cancelOrigin: 'holiday',
+    });
+  });
+
+  it("stays when the class's timing, first day or last day changes", async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    await client.patch(path, move());
+    const tuesdays = { rule: { freq: 'weekly', interval: 1, byDay: ['TU'] } };
+    const patched = await client.patch(`/api/v1/series/${ds.id}`, tuesdays);
+    expect(patched.status).toBe(200);
+    expect(await onCalendar(client, ds.id, WEDNESDAY, SATURDAY)).toMatchObject({ slot: null });
+
+    // Still there to cancel, but it has no slot to go back to, and so no ghost.
+    expect((await client.patch(path, ME)).status).toBe(200);
+    expect((await client.patch(path, BACK)).status).toBe(409);
+    expect((await week(client, WEDNESDAY, WEDNESDAY)).ghosts).toEqual([]);
+
+    await client.patch(`/api/v1/series/${ds.id}`, { untilDate: '2026-10-06' });
+    expect(await onCalendar(client, ds.id, WEDNESDAY, SATURDAY)).toBeDefined();
+  });
+
+  it('gives way when a one-off gets a new date: it happens once', async () => {
+    const { client } = await withTimetable();
+    const once = { rule: { freq: 'once' as const }, startDate: '2026-11-05', untilDate: null };
+    const body = seriesBody(null, { ...once, id: newId(), title: 'Dentist', colorToken: 'red' });
+    const dentist = await json<Series>(await client.post('/api/v1/series', body));
+    await client.patch(occurrencePath(dentist.id, '2026-11-05'), move('2026-11-07'));
+    const path = `/api/v1/series/${dentist.id}`;
+    // A new time leaves the move alone.
+    await client.patch(path, { startTime: '16:00' });
+    expect((await week(client, '2026-11-07', '2026-11-07')).occurrences).toHaveLength(1);
+
+    await client.patch(path, { startDate: '2026-11-10', untilDate: '2026-11-10' });
+    const { occurrences } = await week(client, '2026-11-02', '2026-11-15');
+    expect(occurrences.filter((o) => o.title === 'Dentist').map((o) => o.date)).toEqual([
+      '2026-11-10',
+    ]);
+  });
+
+  it('stays when a weekly class becomes a one-off: that move was another class', async () => {
+    const { client, ds } = await withTimetable();
+    await client.patch(occurrencePath(ds.id, '2026-10-14'), move('2026-10-17'));
+    const once = { rule: { freq: 'once' }, startDate: '2026-11-10', untilDate: '2026-11-10' };
+    expect((await client.patch(`/api/v1/series/${ds.id}`, once)).status).toBe(200);
+    expect((await week(client, '2026-10-17', '2026-10-17')).occurrences).toMatchObject([
+      { seriesId: ds.id, originalDate: '2026-10-14', moved: true },
+    ]);
+  });
+
+  it('goes with the piece that takes over when the class is split', async () => {
+    const { client, ds } = await withTimetable();
+    await client.patch(occurrencePath(ds.id, WEDNESDAY), move());
+    const split = await client.patch(`/api/v1/series/${ds.id}`, {
+      rule: { freq: 'weekly', interval: 1, byDay: ['TU'] },
+      split: { from: '2026-10-12', id: '0199d8a2-0000-7000-8000-00000000000b' },
+    });
+    expect(split.status).toBe(200);
+    const { occurrences } = await week(client, SATURDAY, SATURDAY);
+    expect(occurrences.map((o) => [o.originalDate, o.date])).toEqual([[WEDNESDAY, SATURDAY]]);
+    // By the old piece's id, as a change queued before the split would name it.
+    const answer = await client.patch(occurrencePath(ds.id, WEDNESDAY), ME);
+    expect(await json<Occurrence>(answer)).toMatchObject({ date: SATURDAY, status: 'cancelled' });
+  });
+
+  it("counts as hidden by the group's last day only, by the day it was moved to", async () => {
+    const { client, group, ds } = await withTimetable();
+    await client.patch(occurrencePath(ds.id, WEDNESDAY), move());
+    const count = async (path: string) =>
+      (await json<{ changesAfter: number }>(await client.get(path))).changesAfter;
+    expect(await count(`/api/v1/groups/${group.id}/impact?lastDay=2026-10-16`)).toBe(1);
+    expect(await count(`/api/v1/groups/${group.id}/impact?lastDay=${SATURDAY}`)).toBe(0);
+    expect(await count(`/api/v1/series/${ds.id}/impact?lastDay=2026-10-06`)).toBe(0);
+  });
+
+  it('refuses a move with a cancel, an impossible time, and an empty body', async () => {
+    const { client, ds } = await withTimetable();
+    const paths = async (body: unknown) => {
+      const response = await client.patch(occurrencePath(ds.id, WEDNESDAY), body);
+      expect(response.status).toBe(422);
+      return (await json<Problem>(response)).errors?.map((e) => e.path);
+    };
+    expect(await paths({ ...PROF, ...move() })).toEqual(['move']);
+    expect(await paths(move(SATURDAY, '25:00', 0))).toEqual(['move.startTime', 'move.durationMin']);
+    expect(await paths({})).toEqual(['status', 'cancelReason']);
+  });
+
+  it("can't move someone else's class", async () => {
+    const { ds } = await withTimetable();
+    const client = await signIn(calendarTestApp(), bob);
+    expect((await client.patch(occurrencePath(ds.id, WEDNESDAY), move())).status).toBe(404);
+  });
+});
+
+describe('the note of one occurrence', () => {
+  const noteOf = async (client: Client, path: string) =>
+    json<OccurrenceNote>(await client.get(`${path}/note`));
+
+  it('is saved whole, and the calendar carries only its start', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    expect(await noteOf(client, path)).toEqual({ note: null });
+
+    const note = `Bring:\n${'the lab manual '.repeat(50)}`;
+    const saved = await json<Occurrence>(await client.patch(path, { note }));
+    expect(saved.notePreview).toHaveLength(101);
+    expect(saved.notePreview).toMatch(/^Bring: the lab manual .*…$/);
+    expect(await noteOf(client, path)).toEqual({ note });
+    // The same occurrence in the calendar: the start, and no more.
+    expect(await onCalendar(client, ds.id, WEDNESDAY)).toEqual(saved);
+  });
+
+  it('emptied is no note, and leaves no row behind', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    await client.patch(path, { note: 'Bring the lab manual' });
+    const emptied = await client.patch(path, { note: '  \n' });
+    expect(await json<Occurrence>(emptied)).toMatchObject({ notePreview: null });
+    expect(await overrideRows()).toEqual([]);
+  });
+
+  it('stays through a cancel, a restore, a move, putting it back and a split', async () => {
+    const { client, ds } = await withTimetable();
+    const path = occurrencePath(ds.id, WEDNESDAY);
+    await client.patch(path, { note: 'Bring the lab manual' });
+    const changes = [
+      { status: 'cancelled', cancelReason: 'skipped' },
+      RESTORE,
+      { move: { date: '2026-10-17', startTime: '14:00', durationMin: 60 } },
+      { move: null },
+    ];
+    for (const change of changes) {
+      const now = await json<Occurrence>(await client.patch(path, change));
+      expect(now.notePreview).toBe('Bring the lab manual');
+    }
+    const split = await client.patch(`/api/v1/series/${ds.id}`, {
+      startTime: '09:00',
+      split: { from: WEDNESDAY, id: newId() },
+    });
+    expect(split.status).toBe(200);
+    // Named by the old piece, as a phone that hasn't heard of the split would.
+    expect(await noteOf(client, path)).toEqual({ note: 'Bring the lab manual' });
+  });
+
+  it('refuses more than 3,000 words, on the note', async () => {
+    const { client, ds } = await withTimetable();
+    const response = await client.patch(occurrencePath(ds.id, WEDNESDAY), {
+      note: 'word '.repeat(3001),
+    });
+    expect(response.status).toBe(422);
+    expect((await json<Problem>(response)).errors).toEqual([
+      { path: 'note', message: 'must be 3,000 words or fewer' },
+    ]);
+  });
+
+  it("is a 404 for a day without the class, and for someone else's", async () => {
+    const { client, ds } = await withTimetable();
+    await client.patch(occurrencePath(ds.id, WEDNESDAY), { note: 'Bring the lab manual' });
+    expect((await client.get(`${occurrencePath(ds.id, '2026-10-15')}/note`)).status).toBe(404);
+    const other = await signIn(calendarTestApp(), bob);
+    expect((await other.get(`${occurrencePath(ds.id, WEDNESDAY)}/note`)).status).toBe(404);
+    expect((await other.patch(occurrencePath(ds.id, WEDNESDAY), { note: 'x' })).status).toBe(404);
   });
 });

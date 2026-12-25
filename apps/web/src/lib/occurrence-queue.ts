@@ -1,6 +1,6 @@
-// Cancel, restore and change reason, queued so they work with no signal (#9).
+// Cancel, restore, change reason and notes, queued so they work with no signal (#9).
 //
-// Every other write is online-only (D-048). These three are TanStack Query
+// Every other write is online-only (D-048). These are TanStack Query
 // mutations under one key, `OCCURRENCE_CHANGE`, whose options are registered on
 // the client at startup (`setMutationDefaults`) instead of in a component. That
 // matters after a reload: a queued change restored from the phone's copy
@@ -11,6 +11,8 @@
 // - Offline it waits, "paused", until the browser says it's back online.
 // - All of them share one scope, so they're sent one at a time in the order
 //   they were made. The newest change to an occurrence arrives last and stays.
+// - A note saves itself while you type, so a newer version takes the place of the one
+//   still waiting. It never replaces a cancel: those are different changes.
 // - No answer, a 5xx, a 401, 408 or 429, or a page that isn't the API's answer
 //   (Wi-Fi that wants you to log in first) means "try again later": after 1 s,
 //   2 s, 4 s and so on, at most 30 s apart (TanStack Query's default backoff).
@@ -19,7 +21,7 @@
 //   change goes through once you have (signing in reloads the app, which sends
 //   the queue).
 // - Any other 4xx can't be fixed by asking again. A 404 means the series was
-//   deleted or no longer has that date. The change is dropped, so the calendar
+//   deleted or no longer has that date, or the extra class was removed. The change is dropped, so the calendar
 //   stops showing it, the weeks are fetched again, and the screen says so.
 //   An error from the app itself is dropped the same way, since a change that
 //   can never be sent would hold every change behind it.
@@ -29,10 +31,12 @@
 // change made offline in one could vanish. Sending a change twice would be
 // harmless (the request is idempotent, D-042); losing one isn't.
 
-import type { Mutation, QueryClient } from '@tanstack/react-query';
-import type { Occurrence } from '@tasks/core';
+import { type Mutation, onlineManager, type QueryClient } from '@tanstack/react-query';
+import type { CancelChange, NoteChange, Occurrence } from '@tasks/core';
 import { ApiError, isUnauthenticated, NetworkError } from './api.ts';
 import { changeOccurrence, type OccurrenceChange, putOccurrence } from './mutations.ts';
+import { type OccurrenceName, occurrenceName } from './occurrence-name.ts';
+import { noteQuery } from './queries.ts';
 
 /** The mutation key every queued occurrence change shares. */
 const OCCURRENCE_CHANGE = ['occurrence-change'] as const;
@@ -52,6 +56,8 @@ const QUEUE_SCOPE = { id: 'occurrence-changes' };
 
 /** A change to one occurrence, as it waits in the queue. */
 export interface QueuedChange extends OccurrenceChange {
+  /** Only these work offline: a move needs a connection. */
+  change: CancelChange | NoteChange;
   /** The class's title, for messages about this change. Never sent. */
   title: string;
 }
@@ -71,7 +77,7 @@ export interface QueueEntry extends QueuedChange {
 
 /** A change the server refused for good. */
 export interface DroppedChange extends QueuedChange {
-  /** A 404: the series was deleted, or no longer has that date. */
+  /** A 404: the series was deleted or no longer has that date, or the extra was removed. */
   gone: boolean;
 }
 
@@ -121,8 +127,19 @@ export function registerOccurrenceChanges(queryClient: QueryClient): void {
     networkMode: 'online',
     scope: QUEUE_SCOPE,
     retry: (_failures, error) => shouldRetryChange(error),
-    onSuccess: (occurrence) => {
+    onSuccess: (occurrence, { change, title: _title, ...name }) => {
       putOccurrence(queryClient, occurrence);
+      if ('note' in change) {
+        // Under the name it has now too: a split while this waited gave it another.
+        for (const { queryKey } of [noteQuery(name), noteQuery(occurrenceName(occurrence))]) {
+          queryClient.setQueryData(queryKey, { note: change.note });
+          // As for the weeks below: a read that set off earlier would bring the old text back.
+          void queryClient.refetchQueries({ queryKey, fetchStatus: 'fetching' });
+        }
+      }
+      // The class was split while this waited, so the weeks here still hold the old
+      // piece's occurrence: this one isn't in them to replace.
+      if (occurrence.seriesId !== name.seriesId) return void refetchCalendar(queryClient);
       // A fetch of the weeks that set off before the server had this change
       // would land after it and draw the old state over it. Fetch those again,
       // which cancels them.
@@ -161,6 +178,7 @@ export function registerOccurrenceChanges(queryClient: QueryClient): void {
  * through `onChangeDropped`.
  */
 export function queueOccurrenceChange(queryClient: QueryClient, change: QueuedChange): void {
+  if ('note' in change.change) dropOlderNotes(queryClient, change);
   queryClient
     .getMutationCache()
     .build<Occurrence, Error, QueuedChange, unknown>(queryClient, {
@@ -171,6 +189,29 @@ export function queueOccurrenceChange(queryClient: QueryClient, change: QueuedCh
       // Dropped: `onError` above and `onChangeDropped` deal with it.
     });
 }
+
+/**
+ * Forgets the versions of this note that are paused: offline, or behind another change. One
+ * between two tries stays: it can't be called back any more, and it arrives before the
+ * newer one behind it.
+ */
+function dropOlderNotes(queryClient: QueryClient, newer: OccurrenceName): void {
+  const cache = queryClient.getMutationCache();
+  let dropped = false;
+  for (const mutation of cache.findAll(QUEUED_CHANGES)) {
+    const queued = mutation.state.variables as QueuedChange;
+    if (mutation.state.isPaused && 'note' in queued.change && sameName(queued, newer)) {
+      cache.remove(mutation);
+      dropped = true;
+    }
+  }
+  // Reconnecting, TanStack Query sends the queue, waits for every change in it, and then
+  // fetches again. One removed meanwhile never ends that wait, so fetch the weeks here.
+  if (dropped && onlineManager.isOnline()) void refetchCalendar(queryClient);
+}
+
+const sameName = (a: OccurrenceName, b: OccurrenceName) =>
+  a.seriesId === b.seriesId && a.originalDate === b.originalDate && a.extraId === b.extraId;
 
 /** Finds the changes the server hasn't confirmed yet. Paused ones count. */
 export const QUEUED_CHANGES = { mutationKey: OCCURRENCE_CHANGE, status: 'pending' } as const;

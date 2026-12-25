@@ -2,6 +2,7 @@
 // and status codes as `/api/v1/groups` (routes/groups.ts).
 
 import {
+  type ClashList,
   createSeriesSchema,
   paths,
   type SeriesList,
@@ -9,6 +10,7 @@ import {
   updateSeriesSchema,
 } from '@tasks/core';
 import type { Hono } from 'hono';
+import { seriesClashes } from '../calendar/clashes.ts';
 import { seriesImpact } from '../calendar/impact.ts';
 import {
   createSeries,
@@ -54,13 +56,15 @@ export function seriesRoutes(app: Hono<AppEnv>, deps: { db: Database; now: () =>
   app.patch(one, async (c) => {
     const id = rowId(c.req.param('id'), 'series');
     const changes = await jsonBody(c, updateSeriesSchema);
-    const updated = await c.var.asUser((scope) => updateSeries(scope, id, changes));
+    const today = await todayOf(deps.db, c.get('user').id, deps.now());
+    const updated = await c.var.asUser((scope) => updateSeries(scope, id, changes, today));
     if (!updated) throw noSuchRow('series');
     return c.json(updated);
   });
 
-  // What a new last day, first day or timing would hide: `?lastDay=`, `?firstDay=`,
-  // `?byDay=MO,FR&interval=2`, all optional. And whether Delete would lose anything.
+  // What a new last day, first day, group or timing would hide: `?lastDay=`,
+  // `?firstDay=`, `?groupId=`, `?from=`, `?byDay=MO,FR&interval=2`, all optional. And
+  // whether Delete would lose anything.
   app.get(`${one}/impact`, async (c) => {
     const id = rowId(c.req.param('id'), 'series');
     const query = seriesImpactQuerySchema.safeParse(c.req.query());
@@ -69,6 +73,16 @@ export function seriesRoutes(app: Hono<AppEnv>, deps: { db: Database; now: () =>
     const impact = await c.var.asUser((scope) => seriesImpact(scope, id, query.data, today));
     if (!impact) throw noSuchRow('series');
     return c.json(impact);
+  });
+
+  // What the class overlaps in the weeks ahead. Asked after a save, which it never stops.
+  app.get(`${one}/clashes`, async (c) => {
+    const id = rowId(c.req.param('id'), 'series');
+    const today = await todayOf(deps.db, c.get('user').id, deps.now());
+    const clashes = await c.var.asUser((scope) => seriesClashes(scope, id, today));
+    if (!clashes) throw noSuchRow('series');
+    const body: ClashList = { clashes };
+    return c.json(body);
   });
 
   app.delete(one, async (c) => {

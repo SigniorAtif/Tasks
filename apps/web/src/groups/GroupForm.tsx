@@ -1,20 +1,25 @@
-import { useRouter } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useRouter } from '@tanstack/react-router';
 import { archiveDay, type ISODate, paths, type ScheduleGroup } from '@tasks/core';
 import { type FormEvent, useRef, useState } from 'react';
 import {
   ArchiveSection,
+  belowSaveRow,
   ColorSwatches,
   DeleteSection,
   describedBy,
   Field,
   FormBanner,
   inputClass,
+  neutralTone,
+  quietButton,
   SaveRow,
 } from '../components/form-controls.tsx';
 import { ApiError, describeSaveError } from '../lib/api.ts';
 import { hasProblems } from '../lib/form-problems.ts';
-import { useHasHistory, useHiddenChangesNote } from '../lib/impact.ts';
+import { useHasHistory, useHiddenChangesWarning } from '../lib/impact.ts';
 import { newId, useCreateGroup, useDeleteGroup, useUpdateGroup } from '../lib/mutations.ts';
+import { seriesListQuery } from '../lib/queries.ts';
 import { useFormProblems } from '../lib/use-form-problems.ts';
 import { useSyncStatus } from '../lib/use-sync-status.ts';
 import {
@@ -34,6 +39,7 @@ const HINTS = {
   name: 'Like “Classes · Sem 3” or “Health”.',
   attendance:
     'Cancelling a class asks why: Prof (it wasn’t held) or Me (I skipped it). Off, a cancel is just “Not today”.',
+  holidays: 'A holiday under Days off cancels its classes. “I’m away” cancels them either way.',
   untilDate:
     'Optional. Every class in the group ends on this day. Once it has passed, the group moves to Archived.',
 };
@@ -43,7 +49,7 @@ const GROUP_GONE = "This group doesn't exist any more";
 
 /**
  * The form to make a group (`group` is `null`) or change one: name, colour,
- * attendance and last day, with Archive and Delete below the Save row. Checks
+ * attendance, holidays and last day, with Archive and Delete below the Save row. Checks
  * what was typed with the API's own schema before sending anything, and goes
  * back to Groups once it's saved or deleted.
  */
@@ -81,14 +87,17 @@ export function GroupForm({
   const rowPath = group === null ? null : `${paths.groups}/${group.id}`;
   const typedLastDay = values.untilDate === '' ? null : values.untilDate;
   const archiveOn = group === null ? undefined : archiveDay({ untilDate: typedLastDay }, today);
-  const hiddenByTyped = useHiddenChangesNote(rowPath, values.untilDate, initial.untilDate);
-  const hiddenByArchive = useHiddenChangesNote(rowPath, archiveOn, initial.untilDate);
-  const hasHistory = useHasHistory(rowPath);
+  const hiddenByTyped = useHiddenChangesWarning(rowPath, values.untilDate, initial.untilDate);
+  const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
+  const allSeries = useQuery({ ...seriesListQuery, enabled: group !== null });
+  const hasHistory = useHasHistory(
+    rowPath,
+    allSeries.data?.series.filter((s) => s.groupId === group?.id).map((s) => s.id),
+  );
 
-  function set<K extends keyof GroupFormValues>(key: K, value: GroupFormValues[K]) {
+  function set<K extends GroupField>(key: K, value: GroupFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
-    // Attendance is a checkbox: it can't be wrong, so it has no error to clear.
-    if (key !== 'attendance') clearProblem(key as GroupField);
+    clearProblem(key);
   }
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -178,24 +187,27 @@ export function GroupForm({
         checkedRef={register('colorToken')}
       />
 
-      <div>
-        <label className="flex cursor-pointer items-start gap-3">
-          <input
-            type="checkbox"
-            checked={values.attendance}
-            onChange={(e) => set('attendance', e.target.checked)}
-            className="mt-0.5 size-5 shrink-0 accent-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-            aria-describedby="group-attendance-hint"
-          />
-          <span className="font-medium">Count attendance</span>
-        </label>
-        <p
-          id="group-attendance-hint"
-          className="mt-1 pl-8 text-sm text-slate-500 dark:text-slate-400"
-        >
-          {HINTS.attendance}
-        </p>
-      </div>
+      <Checkbox
+        id="group-attendance"
+        label="Count attendance"
+        hint={HINTS.attendance}
+        checked={values.attendance}
+        onChange={(attendance) =>
+          setValues((v) => ({
+            ...v,
+            attendance,
+            // A new group that isn't for classes (Health) doesn't stop for holidays either.
+            observesHolidays: group === null ? attendance : v.observesHolidays,
+          }))
+        }
+      />
+      <Checkbox
+        id="group-holidays"
+        label="Observe holidays"
+        hint={HINTS.holidays}
+        checked={values.observesHolidays}
+        onChange={(observesHolidays) => setValues((v) => ({ ...v, observesHolidays }))}
+      />
 
       <Field
         id="group-until-date"
@@ -226,11 +238,26 @@ export function GroupForm({
         cancelTo="groups"
       />
 
+      {group !== null && (
+        <section aria-label="Next semester" className={belowSaveRow}>
+          <Link
+            to="/groups/$groupId/next"
+            params={{ groupId: group.id }}
+            className={`${quietButton} ${neutralTone} block text-center`}
+          >
+            Start next semester…
+          </Link>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            Copies the group and its classes into a new one that begins on a day you pick.
+          </p>
+        </section>
+      )}
+
       {archiveOn !== undefined && (
         <ArchiveSection
           what="group"
           day={archiveOn}
-          hiddenNote={hiddenByArchive}
+          hiddenWarning={hiddenByArchive}
           onArchive={() => void archive(archiveOn)}
           archiving={archiving}
           disabled={busy || !online}
@@ -252,5 +279,37 @@ export function GroupForm({
         />
       )}
     </form>
+  );
+}
+
+function Checkbox({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div>
+      <label className="flex cursor-pointer items-start gap-3">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          className="mt-0.5 size-5 shrink-0 accent-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+          aria-describedby={`${id}-hint`}
+        />
+        <span className="font-medium">{label}</span>
+      </label>
+      <p id={`${id}-hint`} className="mt-1 pl-8 text-sm text-slate-500 dark:text-slate-400">
+        {hint}
+      </p>
+    </div>
   );
 }

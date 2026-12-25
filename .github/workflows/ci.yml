@@ -205,7 +205,8 @@ jobs:
         # The image itself sets NODE_ENV=production, so these are production-mode settings
         # with throwaway values.
         env:
-          DATABASE_URL: postgres://tasks:tasks@127.0.0.1:5432/tasks
+          DATABASE_URL: postgres://tasks_api:tasks_api@127.0.0.1:5432/tasks
+          MIGRATION_DATABASE_URL: postgres://tasks:tasks@127.0.0.1:5432/tasks
           BETTER_AUTH_URL: http://localhost:3000
           GOOGLE_CLIENT_ID: ci-placeholder
           GOOGLE_CLIENT_SECRET: ci-placeholder
@@ -216,7 +217,13 @@ jobs:
           export BETTER_AUTH_SECRET
           vars=(-e DATABASE_URL -e BETTER_AUTH_URL -e BETTER_AUTH_SECRET -e GOOGLE_CLIENT_ID
                 -e GOOGLE_CLIENT_SECRET -e AUTH_ALLOWED_EMAILS)
-          docker run --rm --network host "${vars[@]}" tasks:ci node apps/api/src/db/migrate.ts
+          docker run --rm --network host -e DATABASE_URL -e MIGRATION_DATABASE_URL tasks:ci node apps/api/src/db/migrate.ts
+          # With the owner's login the API must refuse to start.
+          # It exits with 1; `timeout` would report 124 for one that kept running.
+          code=0
+          DATABASE_URL="$MIGRATION_DATABASE_URL" timeout 30 docker run --rm --network host \
+            "${vars[@]}" tasks:ci || code=$?
+          test "$code" = 1
           docker run -d --name api --network host "${vars[@]}" tasks:ci
           sha=""
           for _ in $(seq 30); do

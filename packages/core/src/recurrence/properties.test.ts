@@ -31,6 +31,8 @@ describe('properties', () => {
           if (s.untilDate !== null) expect(iso <= s.untilDate).toBe(true);
           if (s.rule.freq === 'weekly') {
             expect(s.rule.byDay).toContain(WEEKDAYS[d.dayOfWeek - 1]);
+          } else if (s.rule.freq === 'once') {
+            expect(iso).toBe(s.startDate);
           } else {
             expect(start.until(d).days % s.rule.interval).toBe(0);
           }
@@ -114,8 +116,8 @@ describe('properties', () => {
         const withNotes = w.overrides.map((o) => ({ ...o, note: `note on ${o.id}` }));
         const before = expand({ ...w, window: SPAN });
         const after = expand({ ...w, overrides: withNotes, window: SPAN });
-        expect(after.map((o) => ({ ...o, note: null }))).toEqual(
-          before.map((o) => ({ ...o, note: null })),
+        expect(after.map((o) => ({ ...o, notePreview: null }))).toEqual(
+          before.map((o) => ({ ...o, notePreview: null })),
         );
       }),
     );

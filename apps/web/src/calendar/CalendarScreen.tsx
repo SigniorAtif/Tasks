@@ -17,16 +17,26 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query';
 import { Navigate } from '@tanstack/react-router';
-import type { DateWindow, ISODate, Occurrence, UpdateOccurrence } from '@tasks/core';
+import {
+  type CancelChange,
+  type DateWindow,
+  extraIdOf,
+  type ISODate,
+  type Occurrence,
+} from '@tasks/core';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { LoadingLine } from '../components/LoadingLine.tsx';
-import { Toast, type ToastMessage } from '../components/Toast.tsx';
+import { useToast } from '../components/toast-context.ts';
+import { dayNotes } from '../days-off/days-off.ts';
 import { describeError, isUnauthenticated } from '../lib/api.ts';
+import { moveOccurrence, removeExtra } from '../lib/mutations.ts';
+import { occurrenceName } from '../lib/occurrence-name.ts';
 import { onChangeDropped, queueOccurrenceChange } from '../lib/occurrence-queue.ts';
 import { calendarQuery, groupsQuery, meQuery } from '../lib/queries.ts';
 import { cancelQuip, everyClassCancelled, quip } from '../lib/quips.ts';
 import { isKnownZone, todayFor } from '../lib/time.ts';
 import { useQueuedChanges } from '../lib/use-queued-changes.ts';
+import { GhostSheet } from './GhostSheet.tsx';
 import {
   addDays,
   type CalendarView,
@@ -37,7 +47,9 @@ import {
   todayIn,
   weekDays,
 } from './model/dates.ts';
+import { emptyNotice } from './model/empty.ts';
 import { dayHeader, dayLabel, longDayLabel, statusLabel, weekLabel } from './model/format.ts';
+import { type Placement, placementOf } from './model/placement.ts';
 import { applyChange, droppedNotice, withQueuedChanges } from './model/queued.ts';
 import { RESTORE } from './model/sheet.ts';
 import { OccurrenceSheet } from './OccurrenceSheet.tsx';
@@ -63,6 +75,9 @@ const CALENDAR_STALE_MS = 60_000;
 
 /** One shared empty list, so "no data yet" doesn't make the grid redo its layout on every render. */
 const NO_OCCURRENCES: Occurrence[] = [];
+
+/** A class in no group never counts attendance (ADR v0.3b), so its cancel is "Not today". */
+const NO_GROUP_SETTINGS = { attendance: false };
 
 const weekWindow = (monday: ISODate): DateWindow => ({ from: monday, to: addDays(monday, 6) });
 
@@ -131,34 +146,75 @@ export function CalendarScreen({
     [calendar.data, queued],
   );
 
+  const ghosts = useMemo(
+    () => withQueuedChanges(calendar.data?.ghosts ?? NO_OCCURRENCES, queued).occurrences,
+    [calendar.data, queued],
+  );
+
+  const notes = useMemo(() => dayNotes(calendar.data?.daysOff ?? []), [calendar.data]);
+  const dayNote = view === 'day' ? notes[anchor] : undefined;
+
   // The occurrence whose sheet is open, as it was shown when its block was tapped.
   const [opened, setOpened] = useState<Occurrence | null>(null);
-  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toast = useToast();
+  // The moved class whose faded mark was tapped.
+  const [openedGhost, setOpenedGhost] = useState<Occurrence | null>(null);
 
   // A queued change the server refused for good: a 404 when its series was
-  // deleted or no longer has that date, or anything else the server said no to.
+  // deleted or no longer has that date, an extra was removed, or anything else the server said no to.
   useEffect(
-    () => onChangeDropped(queryClient, (dropped) => setToast({ text: droppedNotice(dropped) })),
-    [queryClient],
+    () => onChangeDropped(queryClient, (dropped) => toast({ text: droppedNotice(dropped) })),
+    [queryClient, toast],
   );
 
   // Queues the change; the calendar shows it at once. A cancel of a class that
   // was on offers Undo, which queues exactly what Restore sends.
-  const queueChange = (occ: Occurrence, change: UpdateOccurrence) => {
-    const { seriesId, originalDate, title } = occ;
-    if (originalDate === null) return;
-    queueOccurrenceChange(queryClient, { seriesId, originalDate, title, change });
+  const queueChange = (occ: Occurrence, change: CancelChange) => {
+    const named = { ...occurrenceName(occ), title: occ.title };
+    queueOccurrenceChange(queryClient, { ...named, change });
     if (change.status !== 'cancelled' || occ.status === 'cancelled') return;
     const cancelled = applyChange(occ, change);
-    setToast({
-      text: `${title} · ${statusLabel(cancelled)}`,
+    toast({
+      text: `${occ.title} · ${statusLabel(cancelled)}`,
       quip: cancelQuip(cancelled, shown.occurrences, quipDay),
       action: {
         label: 'Undo',
-        onClick: () =>
-          queueOccurrenceChange(queryClient, { seriesId, originalDate, title, change: RESTORE }),
+        onClick: () => queueOccurrenceChange(queryClient, { ...named, change: RESTORE }),
       },
     });
+  };
+
+  // Moves it, or puts it back, and offers Undo, which places it where it was before.
+  const moveIt = async (occ: Occurrence, move: Placement | null) => {
+    const now = await moveOccurrence(queryClient, { occurrence: occ, move });
+    const before = occ.moved || occ.slot !== null ? placementOf(occ) : null;
+    const undo = () =>
+      void moveOccurrence(queryClient, { occurrence: occ, move: before }).catch(() =>
+        toast({ text: `Couldn't undo that. Check ${occ.title} on the calendar.` }),
+      );
+    const back = now.status === 'cancelled' ? `is back: ${statusLabel(now)}` : 'is back';
+    toast({
+      text: `${occ.title} ${move === null ? back : `moved to ${dayLabel(move.date)}`}`,
+      // Back in its slot it can be cancelled, by hand or by a day off, and a cancelled
+      // class can't be moved out again.
+      ...(now.status === 'scheduled' && { action: { label: 'Undo', onClick: undo } }),
+    });
+  };
+  const putBack = (occ: Occurrence) =>
+    moveIt(occ, null).catch((error: unknown) =>
+      toast({ text: `Couldn't put ${occ.title} back. ${describeError(error).message}` }),
+    );
+
+  // Removes an extra class. The sheet asked first, and is closed by now.
+  const removeIt = async (occ: Occurrence) => {
+    const id = extraIdOf(occ);
+    if (id === undefined) return;
+    try {
+      await removeExtra(queryClient, id);
+      toast({ text: `Extra ${occ.title} removed` });
+    } catch (error) {
+      toast({ text: `Couldn't remove the extra ${occ.title}. ${describeError(error).message}` });
+    }
   };
 
   // The session ended while the screen was open.
@@ -170,6 +226,7 @@ export function CalendarScreen({
   const next = stepAnchor(anchor, view, 1, today);
   const unit = view === 'week' ? 'week' : 'day';
 
+  const empty = emptyNotice(shown.occurrences, { days, view, today, zone });
   let overlay: ReactNode = null;
   if (calendar.isPending) {
     overlay = (
@@ -192,9 +249,7 @@ export function CalendarScreen({
         </button>
       </Notice>
     );
-  } else if (!calendar.isPlaceholderData && !shown.occurrences.some((o) => days.includes(o.date))) {
-    let empty = 'No classes this week';
-    if (view === 'day') empty = anchor === today ? 'No classes today' : 'No classes this day';
+  } else if (!calendar.isPlaceholderData && empty !== null) {
     overlay = (
       <Notice role="status">
         <span className="block font-medium">{empty}</span>
@@ -272,8 +327,14 @@ export function CalendarScreen({
         <Banner>Can't reach the server. Showing this week as it was last loaded.</Banner>
       )}
 
+      {/* The Week view says it in the day's header. */}
+      {dayNote !== undefined && (
+        <p className="mx-3 mb-2 text-center text-sm font-medium text-slate-600 dark:text-slate-300">
+          {dayNote}
+        </p>
+      )}
+
       {allCancelled !== null && (
-        // Not a live region: the toast already announced the cancel that got here.
         <p className="mx-3 mb-2 text-sm text-slate-600 dark:text-slate-400">{allCancelled}</p>
       )}
 
@@ -283,11 +344,14 @@ export function CalendarScreen({
           days={days}
           zone={zone}
           occurrences={shown.occurrences}
+          ghosts={ghosts}
           waitingKeys={shown.waitingKeys}
           groups={groupsById}
+          dayNotes={notes}
           nowMs={nowMs}
           pxPerMin={PX_PER_MIN[view]}
           onOpen={setOpened}
+          onOpenGhost={setOpenedGhost}
         />
         {overlay}
       </div>
@@ -296,14 +360,29 @@ export function CalendarScreen({
         <OccurrenceSheet
           occurrence={opened}
           waiting={shown.waitingKeys.has(opened.key)}
-          group={groups.data?.groups.find((group) => group.id === opened.groupId)}
+          group={
+            opened.groupId === null
+              ? NO_GROUP_SETTINGS
+              : groups.data?.groups.find((group) => group.id === opened.groupId)
+          }
           zone={zone}
           today={quipDay}
           onClose={() => setOpened(null)}
           onChange={(change) => queueChange(opened, change)}
+          onMove={(move) => moveIt(opened, move)}
+          onPutBack={() => void putBack(opened)}
+          onRemove={() => void removeIt(opened)}
         />
       )}
-      <Toast message={toast} onDismiss={() => setToast(null)} />
+      {openedGhost !== null && (
+        <GhostSheet
+          occurrence={openedGhost}
+          zone={zone}
+          onClose={() => setOpenedGhost(null)}
+          onShow={setAnchor}
+          onPutBack={() => void putBack(openedGhost)}
+        />
+      )}
     </div>
   );
 }

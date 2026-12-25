@@ -11,9 +11,10 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Client, escapeIdentifier } from 'pg';
+import { enableApiLogin } from '../db/api-login.ts';
 import { runMigrations } from '../db/migrations.ts';
 import { createPool } from '../db/pool.ts';
-import { testDatabaseUrl } from './env.ts';
+import { testApiDatabaseUrl, testDatabaseUrl } from './env.ts';
 
 /** The repo root, where compose.yaml lives. */
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -37,6 +38,7 @@ export default async function setup(): Promise<void> {
   const pool = createPool(url.toString());
   try {
     await runMigrations(pool);
+    await enableApiLogin(pool, testApiDatabaseUrl());
   } finally {
     await pool.end();
   }

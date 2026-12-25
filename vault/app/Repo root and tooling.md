@@ -30,13 +30,13 @@ Three rows, up close. First, how the root `package.json` pins the tools:
   "type": "module",
   "packageManager": "pnpm@12.10.1",
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
 ```
 
 - `"private": true` stops `pnpm publish` from ever uploading the repo to npm by accident.
 - `packageManager` names one exact pnpm. Corepack and CI's `pnpm/action-setup` read it, so everyone runs the same pnpm.
-- `engines` is a floor, not a pin: Node 24 or newer. `.node-version` says which one to actually install.
+- `engines` is a floor, not a pin: Node 26 or newer. `.node-version` says which one to actually install.
 
 Then the `Date`/`Temporal` ban in `biome.json`. The `Temporal` part applies everywhere, and this override adds `Date` for `packages/core` only:
 

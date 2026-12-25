@@ -65,6 +65,8 @@ describe('GET /api/v1/calendar', () => {
     expect(await response.json()).toEqual({
       ...window,
       occurrences: expand({ groups, series, overrides: [], dayExceptions: [], window }),
+      ghosts: [],
+      daysOff: [],
     });
   });
 
@@ -183,6 +185,8 @@ describe('GET /api/v1/calendar', () => {
       from: '2026-10-12',
       to: '2026-10-18',
       occurrences: [],
+      ghosts: [],
+      daysOff: [],
     });
   });
 

@@ -6,13 +6,16 @@ import { queryOptions } from '@tanstack/react-query';
 import {
   type CalendarResponse,
   type DateWindow,
+  type DaysOffList,
   type GroupList,
   type Healthz,
   type Me,
+  type OccurrenceNote,
   paths,
   type SeriesList,
 } from '@tasks/core';
 import { apiGet } from './api.ts';
+import { type OccurrenceName, occurrencePath } from './occurrence-name.ts';
 
 /** The signed-in user. Fails with an `unauthenticated` ApiError when nobody is. */
 export const meQuery = queryOptions({
@@ -39,11 +42,25 @@ export const groupsQuery = queryOptions({
   queryFn: ({ signal }) => apiGet<GroupList>(paths.groups, { signal }),
 });
 
-/** Every series in every group, for editing them. */
+/** Every series, in every group and in none, for listing and editing them. */
 export const seriesListQuery = queryOptions({
   queryKey: ['series'],
   queryFn: ({ signal }) => apiGet<SeriesList>(paths.series, { signal }),
 });
+
+/** Every day off, for the screen that lists them. The calendar carries its own weeks'. */
+export const daysOffQuery = queryOptions({
+  queryKey: ['days-off'],
+  queryFn: ({ signal }) => apiGet<DaysOffList>(paths.daysOff, { signal }),
+});
+
+/** The whole note of one occurrence, for its sheet. The calendar only carries the start of it. */
+export function noteQuery(name: OccurrenceName) {
+  return queryOptions({
+    queryKey: ['note', name.extraId ?? `${name.seriesId}:${name.originalDate}`],
+    queryFn: ({ signal }) => apiGet<OccurrenceNote>(`${occurrencePath(name)}/note`, { signal }),
+  });
+}
 
 /**
  * The occurrences the server computed for one window (both days included, at

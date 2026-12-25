@@ -37,7 +37,11 @@ services:
     restart: unless-stopped
     # …
     init: true
-    env_file: .env
+    # Listed one by one, never `env_file`: that would hand the API the owner's password too.
+    environment:
+      # …
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # …
     depends_on:
       db:
         condition: service_healthy
@@ -54,6 +58,7 @@ services:
     networks: [edge, backend]
 ```
 
+- `environment` lists each variable the container gets. The shorter `env_file: .env` passes the whole file, secrets this container has no use for included.
 - `&app-image` names a value and `*app-image` reuses it (a YAML *anchor* and *alias*), so `api` and `migrate` can never run different images.
 - `${IMAGE:-ghcr.io/…}` is the other interpolation form: `:-` means "use this default if `IMAGE` is unset". That's how a laptop run swaps in `tasks-local`.
 - The health check is a command run *inside* the container every 15 s, and exit code 0 means healthy. `process.exit(r.ok ? 0 : 1)` turns "did `/healthz` answer 2xx?" into that exit code.

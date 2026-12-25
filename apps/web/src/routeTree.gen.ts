@@ -11,11 +11,15 @@
 import { Route as rootRouteImport } from './routes/__root.tsx'
 import { Route as IndexRouteImport } from './routes/index.tsx'
 import { Route as LoginRouteImport } from './routes/login.tsx'
+import { Route as DaysOffIndexRouteImport } from './routes/days-off.index.tsx'
+import { Route as DaysOffNewRouteImport } from './routes/days-off.new.tsx'
+import { Route as ExtrasNewRouteImport } from './routes/extras.new.tsx'
 import { Route as GroupsIndexRouteImport } from './routes/groups.index.tsx'
 import { Route as GroupsGroupIdRouteImport } from './routes/groups.$groupId.tsx'
 import { Route as GroupsNewRouteImport } from './routes/groups.new.tsx'
 import { Route as SeriesSeriesIdRouteImport } from './routes/series.$seriesId.tsx'
 import { Route as SeriesNewRouteImport } from './routes/series.new.tsx'
+import { Route as GroupsGroupIdNextRouteImport } from './routes/groups.$groupId_.next.tsx'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -25,6 +29,21 @@ const IndexRoute = IndexRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DaysOffIndexRoute = DaysOffIndexRouteImport.update({
+  id: '/days-off/',
+  path: '/days-off/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DaysOffNewRoute = DaysOffNewRouteImport.update({
+  id: '/days-off/new',
+  path: '/days-off/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExtrasNewRoute = ExtrasNewRouteImport.update({
+  id: '/extras/new',
+  path: '/extras/new',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GroupsIndexRoute = GroupsIndexRouteImport.update({
@@ -52,73 +71,106 @@ const SeriesNewRoute = SeriesNewRouteImport.update({
   path: '/series/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GroupsGroupIdNextRoute = GroupsGroupIdNextRouteImport.update({
+  id: '/groups/$groupId_/next',
+  path: '/groups/$groupId/next',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/days-off/new': typeof DaysOffNewRoute
+  '/extras/new': typeof ExtrasNewRoute
   '/groups/$groupId': typeof GroupsGroupIdRoute
   '/groups/new': typeof GroupsNewRoute
   '/series/$seriesId': typeof SeriesSeriesIdRoute
   '/series/new': typeof SeriesNewRoute
+  '/days-off/': typeof DaysOffIndexRoute
   '/groups/': typeof GroupsIndexRoute
+  '/groups/$groupId/next': typeof GroupsGroupIdNextRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/days-off/new': typeof DaysOffNewRoute
+  '/extras/new': typeof ExtrasNewRoute
   '/groups/$groupId': typeof GroupsGroupIdRoute
   '/groups/new': typeof GroupsNewRoute
   '/series/$seriesId': typeof SeriesSeriesIdRoute
   '/series/new': typeof SeriesNewRoute
+  '/days-off': typeof DaysOffIndexRoute
   '/groups': typeof GroupsIndexRoute
+  '/groups/$groupId/next': typeof GroupsGroupIdNextRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/days-off/new': typeof DaysOffNewRoute
+  '/extras/new': typeof ExtrasNewRoute
   '/groups/$groupId': typeof GroupsGroupIdRoute
   '/groups/new': typeof GroupsNewRoute
   '/series/$seriesId': typeof SeriesSeriesIdRoute
   '/series/new': typeof SeriesNewRoute
+  '/days-off/': typeof DaysOffIndexRoute
   '/groups/': typeof GroupsIndexRoute
+  '/groups/$groupId_/next': typeof GroupsGroupIdNextRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/login'
+    | '/days-off/new'
+    | '/extras/new'
     | '/groups/$groupId'
     | '/groups/new'
     | '/series/$seriesId'
     | '/series/new'
+    | '/days-off/'
     | '/groups/'
+    | '/groups/$groupId/next'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/login'
+    | '/days-off/new'
+    | '/extras/new'
     | '/groups/$groupId'
     | '/groups/new'
     | '/series/$seriesId'
     | '/series/new'
+    | '/days-off'
     | '/groups'
+    | '/groups/$groupId/next'
   id:
     | '__root__'
     | '/'
     | '/login'
+    | '/days-off/new'
+    | '/extras/new'
     | '/groups/$groupId'
     | '/groups/new'
     | '/series/$seriesId'
     | '/series/new'
+    | '/days-off/'
     | '/groups/'
+    | '/groups/$groupId_/next'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
+  DaysOffNewRoute: typeof DaysOffNewRoute
+  ExtrasNewRoute: typeof ExtrasNewRoute
   GroupsGroupIdRoute: typeof GroupsGroupIdRoute
   GroupsNewRoute: typeof GroupsNewRoute
   SeriesSeriesIdRoute: typeof SeriesSeriesIdRoute
   SeriesNewRoute: typeof SeriesNewRoute
+  DaysOffIndexRoute: typeof DaysOffIndexRoute
   GroupsIndexRoute: typeof GroupsIndexRoute
+  GroupsGroupIdNextRoute: typeof GroupsGroupIdNextRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -135,6 +187,27 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/days-off/': {
+      id: '/days-off/'
+      path: '/days-off'
+      fullPath: '/days-off/'
+      preLoaderRoute: typeof DaysOffIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/days-off/new': {
+      id: '/days-off/new'
+      path: '/days-off/new'
+      fullPath: '/days-off/new'
+      preLoaderRoute: typeof DaysOffNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/extras/new': {
+      id: '/extras/new'
+      path: '/extras/new'
+      fullPath: '/extras/new'
+      preLoaderRoute: typeof ExtrasNewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/groups/': {
@@ -172,17 +245,28 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SeriesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/groups/$groupId_/next': {
+      id: '/groups/$groupId_/next'
+      path: '/groups/$groupId/next'
+      fullPath: '/groups/$groupId/next'
+      preLoaderRoute: typeof GroupsGroupIdNextRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
+  DaysOffNewRoute: DaysOffNewRoute,
+  ExtrasNewRoute: ExtrasNewRoute,
   GroupsGroupIdRoute: GroupsGroupIdRoute,
   GroupsNewRoute: GroupsNewRoute,
   SeriesSeriesIdRoute: SeriesSeriesIdRoute,
   SeriesNewRoute: SeriesNewRoute,
+  DaysOffIndexRoute: DaysOffIndexRoute,
   GroupsIndexRoute: GroupsIndexRoute,
+  GroupsGroupIdNextRoute: GroupsGroupIdNextRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

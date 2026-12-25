@@ -22,7 +22,7 @@ Made-up data. "Physics (sample)" meets Mon and Wed at 10:00 in Room 101, every w
 | `apps/api/src/calendar/impact.ts` | `seriesImpact`: the series as it would be saved, one `stopShowing` call, each hidden change counted once |
 | `apps/api/src/routes/series.ts` | `GET /api/v1/series/:id/impact?firstDay=&lastDay=&byDay=&interval=` |
 | `apps/web/src/series/form-values.ts` | `impactAsk`: the question, built from what Save would send |
-| `apps/web/src/lib/impact.ts` | `impactQuery` (asks it), `seriesChangeNotes` (the sentences), `useSeriesChangeNotes` (both, for the form), `halfTyped` |
+| `apps/web/src/lib/impact.ts` | `impactQuery` (asks it), `seriesChangeWarnings` (the sentences), `useSeriesChangeWarnings` (both, for the form), `halfTyped` |
 | `apps/web/src/series/SeriesForm.tsx` | Each sentence under its field: First day, Last day, Repeats |
 | `apps/api/src/routes/archive.test.ts`, `lib/impact.test.ts`, `form-values.test.ts` | The tests (see the end) |
 
@@ -74,35 +74,38 @@ The query's type, `SeriesImpactQuery`, is this schema's `z.output`: the days as 
 
 *From `apps/api/src/calendar/impact.ts` (shortened):*
 ```ts
-  const overrides = await listOverridesOf(scope, [id]);
-  const { byDay, interval } = ask;
+  const { byDay, interval, from } = ask;
+  // …
   const next = {
     ...series,
-    startDate: ask.firstDay ?? series.startDate,
+    groupId: nextGroup?.id ?? null,
+    startDate: firstDay,
     untilDate: ask.lastDay ?? series.untilDate,
-    rule:
-      byDay === undefined || interval === undefined
-        ? series.rule
-        : { freq: 'weekly' as const, interval, byDay },
+    rule: splitsAt === undefined ? rule : series.rule,
   };
   const hidden = stopShowing(
     overrides,
-    { groups: [group], series: [series] },
-    { groups: [group], series: [next] },
+    { groups: group ? [group] : [], series: chain },
+    { groups: nextGroups, series: [...regrouped, next] },
   );
 
   // Each change once, by the date it shows on: before the new first day, after
-  // the new last day, or else on a day the new timing doesn't produce.
+  // the new last day, after the new group's, or else on a day the new timing
+  // doesn't produce.
   const counts: SeriesImpact = {
     changesAfter: 0,
     changesBefore: 0,
+    changesAfterGroup: 0,
     changesOffTiming: 0,
-    hasHistory: overrides.length > 0 || metBefore(series, group, today),
+    hasHistory: overrides.length > 0 || chain.some((piece) => metBefore(piece, group, today)),
   };
   for (const o of hidden) {
-    const date = o.kind === 'extra' ? o.newDate : o.originalDate;
-    if (date < next.startDate) counts.changesBefore += 1;
+    const date = shownOn(o);
+    // Only the group's last day hides what was placed by hand.
+    if (o.kind === 'extra' || isMoved(o)) counts.changesAfterGroup += 1;
+    else if (o.seriesId === series.id && date < next.startDate) counts.changesBefore += 1;
     else if (next.untilDate !== null && date > next.untilDate) counts.changesAfter += 1;
+    else if (groupEnds !== null && date > groupEnds) counts.changesAfterGroup += 1;
     else counts.changesOffTiming += 1;
   }
   return counts;
@@ -112,7 +115,8 @@ What to notice:
 - **`next` is the series as Save would leave it.** `{ ...series, startDate: … }` copies the row and replaces some fields; nothing is written. Anything not asked about keeps its saved value (`??`, "use the right side when the left is missing").
 - **One question to the engine, not three.** `stopShowing` from #12 already answers "which changes show now and wouldn't after this edit?", whatever the edit is, because it asks `occursOn`, the same function the calendar draws with ([[Archive and last days]]). Give it the whole proposed series and it accounts for the first day, the last day and the timing at once, including how they combine.
 - **Then sort what it found, each change once, by its date.** Before the new first day → `changesBefore`. After the new last day → `changesAfter`. Neither → it must be on a day the class no longer meets → `changesOffTiming`. The order matters: a cancel on Wed 9 Sep, with a new first day of 1 Oct *and* Wednesdays dropped, is hidden for both reasons, but it lands in `changesBefore` only. So the counts never add up to more changes than there are.
-- **The extra branch is for safety.** An extra is only hidden by its group's last day, and this read never changes the group, so `hidden` holds no extras today. The date line still picks `newDate` for one, so the sorting stays right if that ever changes.
+- **A new group is one more proposal.** Since v0.3b the form can also ask `?groupId=`. The proposed side then holds that group instead of the saved one, and what falls after its last day lands in `changesAfterGroup`, under the Group field. Before that, putting a class in a group that ends earlier hid its later cancels without a word.
+- **The extra branch counts now.** An extra is only hidden by its group's last day, so it turns up in `hidden` when the group changes. Its own date, `newDate`, is the one that decides.
 
 A real exchange from the tests: Data Structures (sample) meets Mon, Wed and Fri since 13 Jul, with cancels on Wed 9 Sep, Mon 14 Sep, Wed 16 Sep and Wed 25 Nov. It's asked about a first day of 10 Sep, Mon and Fri only, and a last day of 20 Nov:
 
@@ -146,10 +150,15 @@ export function impactAsk(
   values: SeriesFormValues,
   initial: SeriesFormValues,
 ): SeriesImpactQuery | undefined {
-  const { startDate, untilDate, rule } = changedFields(values, initial, values.groupId);
+  const { startDate, rule, groupId } = changedFields(values, initial, values.groupId);
+  const lastDay = newLastDay(
+    toFullUpdate(values, values.groupId).untilDate,
+    toFullUpdate(initial, initial.groupId).untilDate,
+  );
   const ask: SeriesImpactQuery = {};
   if (startDate) ask.firstDay = startDate;
-  if (untilDate) ask.lastDay = untilDate;
+  if (lastDay) ask.lastDay = lastDay;
+  if (groupId && groupId !== NEW_GROUP) ask.groupId = groupId;
   if (rule?.freq === 'weekly' && rule.byDay.length > 0) {
     ask.byDay = rule.byDay;
     ask.interval = rule.interval;
@@ -160,6 +169,7 @@ export function impactAsk(
 
 What to notice:
 - **`changedFields` is Save's own diff** ([[Series form]]): the fields that differ from the row as it was opened. So the form asks about exactly the edit you'd save, and nothing for a room or title change, which can't hide anything.
+- **`newLastDay` is the one rule for "is this last day worth asking about?"**: there is one, and it isn't the saved one. The group form and Archive use the same function. They used to have two versions of it that happened to agree.
 - **A rule change always carries both halves.** `changedFields` sends the whole rule when either the days or the interval change, so `byDay` and `interval` arrive together, as the schema wants.
 - **Not yet a change: an empty first day, no days picked, a cleared last day.** `if (startDate)` is false for `''`. A cleared last day means "until the group ends", which hides nothing. No days is an error the form shows anyway.
 - **`undefined` means "nothing to ask"**, and then the query sits idle (`skipToken`, [[Archive and last days]]).
@@ -179,54 +189,58 @@ Asking is #12's `impactQuery`, now given the whole question. The key is `['impac
 
 Then each count becomes a sentence under its field:
 
-*From `apps/web/src/lib/impact.ts`, the body of seriesChangeNotes:*
+*From `apps/web/src/lib/impact.ts`, the end of `seriesChangeWarnings` (shortened):*
 ```ts
-  const { firstDay, lastDay, byDay } = ask;
-  const notes: SeriesChangeNotes = {};
+  const { firstDay, lastDay, byDay, groupId } = ask;
+  const warnings: SeriesChangeWarnings = {};
+  // …
   if (firstDay !== undefined) {
-    const lines = [note(impact.changesBefore, `before ${dateLabel(firstDay)}`, 'An earlier date')];
+    const lines = [
+      warning(impact.changesBefore, `before ${dateLabel(firstDay)}`, 'An earlier date'),
+    ];
     // Every 2 weeks counts from the first day's week, so a new first day alone can
     // move the class off a change's week. With a new timing, its own warning says so.
     if (byDay === undefined) {
       lines.push(
-        note(impact.changesOffTiming, 'in weeks the class no longer meets', 'The old first day'),
+        warning(impact.changesOffTiming, 'in weeks the class no longer meets', 'The old first day'),
       );
     }
-    notes.firstDay = lines.filter(Boolean).join(' ') || undefined;
+    warnings.firstDay = lines.filter(Boolean).join(' ') || undefined;
   }
-  if (lastDay !== undefined) notes.lastDay = hiddenChangesNote(impact.changesAfter, lastDay);
+  if (lastDay !== undefined) warnings.lastDay = hiddenChangesWarning(impact.changesAfter, lastDay);
   if (byDay !== undefined) {
-    notes.timing = note(
+    warnings.timing = warning(
       impact.changesOffTiming,
       "on days the new timing doesn't produce",
       'The old timing',
     );
   }
-  return notes;
+  return warnings;
 ```
 
 What to notice:
-- **`note(count, where, undo)`** writes every sentence the same way, and nothing for 0: "1 change before 1 Oct 2026 will stop showing. An earlier date brings it back." #12's last-day sentence now goes through it too.
+- **`warning(count, where, undo)`** writes every sentence the same way, and nothing for 0: "1 change before 1 Oct 2026 will stop showing. An earlier date brings it back." #12's last-day sentence now goes through it too.
 - **Only what was asked gets a sentence.** No new first day, no First day warning, even if the answer has numbers in it.
 - **`changesOffTiming` has two homes.** With a new timing, it's the timing's fault, and it goes under Repeats. Without one, the only edit that can move the class off a day is a new first day (the anchor week above), so it goes under First day, worded for that: "1 change in weeks the class no longer meets will stop showing. The old first day brings it back." The server sends one number either way; the form knows which edit you made.
 - **Two sentences can share a field.** `lines.filter(Boolean)` drops the ones that are `undefined` (0 changes), `join(' ')` puts the rest one after the other, and `|| undefined` turns an empty result into "no warning".
 
-In `SeriesForm.tsx`, `const notes = useSeriesChangeNotes(rowPath, impactAsk(values, initial));` asks once per edit, and each field takes its part: `warning={notes.firstDay ?? ''}` under First day, `notes.lastDay` under Last day, `notes.timing` under Repeats. The timing warning sits under the Repeats select but covers the day buttons above it too. It's the same `warning` line as #12's, a polite live region that a screen reader reads out when the count arrives ([[Archive and last days]]). Archive keeps its own `useHiddenChangesNote`, because its day isn't typed into the form.
+In `SeriesForm.tsx`, `const warnings = useSeriesChangeWarnings(rowPath, impactAsk(values, initial), once);` asks once per edit, and each field takes its part: `warning={warnings.firstDay ?? ''}` under First day, `warnings.lastDay` under Last day, `warnings.timing` under Repeats, `warnings.group` under Group. The timing warning sits under the Repeats select but covers the day buttons below it too. When the edit makes the class happen `once`, everything it hides is one sentence under its only date, because no later last day would bring those back. It's the same `warning` line as #12's, a polite live region that a screen reader reads out when the count arrives ([[Archive and last days]]). Archive keeps its own `useHiddenChangesWarning`, because its day isn't typed into the form.
 
 ## A bug from #12: the half-typed year
 
 Typing a year into a date box doesn't jump straight to 2026. Chrome fills the year as you type: 0002-11-20, then 0020-11-20, then 0202-11-20, and only then 2026-11-20. Each of those is a valid date, so each asked the read, and the field flashed "1 change after 20 Nov 2 will stop showing" for a moment. It came with #12's Last day warning, on both forms, and #13's First day box would have done the same. The fix:
 
-*From `apps/web/src/lib/impact.ts`:*
+*From `apps/web/src/calendar/model/format.ts`:*
 ```ts
-const halfTyped = (date: ISODate | undefined) => date !== undefined && date < '1000';
+export const halfTyped = (date: ISODate | undefined): boolean =>
+  date !== undefined && date !== '' && date < '1000';
 ```
 
-and the query asks nothing while either date is half typed:
+and the query asks nothing while any of its dates is half typed:
 
 *From `apps/web/src/lib/impact.ts`:*
 ```ts
-      rowPath === null || ask === undefined || halfTyped(ask.lastDay) || halfTyped(ask.firstDay)
+      rowPath === null || ask === undefined || [ask.lastDay, ask.firstDay, ask.from].some(halfTyped)
         ? skipToken
 ```
 
@@ -241,6 +255,14 @@ The answers to *Predict first*: 1) Under Repeats: "2 changes on days the new tim
 - **Web:** `impact.test.ts` (the sentences for each field, the anchor-week sentence, nothing for 0 or for what wasn't asked, the request URL, nothing asked while a year is half typed); `form-values.test.ts` (the question is only what Save would send).
 - **In Chrome** at 412×915 and 1280×800 with made-up data: each warning in *Predict first*, `aria-describedby` on each input, and saving every 2 weeks made the 18 Nov cancel disappear; going back to every week showed it as cancelled again.
 - **Not yet tested:** saving a later first day, then an earlier one, to see the change come back. It's the same save as the days test, and it's on the later list.
+
+## A class that could never show
+
+One warning needs no server. Sem 3 ends on 27 Nov, and you add a class to it that starts on 1 Dec. It saves without an error, and never appears anywhere. So the form says it under Group before you save: "Sem 3 ends on 27 Nov 2026, before this class starts. It won't show on the calendar."
+
+It goes by the first day the class **meets**, not by the date typed. A Monday class with a first day of Thursday 26 Nov first meets on the 30th, which is already too late. The form asks the same engine that draws the calendar (`expandDates`), so "every 2 weeks" is counted the same way too: from Thursday 26 Nov, the Monday of that first week has gone, and the next one is 7 Dec, not 30 Nov. A first version worked the date out by itself, got 30 Nov, and stayed silent about a class nobody would ever see.
+
+It only warns. You may be about to move the group's last day, and a form that refuses would make you do that first.
 
 ## Check yourself
 

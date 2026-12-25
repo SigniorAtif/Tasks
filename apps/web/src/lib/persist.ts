@@ -35,8 +35,8 @@ import { isQueuedChange } from './occurrence-queue.ts';
  * edge case 8): they're saved under their own key and `QUEUE_FORMAT`, which a
  * bump here doesn't touch.
  */
-// v0.3.0: a group lost `activeFrom`, `activeTo` and `archivedAt` and gained `untilDate`.
-export const CACHE_BUSTER = 'v0.3.0';
+// v0.3b.3: an occurrence carries the start of its note instead of all of it.
+export const CACHE_BUSTER = 'v0.3b.3';
 
 /**
  * The saved queue's own buster. Never change it to start clean: that would
@@ -55,8 +55,15 @@ export const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
  */
 export const RESTORE_TIMEOUT_MS = 1_000;
 
-/** The reads worth having offline: who you are, your groups, your series, your weeks. */
-const PERSISTED_KEYS: ReadonlySet<unknown> = new Set(['me', 'groups', 'series', 'calendar']);
+/** The reads worth having offline: who you are, your groups, series and days off, your weeks and notes. */
+const PERSISTED_KEYS: ReadonlySet<unknown> = new Set([
+  'me',
+  'groups',
+  'series',
+  'days-off',
+  'calendar',
+  'note',
+]);
 
 /** The IndexedDB keys: the saved reads, and the queue of occurrence changes. */
 const STORAGE_KEY = 'tasks-query-cache';

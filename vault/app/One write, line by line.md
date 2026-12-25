@@ -62,9 +62,9 @@ sequenceDiagram
    *From `apps/web/src/series/SeriesForm.tsx` and `apps/web/src/lib/mutations.ts` (shortened):*
    ```tsx
    // apps/web/src/series/SeriesForm.tsx
-     const pendingIds = useRef<{ group?: string; series?: string }>({});
+     const pendingIds = useRef<{ group?: string; series?: string; split?: string }>({});
      // …
-     function pendingId(kind: 'group' | 'series'): string {
+     function pendingId(kind: 'group' | 'series' | 'split'): string {
        const id = pendingIds.current[kind] ?? newId();
        pendingIds.current[kind] = id;
        return id;
@@ -107,7 +107,7 @@ sequenceDiagram
        const found = mergeProblems(
          groupBody === null ? NO_PROBLEMS : checkGroup(groupBody),
          createBody === null
-           ? checkUpdateSeries(toFullUpdate(next, groupId))
+           ? checkUpdateSeries({ ...toFullUpdate(next, groupId), ...splitOf(next) })
            : checkCreateSeries(createBody),
        );
        if (hasProblems(found)) return showProblems(found);
@@ -127,7 +127,8 @@ sequenceDiagram
    ```tsx
    // apps/web/src/series/SeriesForm.tsx
          if (createBody !== null) {
-           await createSeries.mutateAsync(createBody);
+           const { id } = await createSeries.mutateAsync(createBody);
+        saved = { id, look: true };
    // apps/web/src/lib/mutations.ts
    export function createSeries(input: CreateSeries): Promise<Series> {
      return apiSend<Series>('POST', paths.series, input);
@@ -190,7 +191,8 @@ sequenceDiagram
   app.use(`${paths.apiV1}/*`, csrf({ origin: env.BETTER_AUTH_URL }));
   // …
   const scoped = userScope(db);
-  for (const prefix of [paths.groups, paths.series, paths.calendar, paths.occurrences]) {
+  const { groups, series, calendar, occurrences, extras, daysOff, events } = paths;
+  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff, events]) {
     app.use(`${prefix}/*`, scoped);
   }
   groupsRoutes(app, { db, now });

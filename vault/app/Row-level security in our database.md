@@ -84,7 +84,7 @@ flowchart TD
   The `UNIQUE("user_id","id")` looks redundant, since `id` alone is already unique. But a foreign key may only point at columns declared unique, so the pair needs its own constraint. `ON DELETE cascade` is why deleting a group takes its series, and their overrides, with it.
 - `auth_*` and `profile` have **no** RLS, and `tasks_app` has no privilege on them at all.
 
-Why is the role switch needed at all? The API logs into Postgres as `tasks`, which the Docker image makes a **superuser**, and superusers skip RLS even with `FORCE` ([[Roles and privileges]]). Inside the transaction, `tasks_app` is neither superuser nor owner, so the policies apply.
+Why is the role switch needed at all? The API logs in as `tasks_api`, which has no rights on the calendar tables, only the right to switch to `tasks_app` ([[The API's own login]]). So a query can reach them only from inside `withUser`, where a user is named and the policies apply. (Until v0.3b the API logged in as `tasks`, a **superuser**, and superusers skip RLS even with `FORCE`. The switch was then the only thing turning RLS on.)
 
 ## The code side
 
@@ -99,7 +99,7 @@ export function withUser<T>(
 ): Promise<T> {
   return db.transaction(async (tx) => {
     // `true` = local: both settings end with this transaction, so the pooled
-    // connection goes back to the pool as the owner again, naming nobody.
+    // connection goes back to the pool as the plain login, naming nobody.
     await tx.execute(sql`select set_config('app.user_id', ${userId}, true)`);
     await tx.execute(sql`set local role tasks_app`);
     return fn({ tx, userId } as UserScope);
@@ -112,7 +112,7 @@ Line by line:
 2. `set_config('app.user_id', $1, true)`: the third argument, `true`, means "local to this transaction". The id is a **parameter** (`$1`), so it can never be read as SQL; Drizzle's `sql` tag sends `${userId}` separately instead of pasting it into the text.
 3. `set local role tasks_app`: from here to the end of the transaction, Postgres checks permissions and policies as `tasks_app`.
 4. `fn({ tx, userId })`: the repository code runs with both. `as UserScope` is a cast, and this is the one place allowed to call that object a `UserScope` (next section).
-5. After `COMMIT` (or `ROLLBACK`), both settings are gone. The connection returns to the pool as `tasks`, naming nobody, so the next request (maybe your friend's, a second later) can't inherit you.
+5. After `COMMIT` (or `ROLLBACK`), both settings are gone. The connection returns to the pool as `tasks_api`, naming nobody, so the next request (maybe your friend's, a second later) can't inherit you.
 
 ### `UserScope`: a type only `withUser` can make
 
@@ -129,7 +129,7 @@ export async function findSeries(scope: UserScope, id: string): Promise<Series |
 }
 ```
 
-`UserScope` carries the transaction (`tx`) and the user (`userId`) together, so the `WHERE` always names the same person the transaction was opened for. It also has a hidden marker property, typed with a `unique symbol` that only `user-scope.ts` can name. You can't write that property yourself, so the only way to get a `UserScope` is from `withUser`. The marker exists only for TypeScript, and Node strips it before running ([[TypeScript checking vs running]]). The effect: `findSeries(db, id)` is a **type error**, caught by `pnpm typecheck` before it ever runs, so you can't accidentally query the calendar tables as the owner, where RLS doesn't apply.
+`UserScope` carries the transaction (`tx`) and the user (`userId`) together, so the `WHERE` always names the same person the transaction was opened for. It also has a hidden marker property, typed with a `unique symbol` that only `user-scope.ts` can name. You can't write that property yourself, so the only way to get a `UserScope` is from `withUser`. The marker exists only for TypeScript, and Node strips it before running ([[TypeScript checking vs running]]). The effect: `findSeries(db, id)` is a **type error**, caught by `pnpm typecheck` before it ever runs, so the mistake never gets as far as Postgres, which would refuse it with "permission denied".
 
 *From `apps/api/src/db/user-scope.ts`:*
 ```ts
@@ -198,7 +198,7 @@ Say your friend (in the tests, bob) has your group's and series' ids.
 
 | Test | Claim |
 |---|---|
-| `db/user-scope.test.ts` | Inside `withUser`, `current_user` is `tasks_app` and `app.user_id` is the user. Afterwards, on a pool of **one** connection (so the next query surely reuses it), the role is the owner again and the setting reads `''`. A query with no `WHERE` sees only the user's rows. A throw rolls everything back. Writing a row for another user fails with `42501` (the `WITH CHECK`) |
+| `db/user-scope.test.ts` | Inside `withUser`, `current_user` is `tasks_app` and `app.user_id` is the user. Afterwards, on a pool of **one** connection (so the next query surely reuses it), the role is the plain login again and the setting reads `''`. A query with no `WHERE` sees only the user's rows. A throw rolls everything back. Writing a row for another user fails with `42501` (the `WITH CHECK`) |
 | `routes/calendar-isolation.test.ts` | Alice and bob, both signed in through the real app (`signInWithGoogle`), run every row of the table above over HTTP; alice's rows are compared before and after and are unchanged. Then, at the repository level: inside `withUser(bob)`, `tx.select().from(series)` with **no** `WHERE` returns only bob's series, while the owner connection (`testDb`) sees both; and queries that filter by id only (`select`, `update`, `delete`) find nothing of alice's |
 | `db/schema.test.ts` (from the contracts) | RLS is on and forced on exactly the three tables; the policies, the composite keys and "forgets the user when the transaction ends" at the SQL level |
 
@@ -207,14 +207,14 @@ Here's the "hands the connection back clean" test, the one that would catch a pl
 *From `apps/api/src/db/user-scope.test.ts` (shortened):*
 ```ts
     // A pool of one connection, so the next query surely reuses the same one.
-    const pool = new Pool({ connectionString: testDatabaseUrl(), max: 1 });
+    const pool = new Pool({ connectionString: testApiDatabaseUrl(), max: 1 });
     try {
       await withUser(createDb(pool), alice, ({ tx }) => tx.select().from(scheduleGroup));
       const { rows } = await pool.query<{ role: string; userId: string | null }>(
         `select current_user as role, current_setting('app.user_id', true) as "userId"`,
       );
-      // The login role from the URL (the owner), no longer tasks_app.
-      expect(rows[0]?.role).toBe(new URL(testDatabaseUrl()).username);
+      // The API's login, no longer tasks_app.
+      expect(rows[0]?.role).toBe('tasks_api');
       // After a SET LOCAL ends, an unset setting reads back as '' rather than NULL.
       expect(rows[0]?.userId).toBe('');
       // …
@@ -222,7 +222,7 @@ Here's the "hands the connection back clean" test, the one that would catch a pl
 
 What to notice:
 - `max: 1`: with one connection in the pool, the `pool.query` after `withUser` is guaranteed to land on the connection `withUser` just used, like your friend's request a second later.
-- That query runs outside any transaction, as the owner, just as the next borrower would.
+- That query runs outside any transaction, as `tasks_api`, just as the next borrower would.
 - It expects `''`, not `NULL`: the empty-string trap that `nullif` in `app_current_user_id()` exists for ([[Row-level security]]).
 
 ## Pitfalls

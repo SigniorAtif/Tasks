@@ -10,11 +10,11 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The account panel (src/components/AccountMenu.tsx) is a popover, which the
-   browser centres on the screen by default. Put it under the avatar instead:
-   below the title bar, at the right edge of the app's column (72rem wide at
+/* The title bar's menus (AddMenu.tsx and AccountMenu.tsx in src/components) are
+   popovers, which the browser centres on the screen by default. Put them under
+   their buttons instead: below the title bar, at the right edge of the app's column (72rem wide at
    most, centred, see src/routes/__root.tsx). */
-.account-menu {
+.header-menu {
   inset: auto;
   top: calc(env(safe-area-inset-top) + 3.25rem);
   right: max(calc(env(safe-area-inset-right) + 0.75rem), calc(50vw - 36rem + 0.75rem));

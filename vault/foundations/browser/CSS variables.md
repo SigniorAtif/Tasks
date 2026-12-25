@@ -110,11 +110,11 @@ export function cssVars(vars: Record<`--${string}`, string | number>): CSSProper
       style={cssVars({ '--px-per-min': pxPerMin, '--days': days.length })}
 
 // apps/web/src/calendar/OccurrenceBlock.tsx: the data, on each block
-      style={cssVars({
-        '--start': block.startMin,
-        '--len': block.endMin - block.startMin,
-        // …
-      })}
+  cssVars({
+    '--start': block.startMin,
+    '--len': block.endMin - block.startMin,
+    // …
+  });
 ```
 
 What to notice:

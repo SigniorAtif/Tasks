@@ -103,51 +103,44 @@ A worked example (test E3): every 2 weeks on Monday, starting **Tuesday** 6 Oct.
 
 ## Steps 2–4: `expand(input)`
 
-The input is groups, series, overrides, day exceptions and a date window, and it works in **three passes**:
+The input is groups, series, overrides, day exceptions and a date window, and it works in **two passes**:
 
-1. **Generated dates in the window.** For each series, each date from step 1 gets its override (looked up by key) and the day layer, then times. If an override moved it *out* of the window, it's dropped here.
-2. **Moved in from outside.** An occurrence originally on 19 Oct but moved to 10 Oct belongs in the week of 5–11 Oct, yet pass 1 never saw it, because its original date isn't in the window. Pass 2 scans overrides whose *new* date is in the window and whose original isn't.
-3. **Extras.** Make-up classes, exactly where the user put them, untouched by holidays. The one thing that hides an extra is its group's last day: a make-up class dated after the semester ended doesn't show.
+1. **What the rule makes.** For each series, each date from step 1 gets its override (looked up by key) and the day layer, then times. A date whose class you moved is skipped here.
+2. **What you placed by hand.** Moves and extras, wherever they came from, if the day they're placed on is in the window. An occurrence originally on 19 Oct but moved to 10 Oct belongs in the week of 5–11 Oct, though the rule never made anything there. The one thing that hides a placed class is its group's last day: a make-up class dated after the semester ended doesn't show.
 
-Here are the three loops, with the middle of passes 2 and 3 cut (pass 2 is shown whole, line by line, in [[v0.1 in plain words]]):
-
-*From `packages/core/src/recurrence/expand.ts` (shortened):*
+*From `packages/core/src/recurrence/expand.ts`:*
 ```ts
-  // Pass 1: dates the rule generates inside the window.
+  // Pass 1: dates the rule generates inside the window, except those the user moved.
   for (const s of input.series) {
     const g = groupOf(s);
     for (const d of seriesDates(s, { from, to }, g)) {
-      const occ = resolve(s, g, d, modified.get(occurrenceKey(s.id, d.toString())), days);
-      // An occurrence moved to a date outside the window doesn't belong here.
-      if (inWindow(occ.date)) out.push(occ);
+      const o = modified.get(occurrenceKey(s.id, d.toString()));
+      if (o === undefined || !isMoved(o)) out.push(resolve(s, g, d, o, days));
     }
   }
 
-  // Pass 2: occurrences moved INTO the window from a date outside it.
-  // Pass 1 never saw them, because their original date isn't in the window.
+  // Pass 2: what the user placed in the window: moves, wherever they came from, and
+  // extras, such as make-up classes.
   for (const o of input.overrides) {
-    if (o.kind !== 'modified' || o.newDate === null) continue;
-    // …
-    if (inWindow(original) || !inWindow(Temporal.PlainDate.from(o.newDate))) continue;
-    // …
-    out.push(resolve(s, g, original, o, days));
-  }
-
-  // Pass 3: extras, such as make-up classes. Only the group's last day hides one.
-  for (const o of input.overrides) {
-    if (o.kind !== 'extra') continue;
+    if (o.kind === 'modified' && !isMoved(o)) continue;
     const s = seriesById.get(o.seriesId);
-    if (!s) continue;
-    if (inWindow(Temporal.PlainDate.from(o.newDate)) && extraShows(o, groupOf(s))) {
-      out.push(resolveExtra(s, o));
-    }
+    if (!s || !inWindow(Temporal.PlainDate.from(shownOn(o)))) continue;
+    const g = groupOf(s);
+    if (!placedShows(o, g)) continue;
+    out.push(
+      o.kind === 'extra'
+        ? resolveExtra(s, o)
+        : resolve(s, g, Temporal.PlainDate.from(o.originalDate), o, days),
+    );
   }
 ```
 
 What to notice:
 - `modified` is a `Map` from occurrence key to override, built once before the loops. Pass 1 finds a date's override with one lookup, `modified.get(occurrenceKey(...))`, instead of searching the whole list every time.
-- Pass 1 pushes only if `inWindow(occ.date)`, and pass 2 only if the original date is *outside* the window. Together they make sure a moved class appears exactly once, wherever you look from.
-- Pass 3 calls `resolveExtra`, not `resolve`, so no day exception is consulted at all. It checks only the group's last day, by hand, because an extra's date doesn't come from the rule, so `seriesDates` never sees it. That check is `extraShows(o, g)`, further down the same file: `g.untilDate === null || o.newDate <= g.untilDate`. Both dates are ISO strings (`'2026-11-27'`), and text in that shape sorts in date order, so a plain `<=` compares them. The last day itself still shows, because the range is inclusive. `extraShows` is its own function since #12, because `stopShowing` asks the same question ([[Archive and last days]]): one copy, so the warning's count and the calendar can't disagree.
+- **Pass 1 skips a moved class, and pass 2 looks only at the day it was moved to.** So it appears exactly once, wherever you look from.
+- **Pass 2 never asks the rule.** Until v0.3b a move was drawn only while its series still made the date it came from. Change the class from Mondays to Tuesdays, and the lecture you had moved to Saturday vanished. Now it stays ([[Moving one class]]).
+- An extra goes through `resolveExtra`, not `resolve`, so no day exception is consulted at all.
+- `placedShows(o, g)` compares the day it shows on with the group's last day. Both are ISO strings (`'2026-11-27'`), and text in that shape sorts in date order, so a plain `<=` compares them. The last day itself still shows, because the range is inclusive. `stopShowing` asks the same function ([[Archive and last days]]): one copy, so the warning's count and the calendar can't disagree.
 
 Then it sorts by real start time, with the key as a tie-breaker, so the order is always the same.
 
@@ -157,9 +150,10 @@ Then it sorts by real start time, with the key as a tie-breaker, so the order is
 - **Status:**
   - override says `cancelled` → cancelled, with the user's reason, origin `user`;
   - override says `scheduled` → scheduled, whatever else is true;
-  - otherwise, if the group observes holidays, there's a day exception on the *original* date, and the user hasn't placed this occurrence (no new date or time) → cancelled with the exception's effect, origin `holiday`, and its label.
-- **Carry-through:** `confirmedAt` and `note` are copied from the override as they are. A note never counts as "placed" and never touches the status, so a note-only override still lets a holiday cancel the class (test "a note alone still lets the holiday apply"; property "notes are inert").
-- **Zone** (`withTimes`): date + time + zone → `ZonedDateTime` with the `'compatible'` rule, `end = start + duration` in real minutes, and `dstShifted` if the clock time had to move. See [[Time zones and daylight saving]].
+  - otherwise, if a day off covers the *original* date and the user hasn't placed this occurrence (no new date or time) → cancelled with the exception's effect, origin `holiday`, and its label.
+  - which days off count depends on the kind (`dayOffFor`): a holiday only reaches groups that observe holidays, and "I'm away" reaches everything, a series in no group included. With both on one day the holiday wins, because nobody can skip a class that wasn't held ([[One-offs and no group]]).
+- **Carry-through:** `confirmedAt` is copied from the override as it is, and `note` as its first 100 characters (`notePreview`). A note never counts as "placed" and never touches the status, so a note-only override still lets a holiday cancel the class (test "a note alone still lets the holiday apply"; property "notes are inert").
+- **Zone** (`moments`): date + time + zone → `ZonedDateTime` with the `'compatible'` rule, `end = start + duration` in real minutes, and `dstShifted` if the clock time had to move. See [[Time zones and daylight saving]].
 
 "Place it" and "Status", in `resolve`:
 
@@ -179,8 +173,7 @@ Then it sorts by real start time, with the key as a tie-breaker, so the order is
   } else if (ov?.status !== 'scheduled') {
     // Layer 2: a day exception, unless the user already decided about this occurrence:
     // an explicit "it's on" (status 'scheduled') or a placement on a new date or time.
-    const placed = newDate !== null || newStartTime !== null;
-    const exception = g.observesHolidays && !placed ? days.get(original.toString()) : undefined;
+    const exception = ov && isMoved(ov) ? undefined : dayOffFor(g, days, original.toString());
     if (exception) {
       status = 'cancelled';
       cancelReason = exception.effect;
@@ -194,32 +187,25 @@ What to notice:
 - `ov?.newDate ?? null`: `ov` may be `undefined` (no override for this date). `?.` returns `undefined` instead of crashing, and `?? null` turns that into `null`. See [[TypeScript essentials]].
 - `moved` compares the *result* with the rule, so an override that "moves" a class to the time it already had doesn't count as moved.
 - Precedence is the order of the `if`s. The user's `cancelled` is checked first, and `else if (ov?.status !== 'scheduled')` means an explicit "it's on" skips the holiday check entirely.
-- `placed` looks only at `newDate` and `newStartTime`. `note` isn't in it, which is exactly why a note-only override still lets a holiday cancel the class.
+- `isMoved` looks only at `newDate` and `newStartTime`. `note` isn't in it, which is exactly why a note-only override still lets a holiday cancel the class.
 - The holiday is looked up with `original.toString()`, the date the rule generated, never the date the class was moved to.
 
-"Zone", in `withTimes`:
+"Zone", in `moments`, which `withTimes` calls:
 
 *From `packages/core/src/recurrence/expand.ts` (shortened):*
 ```ts
   const wanted = date.toPlainDateTime(time);
   const start = wanted.toZonedDateTime(tzid);
-  const end = start.add({ minutes: durationMin });
   return {
-    occurrence: {
-      ...base,
-      date: date.toString(),
-      start: start.toInstant().toString(),
-      end: end.toInstant().toString(),
-      tzid,
-      dstShifted: !start.toPlainDateTime().equals(wanted),
-    },
-    // …
+    start,
+    end: start.add({ minutes: durationMin }),
+    dstShifted: !start.toPlainDateTime().equals(wanted),
   };
 ```
 
 - `toZonedDateTime(tzid)` with no options uses Temporal's default, `'compatible'`: a time in a gap moves forward, and a time that happens twice takes the first.
 - `dstShifted` compares the wall clock Temporal actually produced with the one asked for. In Kolkata they're always equal.
-- `.toInstant().toString()` writes the moment in UTC with a `Z`, which is how every `Instant` leaves the engine.
+- `withTimes` writes each moment with `.toInstant().toString()`: in UTC with a `Z`, which is how every `Instant` leaves the engine.
 
 ### Inputs it refuses
 
@@ -251,15 +237,15 @@ function assertZoneName(tzid: string): void {
 - **Nothing left after the split** → just end the old series (`end_only`).
 - Overrides on or after the split move to the new series if it still generates their date (`rekeyed`). Otherwise they're `orphaned`, so the UI can ask: "2 changes on Mondays won't apply any more."
 
-It returns a *plan*, not database writes, and the API (v0.3b) applies it in one transaction. The new series' id comes from the caller, because making a UUID needs randomness and the clock, which core doesn't touch.
+It returns a *plan*, not database writes, and the API applies it in one transaction. The API goes one step further with the orphans: it hands **every** later override to the new series, so an orphan waits there, hidden, and shows again if its days come back ([[Changing the timing part-way]]). The new series' id comes from the caller, because making a UUID needs randomness and the clock, which core doesn't touch.
 
 The decision points, in order:
 
 *From `packages/core/src/recurrence/split.ts` (shortened):*
 ```ts
   if (compare(split, Temporal.PlainDate.from(series.startDate)) <= 0) {
-    const updated = { ...series, ...changes };
-    const orphaned = own.filter((o) => !occursOn(updated, o.originalDate));
+    const updated = endsWhenItHappens({ ...series, ...changes });
+    const orphaned = own.filter((o) => !isMoved(o) && !occursOn(updated, o.originalDate));
     return { kind: 'in_place', series: updated, orphaned: orphaned.map((o) => o.id) };
   }
 
@@ -275,11 +261,17 @@ The decision points, in order:
     : seriesDates(series, { from: split, to: split.add({ weeks: 53 }) })[0];
 
   if (nextStart === undefined || (until !== null && compare(nextStart, until) > 0)) {
-    return { kind: 'end_only', series: old, orphaned: ownFrom(split).map((o) => o.id) };
+    return {
+      kind: 'end_only',
+      series: old,
+      orphaned: ownFrom(split)
+        .filter((o) => !isMoved(o))
+        .map((o) => o.id),
+    };
   }
   // …
   for (const o of ownFrom(split)) {
-    (occursOn(next, o.originalDate) ? rekeyed : orphaned).push(o.id);
+    (isMoved(o) || occursOn(next, o.originalDate) ? rekeyed : orphaned).push(o.id);
   }
   return { kind: 'split', old, next, rekeyed, orphaned };
 ```
@@ -287,6 +279,7 @@ The decision points, in order:
 What to notice:
 - `{ ...series, ...changes }` copies the series, then lets `changes` overwrite the fields it has. Nothing is modified in place; each plan holds new objects.
 - "Same rule" asks `seriesDates` for the *old* series' first date from the split onwards: its real next occurrence, so the phase is kept. `[0]` is `undefined` when no date is left, which is one of the two ways to reach `end_only`.
+- A move is never an orphan: it shows where you placed it, so it goes with the new half.
 - The last loop sorts each override into one of two lists with a single expression: `(condition ? rekeyed : orphaned).push(o.id)`.
 - The return type `SplitPlan` is a discriminated union on `kind`, like `Rule` in [[Core types]], so the caller switches on `'in_place' | 'end_only' | 'split'`.
 
@@ -297,7 +290,7 @@ An orphan is an override whose date its series no longer generates (the series m
 *From `packages/core/src/recurrence/expand.ts` (shortened):*
 ```ts
   return overrides.filter((o): o is ModifiedOverride => {
-    if (o.kind !== 'modified') return false;
+    if (o.kind !== 'modified' || isMoved(o)) return false;
     const s = seriesById.get(o.seriesId);
     return s !== undefined && !occursOn(s, o.originalDate);
   });

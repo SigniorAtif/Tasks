@@ -5,10 +5,13 @@
 // Rules for changing this file inside /api/v1: only add things (new fields,
 // new codes). Clients ignore fields they don't know and treat an unknown error
 // code like `internal_error`.
-// One exception so far: ADR v0.3 removed the group's `activeFrom`, `activeTo` and
-// `archivedAt`, while the only client was our PWA, served from the same image.
+// Two exceptions so far, both while the only client was our PWA, served from the
+// same image. ADR v0.3 removed the group's `activeFrom`, `activeTo` and `archivedAt`.
+// ADR v0.3b let `groupId` be `null` and gave the rule a kind with no `interval`.
 
+import type { Clash } from './recurrence/clash.ts';
 import type {
+  DayException,
   IanaZone,
   Instant,
   ISODate,
@@ -29,18 +32,34 @@ export const paths = {
   me: '/api/v1/me',
   /**
    * `GET` lists, `POST` creates; `/api/v1/groups/:id` for `GET`, `PATCH`, `DELETE`;
-   * `GET /api/v1/groups/:id/impact` for what a new last day would hide (`Impact`).
+   * `GET /api/v1/groups/:id/impact` for what a new last day would hide (`Impact`);
+   * `GET` and `POST /api/v1/groups/:id/swap` to look at and make the next semester's copy.
    */
   groups: '/api/v1/groups',
-  /** Same shape as `groups`. */
+  /** Same shape as `groups`, and `GET /api/v1/series/:id/clashes` (`ClashList`) for `swap`. */
   series: '/api/v1/series',
   /** `GET ?from=YYYY-MM-DD&to=YYYY-MM-DD`: the expanded occurrences (B6). */
   calendar: '/api/v1/calendar',
   /**
-   * `PATCH /api/v1/occurrences/:seriesId/:originalDate` cancels, restores or changes the
-   * reason of one occurrence, and answers with the `Occurrence` as it is now.
+   * `PATCH /api/v1/occurrences/:seriesId/:originalDate` cancels, restores, moves or puts
+   * back one occurrence, changes its reason or writes its note, and answers with the
+   * `Occurrence` as it is now. `GET …/:originalDate/note` answers with its `OccurrenceNote`.
    */
   occurrences: '/api/v1/occurrences',
+  /**
+   * `POST` adds an extra class; `PATCH /api/v1/extras/:id` cancels or restores it, or
+   * writes its note, and both answer with the `Occurrence`; `GET /api/v1/extras/:id/note`
+   * answers with its `OccurrenceNote`; `DELETE /api/v1/extras/:id` removes it.
+   */
+  extras: '/api/v1/extras',
+  /** `POST` records that the app was opened, or that a class looks wrong. */
+  events: '/api/v1/events',
+  /**
+   * `GET` lists every day off, `POST` saves a batch of them; `DELETE /:batchId` and
+   * `/:batchId/:day` remove a batch or one day of it. `GET /preview?from=&to=&effect=`
+   * says what a batch would do (`DaysOffEffect`).
+   */
+  daysOff: '/api/v1/days-off',
 } as const;
 
 /**
@@ -97,7 +116,7 @@ export interface GroupList {
   groups: ScheduleGroup[];
 }
 
-/** `GET /api/v1/series`: every series in every group, by title. */
+/** `GET /api/v1/series`: every series, in every group and in none, by title. */
 export interface SeriesList {
   series: Series[];
 }
@@ -110,6 +129,18 @@ export interface CalendarResponse {
   from: ISODate;
   to: ISODate;
   occurrences: Occurrence[];
+  /**
+   * The moved occurrences whose old `slot` is in the window, by that slot, wherever they
+   * are now: the marks they left behind ("ghosts").
+   */
+  ghosts: Occurrence[];
+  /** The days off in the window, for the day headers. */
+  daysOff: DayException[];
+}
+
+/** `GET /api/v1/days-off`: every day off, by day. The days of one batch share a `batchId`. */
+export interface DaysOffList {
+  daysOff: DayException[];
 }
 
 /**
@@ -133,20 +164,35 @@ export interface Impact {
 }
 
 /**
- * A series' answer, which can also weigh a new first day (`?firstDay=`) and a new
- * timing (`?byDay=&interval=`). Each change is counted once, by the date it shows
- * on, so the form can word each warning.
+ * A series' answer, which can also weigh a new first day (`?firstDay=`), a new group
+ * (`?groupId=`) and a new timing (`?byDay=&interval=`, and `&from=` when it starts later).
+ * Each change is counted once, by the date it shows on, so the form can word each warning.
  */
 export interface SeriesImpact extends Impact {
   /** Before a later `firstDay`: "1 change before 1 Oct will stop showing". 0 without one. */
   changesBefore: number;
+  /** After the last day of the group in `groupId`, within the class's own. 0 without one. */
+  changesAfterGroup: number;
   /**
-   * Between the two, on a day the class no longer meets: one the new timing doesn't
+   * Between those, on a day the class no longer meets: one the new timing doesn't
    * produce, or, every 2 or more weeks, one a new first day moves it off (its weeks
-   * count from the first day's week). 0 without either. From v0.3b a new timing
-   * applies from a chosen day (ADR v0.3b), and this counts only the changes from then on.
+   * count from the first day's week). 0 without either. With `from`, only
+   * the changes from that day on.
    */
   changesOffTiming: number;
+}
+
+/** `GET /api/v1/series/:id/clashes`: what the class overlaps in the 16 weeks ahead. */
+export interface ClashList {
+  clashes: Clash[];
+}
+
+/** `GET /api/v1/groups/:id/swap`: what copying the group would make. */
+export interface SwapPreview extends ClashList {
+  /** How many classes the new group would get. */
+  classes: number;
+  /** One-offs, which stay with the old group. */
+  oneOffs: number;
 }
 
 /** Stable, machine-readable error codes. Clients branch on these, never on `title` or `detail`. */
@@ -184,4 +230,9 @@ export interface Problem {
   requestId: string;
   /** One entry per invalid field, for `validation_failed` only. */
   errors?: { path: string; message: string }[];
+}
+
+/** The whole note of one occurrence. The calendar only carries its first words. */
+export interface OccurrenceNote {
+  note: string | null;
 }

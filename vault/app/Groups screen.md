@@ -57,7 +57,12 @@ Each route checks the session first and loads the groups before drawing:
 export const Route = createFileRoute('/groups/')({
   beforeLoad: ({ context }) => requireSession(context.queryClient),
   // From the cache when there is one (offline too), from the server otherwise.
-  loader: ({ context }) => context.queryClient.ensureQueryData(groupsQuery),
+  // Only the groups are waited for: the calendar never loads the list of classes,
+  // so a phone that goes offline may not have it, and the groups should still open.
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(seriesListQuery);
+    return context.queryClient.ensureQueryData(groupsQuery);
+  },
   component: GroupsRoute,
 });
 ```
@@ -65,6 +70,7 @@ export const Route = createFileRoute('/groups/')({
 What to notice:
 - `beforeLoad` runs before anything is drawn. `requireSession` sends you to `/login` if nobody is signed in.
 - `ensureQueryData(groupsQuery)` returns the cached group list if there is one, and fetches it otherwise. The calendar loads the same list for its colours, so opening Groups from the calendar usually costs no request, and it opens offline from the saved copy ([[Offline reads]]).
+- `prefetchQuery` asks for the list of classes and never fails the screen: with no connection, the groups still open and the classes are just missing. `void` says "started, not waited for". The classes it brings are drawn under "No group" here, and inside each group's own screen ([[One-offs and no group]]).
 - There's no "one group" request: `/groups/<id>` finds its group in that same list. An id that isn't there (deleted on another device, or a stale link) shows "This group doesn't exist any more" with a link back to Groups (`GoneScreen`).
 
 `/groups/<id>` also draws its form with `key={groupId}`. A `key` tells React "this is a different thing now": going from one group's form to another's throws the old form away and starts fresh, instead of keeping the first group's half-typed values.
@@ -111,7 +117,7 @@ export function groupSections(
 
 Under each name, `groupSummary` writes one line from what the group has: "Counts attendance · Last day 18 Dec 2026", or "Ended 30 Apr 2026" once it's archived, or nothing for a group with neither. The answer to *Predict first*: under no heading, art club, Health, Sem 9, Sem 10; under "Archived", Summer school.
 
-Two empty states: no groups at all shows "No groups yet" and what a group is for; only archived groups shows "No group is running now. The ones that have ended are below."
+Two empty states: no groups and no classes outside one shows "No groups yet" and what a group is for; only archived groups shows "No group is running now. The ones that have ended are below."
 
 ## The form
 

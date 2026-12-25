@@ -100,25 +100,21 @@ function showsWith({ groups, series }: Placement): (o: OccurrenceOverride) => bo
   const seriesById = new Map(series.map((s) => [s.id, s]));
   return (o) => {
     const s = seriesById.get(o.seriesId);
-    const g = s && groupById.get(s.groupId);
-    if (!s || !g) return false;
-    return o.kind === 'extra' ? extraShows(o, g) : occursOn(s, o.originalDate, g);
+    if (!s) return false;
+    const g = s.groupId === null ? undefined : groupById.get(s.groupId);
+    if (s.groupId !== null && !g) return false;
+    return o.kind === 'extra' || isMoved(o) ? placedShows(o, g) : occursOn(s, o.originalDate, g);
   };
-}
-
-/** An extra shows up to its group's last day; its series' own dates don't hide it. */
-function extraShows(o: ExtraOverride, g: ScheduleGroup): boolean {
-  return g.untilDate === null || o.newDate <= g.untilDate;
 }
 ```
 
 What to notice:
 - **A `Placement` is the groups and series an override is placed by**: `Pick<ExpandInput, 'groups' | 'series'>`, the two fields of `expand()`'s input that decide dates. `current` is them as saved; `proposed` is the same with the new last day swapped in.
 - **`showsWith` returns a function.** It builds its two lookup tables (`Map`s) once, and the function it hands back keeps them: a **closure**. `filter` then calls `showsNow(o)` once per override without rebuilding anything.
-- **Two rules, the engine's own.** A change to a generated class (a cancel, a note) shows while the series still generates its original date, inside the series' and the group's dates: `occursOn(s, date, g)`, the same function `expand()` uses. An **extra** has no generated date; only its group's last day hides it. That's `extraShows`, which `expand()`'s pass 3 now calls too, so the count and the calendar share one line.
-- **So a class's own last day never hides an extra.** A make-up class you placed on 20 Nov stays on 20 Nov even if the class's last day becomes 15 Nov. The group's last day does hide it: the semester is over.
+- **Two rules, the engine's own.** A change to a generated class (a cancel, a note) shows while the series still generates its original date, inside the series' and the group's dates: `occursOn(s, date, g)`, the same function `expand()` uses. An **extra** and a **move** were placed by hand, so only the group's last day hides them, by the day they were placed on. That's `placedShows`, which `expand()`'s pass 2 calls too, so the count and the calendar share one line.
+- **So a class's own last day never hides an extra or a move.** A make-up class you placed on 20 Nov stays on 20 Nov even if the class's last day becomes 15 Nov. The group's last day does hide it: the semester is over.
 - **"Shows now and not after", not "after the date".** Already dormant changes aren't counted, so moving a last day *later* hides nothing and says nothing. An orphan (a change on a date the rule no longer makes, say the class moved from Mondays to Tuesdays) shows in neither, so it's never counted.
-- **Moves, later.** A moved class is counted by its original date, because that's how the engine places it today. In v0.3b moves show where they landed; `showsWith`'s comment says so, and the later list holds the reminder to change both together.
+- **A move counts by where it landed.** Physics of 30 Nov, moved to 26 Nov, isn't hidden by a last day of 27 Nov. The one of 25 Nov, moved to 1 Dec, is ([[Moving one class]]).
 
 ## The impact read, on the server
 
@@ -187,7 +183,7 @@ export function impactQuery<T extends Impact = Impact>(
     // be out of date (a new cancel, another last day) and flash before the refetch.
     gcTime: 0,
     queryFn:
-      rowPath === null || ask === undefined || halfTyped(ask.lastDay) || halfTyped(ask.firstDay)
+      rowPath === null || ask === undefined || [ask.lastDay, ask.firstDay, ask.from].some(halfTyped)
         ? skipToken
         : ({ signal }) => {
             // …the question as a query string, `lastDay=2026-11-20`
@@ -205,15 +201,15 @@ What to notice:
 - **`gcTime: 0`.** The app keeps every other query forever and saves it for offline (`gcTime: Infinity`, [[Offline reads]]). A count is different: it goes stale the moment someone cancels a class, so it's dropped as soon as nothing shows it. It's also left out of the offline copy, which keeps only the queries named in `persist.ts` (`me`, `groups`, `series`, `calendar`). Writes need a connection anyway, so offline there's nothing to warn about.
 - **`signal`** lets TanStack Query cancel the request if you type another date before the answer comes. `URLSearchParams` builds `lastDay=2026-11-20` with any escaping done for us.
 
-`useHiddenChangesNote(rowPath, lastDay, saved)` asks only when the date differs from the saved one, and turns the answer into the sentence: "1 change after 14 Nov 2026 will stop showing. A later date brings it back.", or nothing for 0. The group form calls it twice: once for the typed date, once for Archive's. The series form uses it only for Archive's day; since #13 it asks about everything typed at once ([[Series change warnings]]).
+`useHiddenChangesWarning(rowPath, lastDay, saved)` asks only when the date differs from the saved one, and turns the answer into the sentence: "1 change after 14 Nov 2026 will stop showing. A later date brings it back.", or nothing for 0. The group form calls it twice: once for the typed date, once for Archive's. The series form uses it only for Archive's day; since #13 it asks about everything typed at once ([[Series change warnings]]).
 
 *From `apps/web/src/groups/GroupForm.tsx` (shortened):*
 ```tsx
   const rowPath = group === null ? null : `${paths.groups}/${group.id}`;
   const typedLastDay = values.untilDate === '' ? null : values.untilDate;
   const archiveOn = group === null ? undefined : archiveDay({ untilDate: typedLastDay }, today);
-  const hiddenByTyped = useHiddenChangesNote(rowPath, values.untilDate, initial.untilDate);
-  const hiddenByArchive = useHiddenChangesNote(rowPath, archiveOn, initial.untilDate);
+  const hiddenByTyped = useHiddenChangesWarning(rowPath, values.untilDate, initial.untilDate);
+  const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
 // …
   /** Save, with Archive's last day. */
   async function archive(day: ISODate) {

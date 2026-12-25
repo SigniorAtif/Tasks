@@ -1,6 +1,6 @@
 import type { IanaZone, Occurrence } from '@tasks/core';
 import { cssVars } from './css-vars.ts';
-import { blockDescription, statusLabel, timeRangeLabel } from './model/format.ts';
+import { blockDescription, ghostDescription, statusLabel, timeRangeLabel } from './model/format.ts';
 import type { Positioned } from './model/layout.ts';
 import { groupColor } from './model/palette.ts';
 import type { GridGroup } from './TimeGrid.tsx';
@@ -35,18 +35,17 @@ export function OccurrenceBlock({
 }) {
   const { occ } = block;
   const cancelled = occ.status === 'cancelled';
-  // The drawn height, as time-grid.css computes it (less a 2 px gap below).
-  const heightPx = (block.endMin - block.startMin) * pxPerMin - 2;
+  const heightPx = drawnHeight(block, pxPerMin);
   const short = heightPx < SHORT_BLOCK_PX;
   const described = blockDescription(occ, zone, group?.name);
   const description = waiting ? `${described}, waiting to sync` : described;
   const status = statusLabel(occ);
-  // The room is the last line: show it only if it fits whole, not half cut off.
-  const linesWithRoom = status === null ? 3 : 4;
-  const showLocation =
-    occ.location !== null &&
-    occ.location !== '' &&
-    heightPx >= PADDING_PX + LINE_PX * linesWithRoom;
+  // The room and the note come last: each shows only if it fits whole, not half cut off.
+  // With one line left they share it.
+  const lines = Math.floor((heightPx - PADDING_PX) / LINE_PX) - (status === null ? 2 : 3);
+  const showLocation = occ.location !== null && occ.location !== '' && lines >= 1;
+  const showNote = occ.notePreview !== null && lines >= 1;
+  const shareLine = showLocation && showNote && lines === 1;
 
   return (
     <button
@@ -61,14 +60,7 @@ export function OccurrenceBlock({
       data-over-cancelled={block.overCancelled || undefined}
       data-cut-before={block.continuesBefore || undefined}
       data-cut-after={block.continuesAfter || undefined}
-      style={cssVars({
-        '--start': block.startMin,
-        '--len': block.endMin - block.startMin,
-        '--col': block.col,
-        '--cols': block.cols,
-        '--span': block.span,
-        '--c': groupColor(group?.colorToken),
-      })}
+      style={placeOf(block, group)}
       // The visible words can be a short code ("DS"); the label says it all.
       aria-label={description}
       title={description}
@@ -81,7 +73,15 @@ export function OccurrenceBlock({
         {timeRangeLabel(Date.parse(occ.start), Date.parse(occ.end), zone)}
       </span>
       {status !== null && <span className={cancelled ? 'tg-pill' : 'tg-tag'}>{status}</span>}
-      {showLocation && <span className="tg-meta">{occ.location}</span>}
+      {showLocation && !shareLine && <span className="tg-meta">{occ.location}</span>}
+      {showNote && (
+        <span className="tg-meta tg-note">
+          {shareLine && `${occ.location} · `}
+          {occ.notePreview}
+        </span>
+      )}
+      {/* A dot: there's a note. The block's label reads it out. */}
+      {occ.notePreview !== null && <span aria-hidden="true" className="tg-note-dot" />}
       {waiting && (
         <span className="tg-waiting">
           {/* A clock: still on its way. The block's label says it in words. */}
@@ -101,3 +101,57 @@ export function OccurrenceBlock({
     </button>
   );
 }
+
+/**
+ * The mark a moved occurrence leaves at its old slot: a dashed outline with the title and
+ * "Moved away", never the look of a class. Tap it to put the class back.
+ */
+export function GhostBlock({
+  block,
+  zone,
+  group,
+  pxPerMin,
+  onOpen,
+}: {
+  block: Positioned;
+  zone: IanaZone;
+  group: GridGroup | undefined;
+  pxPerMin: number;
+  onOpen: ((occurrence: Occurrence) => void) | undefined;
+}) {
+  const { occ } = block;
+  const description = ghostDescription(occ, zone);
+  return (
+    <button
+      type="button"
+      className="tg-block"
+      data-layer={block.layer}
+      data-ghost
+      data-short={drawnHeight(block, pxPerMin) < SHORT_BLOCK_PX || undefined}
+      data-cut-before={block.continuesBefore || undefined}
+      data-cut-after={block.continuesAfter || undefined}
+      style={placeOf(block, group)}
+      aria-label={description}
+      title={description}
+      onClick={() => onOpen?.(occ)}
+    >
+      <span className="tg-meta">{occ.title}</span>
+      <span className="tg-tag">Moved away</span>
+    </button>
+  );
+}
+
+/** A block's height, as time-grid.css computes it (less a 2 px gap below). */
+const drawnHeight = (block: Positioned, pxPerMin: number) =>
+  (block.endMin - block.startMin) * pxPerMin - 2;
+
+/** Where a block sits and its colour, for time-grid.css. */
+const placeOf = (block: Positioned, group: GridGroup | undefined) =>
+  cssVars({
+    '--start': block.startMin,
+    '--len': block.endMin - block.startMin,
+    '--col': block.col,
+    '--cols': block.cols,
+    '--span': block.span,
+    '--c': groupColor(group?.colorToken ?? block.occ.colorToken),
+  });

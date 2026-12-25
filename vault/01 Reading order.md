@@ -61,6 +61,15 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 ## Path 5: v0.3b, the swap, days off and changing a series (decided, built after v0.3)
 
 1. [[Swap, days off and series choices]] (a decision): series in no group, one-offs, "Applies from", the semester swap, clashes, days off, moves, extras and notes. Read [[Cancel and group choices]] first; this one builds on it.
+2. The first slice: [[One-offs and no group]]: a rule that happens once, a series outside any group, which day off reaches what, and the SQL trap with `NULL` in a check.
+3. The second slice: [[Changing the timing part-way]]: Applies from, the two linked rows that read as one class, a lock that keeps two phones from splitting twice, and where the cancels go.
+4. The third slice: [[Next semester and clashes]]: copying a group in one transaction, finding overlaps with a sweep, and an Undo that outlives its screen.
+5. The fourth slice: [[Days off]]: one row per day, an engine run twice to get a preview, and a Restore that means something else on a holiday.
+6. The fifth slice: [[Moving one class]]: a class that stays where you put it, and the mark it leaves behind.
+7. The sixth slice: [[Extra classes]]: a class no rule makes, why it has an id of its own, and a create that a retry corrects.
+8. The seventh slice: [[Notes on one class]]: a text box with no Save button, and a queue where only the newest version waits.
+9. The eighth slice: [[Usage counts]]: how the app measures itself, and why the counting sits inside the change it counts.
+10. The ninth slice: [[The API's own login]]: why the API can no longer drop a table, how a password reaches Postgres without touching git, and why it refuses to start with too much power.
 
 ## Foundations, in order (bottom-up)
 

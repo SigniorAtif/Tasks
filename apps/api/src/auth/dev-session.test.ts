@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { authSession, authUser } from '../db/schema.ts';
 import { createTestApp } from '../test/app.ts';
-import { resetDatabase, testDb } from '../test/database.ts';
+import { apiDb, resetDatabase, testDb } from '../test/database.ts';
 import { testDatabaseUrl, testEnv } from '../test/env.ts';
 import { createDevSession, isLocalOrigin } from './dev-session.ts';
 
@@ -43,7 +43,7 @@ describe('isLocalOrigin', () => {
 describe('createDevSession', () => {
   it('mints a cookie that the real app accepts, reusing the user next time', async () => {
     const { app, env, auth } = createTestApp();
-    const first = await createDevSession({ env, auth, db: testDb }, ' You@Example.com ');
+    const first = await createDevSession({ env, auth, db: apiDb }, ' You@Example.com ');
     expect(first).toMatchObject({
       email: 'you@example.com',
       createdUser: true,
@@ -59,7 +59,7 @@ describe('createDevSession', () => {
       email: 'you@example.com',
     });
 
-    const second = await createDevSession({ env, auth, db: testDb }, 'you@example.com');
+    const second = await createDevSession({ env, auth, db: apiDb }, 'you@example.com');
     expect(second).toMatchObject({ createdUser: false, userId: first.userId });
     expect(await rows(authUser)).toBe(1);
     expect(await rows(authSession)).toBe(2);
@@ -67,9 +67,9 @@ describe('createDevSession', () => {
 
   it('refuses an email that is not on the allowlist', async () => {
     const { env, auth } = createTestApp();
-    await expect(
-      createDevSession({ env, auth, db: testDb }, 'mallory@example.com'),
-    ).rejects.toThrow(/not in AUTH_ALLOWED_EMAILS/);
+    await expect(createDevSession({ env, auth, db: apiDb }, 'mallory@example.com')).rejects.toThrow(
+      /not in AUTH_ALLOWED_EMAILS/,
+    );
     expect(await rows(authUser)).toBe(0);
   });
 
@@ -77,7 +77,7 @@ describe('createDevSession', () => {
     const { env, auth } = createTestApp({
       env: testEnv({ BETTER_AUTH_URL: 'https://tasks.example.com' }),
     });
-    await expect(createDevSession({ env, auth, db: testDb }, 'you@example.com')).rejects.toThrow(
+    await expect(createDevSession({ env, auth, db: apiDb }, 'you@example.com')).rejects.toThrow(
       /localhost only/,
     );
     expect(await rows(authUser)).toBe(0);

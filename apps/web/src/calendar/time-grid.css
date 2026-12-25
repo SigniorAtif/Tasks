@@ -3,7 +3,7 @@
    Geometry comes from CSS variables the components set, not from pixel
    numbers computed in React: `--px-per-min` on the grid, and on each block
    `--start` and `--len` (minutes), `--col`, `--cols` and `--span` (its columns,
-   from model/layout.ts) and `--c` (its group colour). So `top` is "start
+   from model/layout.ts) and `--c` (its group's colour, or its own). So `top` is "start
    minute × pixels per minute", and changing the zoom is one variable.
 
    Colours are the `--grid-*` and `--palette-*` variables in src/index.css,
@@ -67,6 +67,16 @@
   background: var(--grid-today);
   /* The surface colour reads well on the accent in both themes. */
   color: var(--grid-surface);
+}
+
+/* The label of a day off, cut to the column's width (the whole of it is in the title). */
+.tg-day-note {
+  max-width: 100%;
+  padding: 0 0.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
 }
 
 /* The hours down the left. */
@@ -233,6 +243,22 @@
   border-left-color: var(--c);
 }
 
+/* The mark a moved class left: an empty dashed box. Nothing in it looks like a class. */
+.tg-block[data-ghost] {
+  border: 1px dashed color-mix(in oklab, var(--c) 55%, var(--grid-surface));
+  background: transparent;
+}
+
+/* Even a short one says so: the title gives way first. */
+.tg-block[data-ghost] .tg-tag {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.tg-block[data-ghost]:hover {
+  background-color: color-mix(in oklab, var(--c) 8%, transparent);
+}
+
 /* The state word sits on a solid pill, so the stripes never run under text. */
 .tg-pill {
   margin-top: 1px;
@@ -250,6 +276,22 @@
    title makes room for it. */
 .tg-block[data-waiting] {
   padding-right: 18px;
+}
+
+/* There's a note: a dot in the corner the "waiting" clock doesn't use. */
+.tg-note-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--grid-text);
+}
+
+.tg-note {
+  padding-right: 0.75rem;
+  font-style: italic;
 }
 
 .tg-waiting {
@@ -300,12 +342,17 @@
     border: 1px solid CanvasText;
   }
 
+  .tg-block[data-ghost],
   .tg-block[data-status="cancelled"] {
     border-style: dashed;
   }
 
   .tg-waiting {
     border: 1px solid CanvasText;
+  }
+
+  .tg-note-dot {
+    background: CanvasText;
   }
 
   .tg-now,

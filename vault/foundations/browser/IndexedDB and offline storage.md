@@ -54,8 +54,8 @@ In our app, the persister and its two guards:
 ```ts
 import { del, get, set } from 'idb-keyval';
 // …
-// v0.3.0: a group lost `activeFrom`, `activeTo` and `archivedAt` and gained `untilDate`.
-export const CACHE_BUSTER = 'v0.3.0';
+// v0.3b.3: an occurrence carries the start of its note instead of all of it.
+export const CACHE_BUSTER = 'v0.3b.3';
 // …
 export const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 // …

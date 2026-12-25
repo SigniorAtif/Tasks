@@ -5,15 +5,11 @@
 
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import type { Impact, ISODate, SeriesImpact, SeriesImpactQuery } from '@tasks/core';
-import { dateLabel } from '../calendar/model/format.ts';
+import { useState } from 'react';
+import { dateLabel, halfTyped } from '../calendar/model/format.ts';
 import { apiGet } from './api.ts';
-
-/**
- * A date box's value while its year is still being typed: typing 2026 sets
- * 0002-11-20, then 0020-…, then 0202-… before 2026-11-20. Asking about those
- * would flash a count for the year 2. No class is dated before the year 1000.
- */
-const halfTyped = (date: ISODate | undefined) => date !== undefined && date < '1000';
+import { newLastDay } from './last-day.ts';
+import { useQueuedChanges } from './use-queued-changes.ts';
 
 /**
  * What the change in `ask` would hide in the row at `rowPath` (`/api/v1/groups/<id>`,
@@ -31,7 +27,7 @@ export function impactQuery<T extends Impact = Impact>(
     // be out of date (a new cancel, another last day) and flash before the refetch.
     gcTime: 0,
     queryFn:
-      rowPath === null || ask === undefined || halfTyped(ask.lastDay) || halfTyped(ask.firstDay)
+      rowPath === null || ask === undefined || [ask.lastDay, ask.firstDay, ask.from].some(halfTyped)
         ? skipToken
         : ({ signal }) => {
             // String() writes the days as `MO,FR`, the way the query string has them.
@@ -41,8 +37,17 @@ export function impactQuery<T extends Impact = Impact>(
   });
 }
 
+/**
+ * Whether a change to one of these classes still waits on the phone, where the server
+ * can't count it. Without the ids, any waiting change might be one.
+ */
+export const hasWaitingChange = (
+  queued: readonly { seriesId: string }[],
+  seriesIds: readonly string[] | undefined,
+): boolean => queued.some((q) => seriesIds === undefined || seriesIds.includes(q.seriesId));
+
 /** "3 changes after 27 Nov 2026 will stop showing. A later date brings them back." */
-function note(count: number, where: string, undo: string): string | undefined {
+function warning(count: number, where: string, undo: string): string | undefined {
   if (count === 0) return undefined;
   const changes = count === 1 ? '1 change' : `${count} changes`;
   const them = count === 1 ? 'it' : 'them';
@@ -50,75 +55,111 @@ function note(count: number, where: string, undo: string): string | undefined {
 }
 
 /** "3 changes after 27 Nov 2026 will stop showing…", or nothing when it hides none. */
-export function hiddenChangesNote(changesAfter: number, lastDay: ISODate): string | undefined {
-  return note(changesAfter, `after ${dateLabel(lastDay)}`, 'A later date');
+export function hiddenChangesWarning(changesAfter: number, lastDay: ISODate): string | undefined {
+  return warning(changesAfter, `after ${dateLabel(lastDay)}`, 'A later date');
 }
 
 /** A series form's warnings, each under the field it's about. */
-export interface SeriesChangeNotes {
+export interface SeriesChangeWarnings {
   firstDay?: string | undefined;
   lastDay?: string | undefined;
   timing?: string | undefined;
+  group?: string | undefined;
 }
 
-/** The warning for each part of `ask` that hides something. */
-export function seriesChangeNotes(impact: SeriesImpact, ask: SeriesImpactQuery): SeriesChangeNotes {
-  const { firstDay, lastDay, byDay } = ask;
-  const notes: SeriesChangeNotes = {};
+/**
+ * The warning for each part of `ask` that hides something. When the edit makes the
+ * class happen `once`, that's a single warning, under its only date.
+ */
+export function seriesChangeWarnings(
+  impact: SeriesImpact,
+  ask: SeriesImpactQuery,
+  once = false,
+): SeriesChangeWarnings {
+  const { firstDay, lastDay, byDay, groupId } = ask;
+  const warnings: SeriesChangeWarnings = {};
+  if (groupId !== undefined) {
+    warnings.group = warning(
+      impact.changesAfterGroup,
+      "after this group's last day",
+      'The old group',
+    );
+  }
+  if (once) {
+    const { changesBefore, changesAfter, changesOffTiming } = impact;
+    warnings.firstDay = warning(
+      changesBefore + changesAfter + changesOffTiming,
+      'on other days',
+      'Undoing this edit',
+    );
+    return warnings;
+  }
   if (firstDay !== undefined) {
-    const lines = [note(impact.changesBefore, `before ${dateLabel(firstDay)}`, 'An earlier date')];
+    const lines = [
+      warning(impact.changesBefore, `before ${dateLabel(firstDay)}`, 'An earlier date'),
+    ];
     // Every 2 weeks counts from the first day's week, so a new first day alone can
     // move the class off a change's week. With a new timing, its own warning says so.
     if (byDay === undefined) {
       lines.push(
-        note(impact.changesOffTiming, 'in weeks the class no longer meets', 'The old first day'),
+        warning(impact.changesOffTiming, 'in weeks the class no longer meets', 'The old first day'),
       );
     }
-    notes.firstDay = lines.filter(Boolean).join(' ') || undefined;
+    warnings.firstDay = lines.filter(Boolean).join(' ') || undefined;
   }
-  if (lastDay !== undefined) notes.lastDay = hiddenChangesNote(impact.changesAfter, lastDay);
+  if (lastDay !== undefined) warnings.lastDay = hiddenChangesWarning(impact.changesAfter, lastDay);
   if (byDay !== undefined) {
-    notes.timing = note(
+    warnings.timing = warning(
       impact.changesOffTiming,
       "on days the new timing doesn't produce",
       'The old timing',
     );
   }
-  return notes;
+  return warnings;
 }
 
 /**
- * The note for a last day a form is about to save: `lastDay` as typed (or
+ * The warning for a last day a form is about to save: `lastDay` as typed (or
  * Archive's day; '' or `undefined` for none) and `saved`, the row's own ('' for
  * none). Asks only about a saved row, and only once the date differs from its own.
  */
-export function useHiddenChangesNote(
+export function useHiddenChangesWarning(
   rowPath: string | null,
   lastDay: string | undefined,
   saved: string,
 ): string | undefined {
-  const asking = lastDay !== undefined && lastDay !== '' && lastDay !== saved ? lastDay : undefined;
+  const asking = newLastDay(lastDay, saved);
   const { data } = useQuery(
     impactQuery(rowPath, asking === undefined ? undefined : { lastDay: asking }),
   );
   if (data === undefined || asking === undefined) return undefined;
-  return hiddenChangesNote(data.changesAfter, asking);
+  return hiddenChangesWarning(data.changesAfter, asking);
 }
 
 /**
- * Whether deleting the saved row at `rowPath` would lose anything (`Impact.hasHistory`).
- * `undefined` until the answer is in, and if it never comes.
+ * Whether deleting the saved row at `rowPath` would lose anything: what the server knows
+ * (`Impact.hasHistory`), or a change to one of its classes, `seriesIds`, that still waits
+ * here. `undefined` until the answer is in, and if it never comes.
  */
-export function useHasHistory(rowPath: string | null): boolean | undefined {
-  return useQuery(impactQuery(rowPath, {})).data?.hasHistory;
+export function useHasHistory(
+  rowPath: string | null,
+  seriesIds: readonly string[] | undefined,
+): boolean | undefined {
+  const waiting = hasWaitingChange(useQueuedChanges(), seriesIds);
+  // Once sent, it leaves the queue, but the server's answer here is from before it arrived.
+  const [waited, setWaited] = useState(false);
+  if (waiting && seriesIds !== undefined && !waited) setWaited(true);
+  const { data } = useQuery(impactQuery(rowPath, {}));
+  return waiting || waited || data?.hasHistory;
 }
 
 /** The series form's warnings for `ask`, what its edit would change (`undefined`: nothing). */
-export function useSeriesChangeNotes(
+export function useSeriesChangeWarnings(
   rowPath: string | null,
   ask: SeriesImpactQuery | undefined,
-): SeriesChangeNotes {
+  once: boolean,
+): SeriesChangeWarnings {
   const { data } = useQuery(impactQuery<SeriesImpact>(rowPath, ask));
   if (data === undefined || ask === undefined) return {};
-  return seriesChangeNotes(data, ask);
+  return seriesChangeWarnings(data, ask, once);
 }

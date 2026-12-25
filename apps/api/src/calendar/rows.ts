@@ -6,12 +6,20 @@
 // Mapping field by field, instead of spreading the row, means a new column
 // never reaches clients by accident.
 
-import type { Instant, OccurrenceOverride, ScheduleGroup, Series, WallTime } from '@tasks/core';
-import type { occurrenceOverride, scheduleGroup, series } from '../db/schema.ts';
+import type {
+  DayException,
+  Instant,
+  OccurrenceOverride,
+  ScheduleGroup,
+  Series,
+  WallTime,
+} from '@tasks/core';
+import type { dayException, occurrenceOverride, scheduleGroup, series } from '../db/schema.ts';
 
 export type GroupRow = typeof scheduleGroup.$inferSelect;
 export type SeriesRow = typeof series.$inferSelect;
 export type OverrideRow = typeof occurrenceOverride.$inferSelect;
+export type DayOffRow = typeof dayException.$inferSelect;
 
 /** `Date` → `2026-10-12T04:30:00.000Z`, keeping `null`. */
 export function toInstant(value: Date | null): Instant | null {
@@ -40,6 +48,7 @@ export function toSeries(row: SeriesRow): Series {
   return {
     id: row.id,
     groupId: row.groupId,
+    colorToken: row.colorToken,
     title: row.title,
     subject: row.subject,
     location: row.location,
@@ -50,6 +59,16 @@ export function toSeries(row: SeriesRow): Series {
     durationMin: row.durationMin,
     tzid: row.tzid,
     previousSeriesId: row.previousSeriesId,
+  };
+}
+
+export function toDayOff(row: DayOffRow): DayException {
+  return {
+    id: row.id,
+    day: row.day,
+    effect: row.effect,
+    label: row.label,
+    batchId: row.batchId,
   };
 }
 
@@ -88,5 +107,6 @@ export function toOverride(row: OverrideRow): OccurrenceOverride {
     originalDate: null,
     newDate: row.newDate,
     newStartTime: toWallTime(row.newStartTime),
+    location: row.location,
   };
 }
