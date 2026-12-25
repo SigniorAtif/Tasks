@@ -28,14 +28,21 @@ A shortcut listens to the whole page, so it hears every key you press. It has to
 
 *From `apps/web/src/lib/shortcuts.ts`:*
 ```ts
-  if (press.key !== key || press.repeat || press.defaultPrevented || typing || covered) return false;
+  if (press.key !== key || press.repeat || press.defaultPrevented || typing || covered)
+    return false;
 ```
 
-- `typing`: you're in a text box and want a `]` in your note.
+- `typing`: you're in a text box and want a `]` in your note. A tick box is an `<input>` too, but you can't type in it. So the code looks at the kind of input, or `]` would be dead right after every tick.
 - `covered`: a sheet is open. Something moving behind it would only confuse.
 - `repeat`: you're holding the key down, and the panel would flicker.
 
 Ctrl, Alt and Cmd are ignored as well, since those belong to the browser. There's one exception. On a German keyboard `]` *is* AltGr and 9, and the browser reports that as Ctrl and Alt held down. It also reports `AltGraph`, which tells the two apart.
+
+## The sheet lives outside the panel
+
+In React, a component that's no longer drawn is gone, along with everything typed in it. Now open the only task of Pottery in the panel, and move it to Misc. The list changes at once, Pottery has nothing left to show, and its list goes away. If the sheet were part of that list, it would go too, halfway through saving. If the save then failed, nobody would tell you, and your notes would be lost. A narrower window does the same to the whole panel.
+
+So the calendar screen holds the opened task and draws its sheet, and the panel only says which task was tapped. A useful rule: keep what the user is typing in a component that lives at least as long as the typing.
 
 ## Not there, instead of hidden
 
@@ -52,3 +59,4 @@ Whether the panel shows is about this screen and not about you: hidden on a smal
 - Why does a tick in the panel show on the Tasks screen?
 - Name three situations in which `]` does nothing.
 - Why isn't the panel hidden with CSS on a phone?
+- What would happen to a half-written note if the sheet were part of the project's list?
