@@ -1,9 +1,14 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { type CreateTask, MAX_TASK_TITLE } from '@tasks/core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type CreateTask, formatEstimate, MAX_TASK_TITLE } from '@tasks/core';
 import { type FormEvent, useRef, useState } from 'react';
 import { inputClass, OFFLINE_NOTE_ID } from '../components/form-controls.tsx';
+import { useToast } from '../components/toast-context.ts';
 import { describeError } from '../lib/api.ts';
 import { newId } from '../lib/mutations.ts';
+import { projectsQuery } from '../lib/queries.ts';
+import { useShortcut } from '../lib/shortcuts.ts';
+import { projectSections } from '../projects/project-list.ts';
+import { readQuickAdd } from './quick-add.ts';
 import { forgetUnsaved, useCreateTask, useUnsavedTasks } from './task-changes.ts';
 
 /**
@@ -18,17 +23,52 @@ export function AddTask({
   projectId: string | null;
   offline: boolean;
 }) {
-  const [title, setTitle] = useState('');
+  const [line, setLine] = useState('');
+  /** The parts of the line whose chip was removed. */
+  const [kept, setKept] = useState<string[]>([]);
+  const projects = useQuery(projectsQuery);
+  const { active } = projectSections(projects.data?.projects ?? []);
+  const { title, project, estimate } = readQuickAdd(line, active, kept);
   const input = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const createTask = useCreateTask();
-  const unsaved = useUnsavedTasks().filter(({ input: task }) => task.projectId === projectId);
+  const toast = useToast();
+  // A task for another project shows there. If it isn't saved, it has to be said here too.
+  const [addedHere, setAddedHere] = useState<string[]>([]);
+  const unsaved = useUnsavedTasks().filter(
+    ({ input: task }) => task.projectId === projectId || addedHere.includes(task.id),
+  );
+  useShortcut('n', () => input.current?.focus());
 
   const add = (event: FormEvent) => {
     event.preventDefault();
-    if (title.trim() === '' || offline) return;
-    createTask.mutate({ id: newId(), title: title.trim(), projectId });
-    setTitle('');
+    if (title === '' || offline) return;
+    const task = {
+      id: newId(),
+      title,
+      projectId: project?.id ?? projectId,
+      estimateMinutes: estimate?.minutes ?? null,
+    };
+    void send(task);
+    setAddedHere((ids) => [...ids, task.id]);
+    setLine('');
+    setKept([]);
+    input.current?.focus();
+  };
+
+  const send = (task: CreateTask) =>
+    createTask.mutateAsync(task).then(
+      (saved) => {
+        if (saved.projectId === projectId) return;
+        const to = active.find(({ id }) => id === saved.projectId)?.name ?? 'Misc';
+        toast({ text: `Added to ${to}: ${saved.title}` });
+      },
+      // It stays above the box, with the reason.
+      () => undefined,
+    );
+
+  const keep = (part: string) => {
+    setKept((parts) => [...parts, part]);
     input.current?.focus();
   };
 
@@ -40,7 +80,7 @@ export function AddTask({
   const tryAgain = (task: CreateTask) => {
     discard(task.id);
     // The same id: if the first try did arrive, this finds its task.
-    createTask.mutate(task);
+    void send(task);
   };
 
   return (
@@ -74,10 +114,16 @@ export function AddTask({
         <input
           ref={input}
           aria-label="Add a task"
-          placeholder="Add a task"
+          aria-keyshortcuts="n"
+          placeholder="Add a task, @project ~30m"
           aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          value={line}
+          onChange={(e) => {
+            const typed = e.target.value;
+            setLine(typed);
+            // Deleted and typed again, it's read again.
+            setKept((parts) => parts.filter((part) => typed.includes(part)));
+          }}
           maxLength={MAX_TASK_TITLE}
           autoComplete="off"
           enterKeyHint="done"
@@ -85,13 +131,74 @@ export function AddTask({
         />
         <button
           type="submit"
-          disabled={offline || title.trim() === ''}
+          disabled={offline || title === ''}
           className="shrink-0 rounded-lg bg-indigo-600 px-4 font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-indigo-500 dark:hover:bg-indigo-400"
         >
           Add
         </button>
       </form>
+      {(project !== null || estimate !== null) && (
+        <div className="flex flex-wrap items-center gap-2 px-1 text-sm">
+          <span className="min-w-0 break-words text-slate-600 dark:text-slate-400">
+            {title === '' ? 'Needs a title' : title}
+          </span>
+          {project !== null && (
+            <Chip part={project.text} onRemove={keep}>
+              {project.name}
+            </Chip>
+          )}
+          {estimate !== null && (
+            <Chip part={estimate.text} onRemove={keep}>
+              {formatEstimate(estimate.minutes)}
+            </Chip>
+          )}
+        </div>
+      )}
+      {/* Only the chips, so that it isn't read out again with every letter of the title. */}
+      <p role="status" className="sr-only">
+        {[
+          project !== null && `Project: ${project.name}`,
+          estimate !== null && `Estimate: ${formatEstimate(estimate.minutes)}`,
+        ]
+          .filter(Boolean)
+          .join(', ')}
+      </p>
     </div>
+  );
+}
+
+/** Something read from the line. Removing it puts its text back in the title. */
+function Chip({
+  part,
+  onRemove,
+  children,
+}: {
+  part: string;
+  onRemove: (part: string) => void;
+  children: string;
+}) {
+  return (
+    <span className="flex max-w-full items-center rounded-full bg-indigo-50 pl-3 font-medium text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+      <span className="min-w-0 truncate">{children}</span>
+      <button
+        type="button"
+        aria-label={`Remove ${children}, keep “${part}” in the title`}
+        onClick={() => onRemove(part)}
+        className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-indigo-600 dark:hover:bg-indigo-900"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="size-3.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </span>
   );
 }
 
