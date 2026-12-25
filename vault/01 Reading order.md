@@ -78,6 +78,7 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 3. [[Projects]]: a name rule that ignores archived projects, counting instead of storing, and moving a task to another list.
 4. [[One task in full and the trash]]: deleting without removing, bringing back exactly what went, and a form that doesn't lose what you typed.
 5. [[Order by hand]]: a place between two others, moves that can fail halfway, and keeping the focus.
+6. [[Checklists]]: one row per line, ticks that save at once inside a form that doesn't.
 
 ## Foundations, in order (bottom-up)
 

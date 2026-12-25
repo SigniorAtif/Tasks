@@ -54,8 +54,8 @@ In our app, the persister and its two guards:
 ```ts
 import { del, get, set } from 'idb-keyval';
 // …
-// v1.0.3: a task carries its notes, due day and estimate.
-export const CACHE_BUSTER = 'v1.0.3';
+// v1.0.5: a task carries its checklist.
+export const CACHE_BUSTER = 'v1.0.5';
 // …
 export const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 // …
