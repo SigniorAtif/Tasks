@@ -27,6 +27,7 @@ export function series(fields: Partial<Series> = {}): Series {
   return {
     id: 's',
     groupId: 'g',
+    colorToken: null,
     title: 'DBMS',
     subject: 'DBMS',
     location: null,

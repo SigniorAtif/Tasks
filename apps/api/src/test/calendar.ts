@@ -82,8 +82,11 @@ export function groupBody(fields: Partial<CreateGroup> = {}): CreateGroup {
   };
 }
 
-/** A `POST /api/v1/series` body: the sample's Data Structures class. */
-export function seriesBody(groupId: string, fields: Partial<CreateSeries> = {}): CreateSeries {
+/** A `POST /api/v1/series` body: the sample's Data Structures class. `null`: in no group. */
+export function seriesBody(
+  groupId: string | null,
+  fields: Partial<CreateSeries> = {},
+): CreateSeries {
   return {
     id: newId(),
     groupId,

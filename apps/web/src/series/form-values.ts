@@ -15,6 +15,7 @@ import {
   DEFAULT_COLOR_TOKEN,
   type ISODate,
   isArchived,
+  type Rule,
   type ScheduleGroup,
   type Series,
   type SeriesImpactQuery,
@@ -48,19 +49,28 @@ export const WEEKDAYS: readonly { day: Weekday; short: string; long: string }[] 
 /** The "Group" select's value for "make a new group". Never a real id: those are UUIDs. */
 export const NEW_GROUP = 'new';
 
+/** Its value for "in no group". Not a real id either. */
+export const NO_GROUP = 'none';
+
+/** The "Repeats" select's value for a one-off: every 0 weeks. */
+export const NEVER = 0;
+
 /** What the form holds while the user types. */
 export interface SeriesFormValues {
   title: string;
   /** `''` means "the same as the title": the box shows the title as its placeholder. */
   subject: string;
   location: string;
-  /** An existing group's id, or `NEW_GROUP`. */
+  /** An existing group's id, `NO_GROUP` or `NEW_GROUP`. */
   groupId: string;
   /** Only used when `groupId` is `NEW_GROUP`. */
   newGroup: { name: string; colorToken: ColorToken };
-  days: Weekday[];
-  /** Every N weeks, 1 to 4. */
+  /** Its own colour, only used when `groupId` is `NO_GROUP`. */
+  colorToken: ColorToken;
+  /** Every N weeks, 1 to 4, or `NEVER`. */
   interval: number;
+  /** Not used when it never repeats: `startDate` is then the one day. */
+  days: Weekday[];
   /** `HH:MM` from `<input type="time">`, `''` until picked. */
   startTime: string;
   /** The minutes box, as typed: a string, so it can be empty while editing. */
@@ -78,8 +88,9 @@ export const FIELD_ORDER = [
   'groupId',
   'groupName',
   'groupColor',
-  'days',
+  'seriesColor',
   'interval',
+  'days',
   'startTime',
   'durationMin',
   'startDate',
@@ -96,6 +107,7 @@ export const LABELS: Record<FieldName, string> = {
   groupId: 'Group',
   groupName: 'Group name',
   groupColor: 'Colour',
+  seriesColor: 'Colour',
   days: 'Days',
   interval: 'Repeats',
   startTime: 'Starts at',
@@ -128,11 +140,11 @@ export function selectableGroups(
 }
 
 /** Where each series sits and when it starts: all a first-day suggestion needs. */
-export type SeriesFirstDays = readonly Pick<Series, 'groupId' | 'startDate'>[];
+export type SeriesFirstDays = readonly Pick<Series, 'groupId' | 'startDate' | 'rule'>[];
 
 /**
  * The first day a new series in this group suggests: the earliest first day of a
- * series already in it that is still to come, else today. Adding a semester's
+ * repeating series already in it that is still to come, else today. Adding a semester's
  * twenty classes then means typing its first day once.
  */
 export function suggestedFirstDay(
@@ -141,7 +153,7 @@ export function suggestedFirstDay(
   today: ISODate,
 ): ISODate {
   const upcoming = seriesList
-    .filter((s) => s.groupId === groupId && s.startDate >= today)
+    .filter((s) => s.groupId === groupId && s.rule.freq !== 'once' && s.startDate >= today)
     .map((s) => s.startDate)
     .sort();
   return upcoming[0] ?? today;
@@ -178,6 +190,7 @@ export function blankValues(
     location: '',
     groupId,
     newGroup: { name: '', colorToken: DEFAULT_COLOR_TOKEN },
+    colorToken: DEFAULT_COLOR_TOKEN,
     days: [],
     interval: 1,
     startTime: '',
@@ -185,6 +198,18 @@ export function blankValues(
     startDate: suggestedFirstDay(groupId, seriesList, today),
     untilDate: '',
   };
+}
+
+/** The Repeats and Days inputs for a saved rule. */
+function repeatsOf(rule: Rule): Pick<SeriesFormValues, 'interval' | 'days'> {
+  switch (rule.freq) {
+    case 'once':
+      return { interval: NEVER, days: [] };
+    case 'daily':
+      return { interval: 1, days: WEEKDAYS.map((w) => w.day) };
+    case 'weekly':
+      return { interval: rule.interval, days: [...rule.byDay] };
+  }
 }
 
 /**
@@ -198,15 +223,16 @@ export function valuesFromSeries(series: Series): SeriesFormValues {
     title: series.title,
     subject: series.subject === series.title ? '' : series.subject,
     location: series.location ?? '',
-    groupId: series.groupId,
+    groupId: series.groupId ?? NO_GROUP,
     newGroup: { name: '', colorToken: DEFAULT_COLOR_TOKEN },
-    days: rule.freq === 'weekly' ? [...rule.byDay] : WEEKDAYS.map((w) => w.day),
-    interval: rule.freq === 'weekly' ? rule.interval : 1,
+    colorToken: series.colorToken ?? DEFAULT_COLOR_TOKEN,
+    ...repeatsOf(rule),
     // Postgres may send `HH:MM:SS`; the time input and the schema want `HH:MM`.
     startTime: series.startTime.slice(0, 5),
     durationMin: String(series.durationMin),
     startDate: series.startDate,
-    untilDate: series.untilDate ?? '',
+    // A one-off's last day is only its first again: the form doesn't show it.
+    untilDate: rule.freq === 'once' ? '' : (series.untilDate ?? ''),
   };
 }
 
@@ -219,16 +245,30 @@ function orderedDays(days: readonly Weekday[]): Weekday[] {
   return WEEKDAYS.map((w) => w.day).filter((day) => days.includes(day));
 }
 
-/** The fields create and update share. `groupId` is the real id, the new group's included. */
+/** The rule the Repeats and Days inputs describe. */
+function ruleOf(values: SeriesFormValues): Rule {
+  return values.interval === NEVER
+    ? { freq: 'once' }
+    : { freq: 'weekly', interval: values.interval, byDay: orderedDays(values.days) };
+}
+
+/**
+ * The fields create and update share. `groupId` is the real id, the new group's
+ * included, or `NO_GROUP`; the colour goes along only then, and is cleared in a
+ * group, which has its own.
+ */
 function seriesFields(values: SeriesFormValues, groupId: string) {
   const minutes = values.durationMin.trim();
+  const rule = ruleOf(values);
+  const lastDay = rule.freq === 'once' ? values.startDate : values.untilDate;
   return {
-    groupId,
+    groupId: groupId === NO_GROUP ? null : groupId,
+    colorToken: groupId === NO_GROUP ? values.colorToken : null,
     title: values.title,
     location: values.location.trim() === '' ? null : values.location,
-    rule: { freq: 'weekly' as const, interval: values.interval, byDay: orderedDays(values.days) },
+    rule,
     startDate: values.startDate,
-    untilDate: values.untilDate === '' ? null : values.untilDate,
+    untilDate: lastDay === '' ? null : lastDay,
     startTime: values.startTime,
     // An empty box is "no number", which the schema refuses, not 0.
     durationMin: minutes === '' ? Number.NaN : Number(minutes),
@@ -287,18 +327,20 @@ export function changedFields(
 }
 
 /**
- * What the series impact read is asked about an edit: the first day, last day
- * and timing Save would send, the three changes that can hide cancels. A cleared
- * last day hides nothing, and an empty first day or no days isn't a change yet.
+ * What the series impact read is asked about an edit: the first day, last day,
+ * timing and group Save would send, the four changes that can hide cancels. A
+ * cleared last day, a new group or none hides nothing, and an empty first day or
+ * no days isn't a change yet.
  */
 export function impactAsk(
   values: SeriesFormValues,
   initial: SeriesFormValues,
 ): SeriesImpactQuery | undefined {
-  const { startDate, untilDate, rule } = changedFields(values, initial, values.groupId);
+  const { startDate, untilDate, rule, groupId } = changedFields(values, initial, values.groupId);
   const ask: SeriesImpactQuery = {};
   if (startDate) ask.firstDay = startDate;
   if (untilDate) ask.lastDay = untilDate;
+  if (groupId && groupId !== NEW_GROUP) ask.groupId = groupId;
   if (rule?.freq === 'weekly' && rule.byDay.length > 0) {
     ask.byDay = rule.byDay;
     ask.interval = rule.interval;
@@ -328,6 +370,7 @@ const SERIES_FIELDS: FieldMap<FieldName> = {
     subject: 'subject',
     location: 'location',
     groupId: 'groupId',
+    colorToken: 'seriesColor',
     rule: 'days',
     'rule.byDay': 'days',
     'rule.interval': 'interval',

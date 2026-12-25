@@ -9,7 +9,9 @@ import {
   fieldMessage,
   firstProblemField,
   impactAsk,
+  NEVER,
   NEW_GROUP,
+  NO_GROUP,
   problemsFromErrors,
   type SeriesFormValues,
   selectableGroups,
@@ -48,6 +50,7 @@ const archived: ScheduleGroup = {
 const lab: Series = {
   id: SERIES_ID,
   groupId: GROUP_ID,
+  colorToken: null,
   title: 'Digital Systems Lab',
   subject: 'Digital Systems Lab',
   location: 'Lab 5',
@@ -116,6 +119,11 @@ describe('starting values', () => {
       expect(blankValues(TODAY, [sem3], series).startDate).toBe('2027-01-04');
     });
 
+    it('leaves out one-offs: an orientation day is not when the classes start', () => {
+      const orientation: Series = { ...startingOn('2026-12-28'), rule: { freq: 'once' } };
+      expect(suggestedFirstDay(GROUP_ID, [...series, orientation], TODAY)).toBe('2027-01-04');
+    });
+
     it('counts a series starting today', () => {
       expect(suggestedFirstDay(GROUP_ID, [...series, startingOn(TODAY)], TODAY)).toBe(TODAY);
     });
@@ -170,6 +178,7 @@ describe('request bodies', () => {
     ).toEqual({
       id: SERIES_ID,
       groupId: GROUP_ID,
+      colorToken: null,
       title: 'DS',
       subject: 'Data Structures',
       location: null,
@@ -224,6 +233,67 @@ describe('request bodies', () => {
   });
 });
 
+describe('a class in no group', () => {
+  it('sends no group and its own colour, and opens the same way again', () => {
+    const values = filled({ groupId: NO_GROUP, colorToken: 'pink' });
+    const body = toCreateSeries(values, { series: SERIES_ID, group: NO_GROUP });
+    expect(body).toMatchObject({ groupId: null, colorToken: 'pink' });
+
+    const saved: Series = { ...lab, groupId: null, colorToken: 'pink' };
+    expect(valuesFromSeries(saved)).toMatchObject({ groupId: NO_GROUP, colorToken: 'pink' });
+  });
+
+  it('changes group with the colour going along', () => {
+    const inGroup = valuesFromSeries(lab);
+    expect(changedFields({ ...inGroup, groupId: NO_GROUP }, inGroup, NO_GROUP)).toEqual({
+      groupId: null,
+      colorToken: 'blue',
+    });
+    const outside = valuesFromSeries({ ...lab, groupId: null, colorToken: 'pink' });
+    expect(changedFields({ ...outside, groupId: GROUP_ID }, outside, GROUP_ID)).toEqual({
+      groupId: GROUP_ID,
+      colorToken: null,
+    });
+  });
+});
+
+describe('a one-off', () => {
+  const dentist: Series = {
+    ...lab,
+    rule: { freq: 'once' },
+    startDate: '2026-10-20',
+    untilDate: '2026-10-20',
+  };
+
+  it('needs no days, and its last day is its only day', () => {
+    const values = filled({ interval: NEVER, days: [], untilDate: '2026-12-01' });
+    const body = toCreateSeries(values, { series: SERIES_ID, group: GROUP_ID });
+    expect(body).toMatchObject({ rule: { freq: 'once' }, startDate: TODAY, untilDate: TODAY });
+    expect(checkCreateSeries(body)).toEqual({ fields: {}, other: [] });
+  });
+
+  it('gets another day with both dates', () => {
+    const initial = valuesFromSeries(dentist);
+    expect(initial).toMatchObject({ interval: NEVER, untilDate: '' });
+    expect(changedFields(initial, initial, GROUP_ID)).toEqual({});
+    const moved = { ...initial, startDate: '2026-10-22' };
+    expect(changedFields(moved, initial, GROUP_ID)).toEqual({
+      startDate: '2026-10-22',
+      untilDate: '2026-10-22',
+    });
+    expect(impactAsk(moved, initial)).toEqual({ firstDay: '2026-10-22', lastDay: '2026-10-22' });
+  });
+
+  it('opens up again when it starts repeating', () => {
+    const initial = valuesFromSeries(dentist);
+    const weekly = { ...initial, interval: 1, days: ['TU' as const] };
+    expect(changedFields(weekly, initial, GROUP_ID)).toEqual({
+      rule: { freq: 'weekly', interval: 1, byDay: ['TU'] },
+      untilDate: null,
+    });
+  });
+});
+
 describe('what the impact read is asked about an edit', () => {
   it('asks about the first day, last day and timing Save would send', () => {
     // The lab: Thursdays every 2 weeks since 16 Jul, no last day.
@@ -240,6 +310,15 @@ describe('what the impact read is asked about an edit', () => {
       byDay: ['TH'],
       interval: 1,
     });
+  });
+
+  it('asks about another group, but not about a new one or none, which end nothing', () => {
+    const initial = valuesFromSeries(lab);
+    expect(impactAsk({ ...initial, groupId: archived.id }, initial)).toEqual({
+      groupId: archived.id,
+    });
+    expect(impactAsk({ ...initial, groupId: NEW_GROUP }, initial)).toBeUndefined();
+    expect(impactAsk({ ...initial, groupId: NO_GROUP }, initial)).toBeUndefined();
   });
 
   it('asks nothing about a change that hides nothing or is not filled in', () => {

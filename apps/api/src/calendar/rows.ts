@@ -40,6 +40,7 @@ export function toSeries(row: SeriesRow): Series {
   return {
     id: row.id,
     groupId: row.groupId,
+    colorToken: row.colorToken,
     title: row.title,
     subject: row.subject,
     location: row.location,

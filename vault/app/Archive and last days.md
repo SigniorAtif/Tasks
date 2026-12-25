@@ -100,15 +100,16 @@ function showsWith({ groups, series }: Placement): (o: OccurrenceOverride) => bo
   const seriesById = new Map(series.map((s) => [s.id, s]));
   return (o) => {
     const s = seriesById.get(o.seriesId);
-    const g = s && groupById.get(s.groupId);
-    if (!s || !g) return false;
+    if (!s) return false;
+    const g = s.groupId === null ? undefined : groupById.get(s.groupId);
+    if (s.groupId !== null && !g) return false;
     return o.kind === 'extra' ? extraShows(o, g) : occursOn(s, o.originalDate, g);
   };
 }
 
 /** An extra shows up to its group's last day; its series' own dates don't hide it. */
-function extraShows(o: ExtraOverride, g: ScheduleGroup): boolean {
-  return g.untilDate === null || o.newDate <= g.untilDate;
+function extraShows(o: ExtraOverride, g: ScheduleGroup | undefined): boolean {
+  return g === undefined || g.untilDate === null || o.newDate <= g.untilDate;
 }
 ```
 
@@ -205,15 +206,15 @@ What to notice:
 - **`gcTime: 0`.** The app keeps every other query forever and saves it for offline (`gcTime: Infinity`, [[Offline reads]]). A count is different: it goes stale the moment someone cancels a class, so it's dropped as soon as nothing shows it. It's also left out of the offline copy, which keeps only the queries named in `persist.ts` (`me`, `groups`, `series`, `calendar`). Writes need a connection anyway, so offline there's nothing to warn about.
 - **`signal`** lets TanStack Query cancel the request if you type another date before the answer comes. `URLSearchParams` builds `lastDay=2026-11-20` with any escaping done for us.
 
-`useHiddenChangesNote(rowPath, lastDay, saved)` asks only when the date differs from the saved one, and turns the answer into the sentence: "1 change after 14 Nov 2026 will stop showing. A later date brings it back.", or nothing for 0. The group form calls it twice: once for the typed date, once for Archive's. The series form uses it only for Archive's day; since #13 it asks about everything typed at once ([[Series change warnings]]).
+`useHiddenChangesWarning(rowPath, lastDay, saved)` asks only when the date differs from the saved one, and turns the answer into the sentence: "1 change after 14 Nov 2026 will stop showing. A later date brings it back.", or nothing for 0. The group form calls it twice: once for the typed date, once for Archive's. The series form uses it only for Archive's day; since #13 it asks about everything typed at once ([[Series change warnings]]).
 
 *From `apps/web/src/groups/GroupForm.tsx` (shortened):*
 ```tsx
   const rowPath = group === null ? null : `${paths.groups}/${group.id}`;
   const typedLastDay = values.untilDate === '' ? null : values.untilDate;
   const archiveOn = group === null ? undefined : archiveDay({ untilDate: typedLastDay }, today);
-  const hiddenByTyped = useHiddenChangesNote(rowPath, values.untilDate, initial.untilDate);
-  const hiddenByArchive = useHiddenChangesNote(rowPath, archiveOn, initial.untilDate);
+  const hiddenByTyped = useHiddenChangesWarning(rowPath, values.untilDate, initial.untilDate);
+  const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
 // …
   /** Save, with Archive's last day. */
   async function archive(day: ISODate) {

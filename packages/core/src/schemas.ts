@@ -15,7 +15,7 @@ import { Temporal } from 'temporal-polyfill';
 import { z } from 'zod';
 import { COLOR_TOKENS, DEFAULT_COLOR_TOKEN } from './palette.ts';
 import { MAX_INTERVAL } from './recurrence/dates.ts';
-import type { Weekday } from './types.ts';
+import type { Rule, Weekday } from './types.ts';
 
 /** The widest window `GET /api/v1/calendar` answers, counting both ends (B7). */
 export const MAX_CALENDAR_DAYS = 62;
@@ -112,6 +112,7 @@ const weeklyRuleSchema = z.object({
 });
 
 export const ruleSchema = z.discriminatedUnion('freq', [
+  z.object({ freq: z.literal('once') }),
   z.object({
     freq: z.literal('daily'),
     interval: z.number().int().min(1).max(MAX_INTERVAL.daily),
@@ -162,8 +163,21 @@ const seriesDatesCheck = {
   params: { path: ['untilDate'], message: 'must be on or after startDate' },
 };
 
+/** A one-off's last day is its only day (ADR v0.3b). An open last day is fine: it gets filled in. */
+const onceDatesCheck = {
+  check: (s: { rule?: Rule; startDate?: string; untilDate?: string | null }) =>
+    s.rule?.freq !== 'once' ||
+    s.startDate === undefined ||
+    s.untilDate == null ||
+    s.untilDate === s.startDate,
+  params: { path: ['untilDate'], message: 'must be the same day for something that happens once' },
+};
+
 const seriesFields = {
-  groupId: idSchema,
+  /** `null` = in no group. */
+  groupId: idSchema.nullable(),
+  /** Used only while the series is in no group. */
+  colorToken: colorTokenSchema.nullable(),
   /** The short name on the calendar block: "DS". */
   title: text(80),
   /** The full name attendance is counted by (B8): "Data Structures". */
@@ -172,7 +186,7 @@ const seriesFields = {
   rule: ruleSchema,
   /** The first day it can happen, and the anchor for "every N weeks". */
   startDate: isoDateSchema,
-  /** The last day it can happen, inclusive. `null` = until its group ends. */
+  /** The last day it can happen, inclusive. `null` = until its group ends, if it's in one. */
   untilDate: isoDateSchema.nullable(),
   startTime: wallTimeSchema,
   /** Up to a whole day. */
@@ -182,7 +196,9 @@ const seriesFields = {
 
 /**
  * `POST /api/v1/series`. `subject` defaults to the title (B8), `location` and
- * `untilDate` to `null`. Without `tzid`, the server uses the user's profile zone.
+ * `untilDate` to `null`, or to its only day for a one-off. In no group, it gets the
+ * default colour unless it brings one. Without `tzid`, the server uses the user's
+ * profile zone.
  */
 export const createSeriesSchema = z
   .object({
@@ -192,9 +208,16 @@ export const createSeriesSchema = z
     location: seriesFields.location.default(null),
     untilDate: seriesFields.untilDate.default(null),
     tzid: seriesFields.tzid.optional(),
+    colorToken: seriesFields.colorToken.default(null),
   })
   .refine(seriesDatesCheck.check, seriesDatesCheck.params)
-  .transform(({ subject, ...rest }) => ({ ...rest, subject: subject ?? rest.title }));
+  .refine(onceDatesCheck.check, onceDatesCheck.params)
+  .transform(({ subject, colorToken, untilDate, ...rest }) => ({
+    ...rest,
+    subject: subject ?? rest.title,
+    colorToken: colorToken ?? (rest.groupId === null ? DEFAULT_COLOR_TOKEN : null),
+    untilDate: rest.rule.freq === 'once' ? rest.startDate : untilDate,
+  }));
 
 /**
  * `PATCH /api/v1/series/:id`: only the fields being changed, applied to every
@@ -204,7 +227,8 @@ export const createSeriesSchema = z
 export const updateSeriesSchema = z
   .object(seriesFields)
   .partial()
-  .refine(seriesDatesCheck.check, seriesDatesCheck.params);
+  .refine(seriesDatesCheck.check, seriesDatesCheck.params)
+  .refine(onceDatesCheck.check, onceDatesCheck.params);
 
 // ---------------------------------------------------------------------------
 // The calendar
@@ -243,11 +267,13 @@ export const impactQuerySchema = z.object({ lastDay: isoDateSchema.optional() })
  * `GET /api/v1/series/:id/impact`: a series can also be asked about a new first day
  * (`?firstDay=2026-10-01`), since moving it later hides what came before, and a new
  * weekly timing (`?byDay=MO,FR&interval=2`, always the two together), which hides
- * what was on the days it no longer produces.
+ * what was on the days it no longer produces. A new group (`?groupId=`) hides what
+ * comes after that group's last day.
  */
 export const seriesImpactQuerySchema = impactQuerySchema
   .extend({
     firstDay: isoDateSchema.optional(),
+    groupId: idSchema.optional(),
     byDay: z
       .string()
       .transform((days) => days.split(','))

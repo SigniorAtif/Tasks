@@ -157,7 +157,8 @@ Then it sorts by real start time, with the key as a tie-breaker, so the order is
 - **Status:**
   - override says `cancelled` → cancelled, with the user's reason, origin `user`;
   - override says `scheduled` → scheduled, whatever else is true;
-  - otherwise, if the group observes holidays, there's a day exception on the *original* date, and the user hasn't placed this occurrence (no new date or time) → cancelled with the exception's effect, origin `holiday`, and its label.
+  - otherwise, if a day off covers the *original* date and the user hasn't placed this occurrence (no new date or time) → cancelled with the exception's effect, origin `holiday`, and its label.
+  - which days off count depends on the kind (`dayOffFor`): a holiday only reaches groups that observe holidays, and "I'm away" reaches everything, a series in no group included. With both on one day the holiday wins, because nobody can skip a class that wasn't held ([[One-offs and no group]]).
 - **Carry-through:** `confirmedAt` and `note` are copied from the override as they are. A note never counts as "placed" and never touches the status, so a note-only override still lets a holiday cancel the class (test "a note alone still lets the holiday apply"; property "notes are inert").
 - **Zone** (`withTimes`): date + time + zone → `ZonedDateTime` with the `'compatible'` rule, `end = start + duration` in real minutes, and `dstShifted` if the clock time had to move. See [[Time zones and daylight saving]].
 
@@ -180,7 +181,7 @@ Then it sorts by real start time, with the key as a tie-breaker, so the order is
     // Layer 2: a day exception, unless the user already decided about this occurrence:
     // an explicit "it's on" (status 'scheduled') or a placement on a new date or time.
     const placed = newDate !== null || newStartTime !== null;
-    const exception = g.observesHolidays && !placed ? days.get(original.toString()) : undefined;
+    const exception = placed ? undefined : dayOffFor(g, days, original.toString());
     if (exception) {
       status = 'cancelled';
       cancelReason = exception.effect;
@@ -258,7 +259,7 @@ The decision points, in order:
 *From `packages/core/src/recurrence/split.ts` (shortened):*
 ```ts
   if (compare(split, Temporal.PlainDate.from(series.startDate)) <= 0) {
-    const updated = { ...series, ...changes };
+    const updated = endsWhenItHappens({ ...series, ...changes });
     const orphaned = own.filter((o) => !occursOn(updated, o.originalDate));
     return { kind: 'in_place', series: updated, orphaned: orphaned.map((o) => o.id) };
   }

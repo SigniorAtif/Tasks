@@ -23,7 +23,13 @@ describe('hiddenChangesWarning', () => {
 
 describe('seriesChangeWarnings', () => {
   it('words each warning for what was asked, by what it hides', () => {
-    const impact = { changesAfter: 2, changesBefore: 1, changesOffTiming: 3, hasHistory: true };
+    const impact = {
+      changesAfter: 2,
+      changesBefore: 1,
+      changesOffTiming: 3,
+      changesAfterGroup: 0,
+      hasHistory: true,
+    };
     expect(
       seriesChangeWarnings(impact, {
         firstDay: '2026-10-01',
@@ -40,17 +46,53 @@ describe('seriesChangeWarnings', () => {
   });
 
   it('says nothing about what hides nothing, or what was not asked', () => {
-    const impact = { changesAfter: 3, changesBefore: 0, changesOffTiming: 0, hasHistory: true };
+    const impact = {
+      changesAfter: 3,
+      changesBefore: 0,
+      changesOffTiming: 0,
+      changesAfterGroup: 0,
+      hasHistory: true,
+    };
     expect(seriesChangeWarnings(impact, { firstDay: '2026-10-01' })).toEqual({});
   });
 
   it('warns under First day when a new first day alone moves the class off a change', () => {
     // Every 2 weeks counts from the first day's week: a week later, the class meets the other weeks.
-    const impact = { changesAfter: 0, changesBefore: 1, changesOffTiming: 2, hasHistory: true };
+    const impact = {
+      changesAfter: 0,
+      changesBefore: 1,
+      changesOffTiming: 2,
+      changesAfterGroup: 0,
+      hasHistory: true,
+    };
     expect(seriesChangeWarnings(impact, { firstDay: '2026-07-20' })).toEqual({
       firstDay:
         '1 change before 20 Jul 2026 will stop showing. An earlier date brings it back. ' +
         '2 changes in weeks the class no longer meets will stop showing. The old first day brings them back.',
+    });
+  });
+});
+
+describe('seriesChangeWarnings, for a new group and a one-off', () => {
+  const impact = {
+    changesAfter: 2,
+    changesBefore: 1,
+    changesOffTiming: 0,
+    changesAfterGroup: 1,
+    hasHistory: true,
+  };
+
+  it('warns under Group about what comes after its last day', () => {
+    expect(seriesChangeWarnings(impact, { groupId: 'g' })).toEqual({
+      group:
+        "1 change after this group's last day will stop showing. The old group brings it back.",
+    });
+  });
+
+  it('puts everything a one-off hides in one sentence: no later date brings it back', () => {
+    const ask = { firstDay: '2026-10-20', lastDay: '2026-10-20' };
+    expect(seriesChangeWarnings(impact, ask, true)).toEqual({
+      firstDay: '3 changes on other days will stop showing. Undoing this edit brings them back.',
     });
   });
 });

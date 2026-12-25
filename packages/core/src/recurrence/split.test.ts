@@ -174,4 +174,19 @@ describe('splitSeries', () => {
       }),
     ).toThrow(RangeError);
   });
+
+  it('a series that changes to happening once ends on that one day', () => {
+    const plan = splitSeries({
+      series: series({ rule: MWF }),
+      at: '2026-10-20',
+      changes: { rule: { freq: 'once' } },
+      overrides: [],
+      newId: 'n',
+    });
+    expect(plan).toMatchObject({
+      kind: 'split',
+      old: { untilDate: '2026-10-19' },
+      next: { startDate: '2026-10-20', untilDate: '2026-10-20' },
+    });
+  });
 });

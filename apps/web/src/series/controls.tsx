@@ -22,7 +22,7 @@ export function DayToggles({
   days: readonly Weekday[];
   onChange: (days: Weekday[]) => void;
   error?: string | undefined;
-  /** A note drawn elsewhere that is about these days too, such as the timing warning. */
+  /** The id of a message drawn elsewhere that is about these days too, such as the timing warning. */
   describedById?: string | undefined;
   disabled?: boolean;
   /** The Monday button, so the form can move the focus here when no day is picked. */

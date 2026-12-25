@@ -18,7 +18,7 @@ import { groupColor } from '../calendar/model/palette.ts';
 import type { ErrorText } from '../lib/api.ts';
 import { nameMatches } from '../lib/name-match.ts';
 import { quip } from '../lib/quips.ts';
-import { BACK, type BackTo } from './ScreenFrame.tsx';
+import { type BackTo, backTarget } from './ScreenFrame.tsx';
 
 /** The look of every text, date, time, number and select input. 16px text: iOS zooms in on less. */
 export const inputClass =
@@ -230,7 +230,7 @@ export function SaveRow({
           {saving ? 'Saving…' : 'Save'}
         </button>
         <Link
-          to={BACK[cancelTo].to}
+          {...backTarget(cancelTo)}
           className="rounded-lg px-4 py-3 font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800"
         >
           Cancel

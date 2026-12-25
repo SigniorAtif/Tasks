@@ -128,9 +128,36 @@ describe('series', () => {
     durationMin: 120,
   };
 
+  it('takes a series in no group, with a colour of its own or the default one', () => {
+    const dog = { ...lab, groupId: null };
+    expect(createSeriesSchema.parse(dog)).toMatchObject({ groupId: null, colorToken: 'blue' });
+    expect(createSeriesSchema.parse({ ...dog, colorToken: 'teal' })).toMatchObject({
+      colorToken: 'teal',
+    });
+    expect(updateSeriesSchema.parse({ groupId: null, colorToken: 'teal' })).toEqual({
+      groupId: null,
+      colorToken: 'teal',
+    });
+  });
+
+  it("makes a one-off's last day its only day, and refuses any other", () => {
+    const dentist = { ...lab, rule: { freq: 'once' } };
+    expect(createSeriesSchema.parse(dentist)).toMatchObject({ untilDate: '2026-07-16' });
+    const longer = { ...dentist, untilDate: '2026-07-17' };
+    expect(failedPaths(createSeriesSchema, longer)).toEqual(['untilDate']);
+    expect(
+      failedPaths(updateSeriesSchema, {
+        rule: { freq: 'once' },
+        startDate: '2026-07-16',
+        untilDate: '2026-07-17',
+      }),
+    ).toEqual(['untilDate']);
+  });
+
   it('defaults the subject to the title, and leaves the zone to the server', () => {
     expect(createSeriesSchema.parse(lab)).toEqual({
       ...lab,
+      colorToken: null,
       subject: 'Lab',
       location: null,
       untilDate: null,

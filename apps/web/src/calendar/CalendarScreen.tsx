@@ -65,6 +65,9 @@ const CALENDAR_STALE_MS = 60_000;
 /** One shared empty list, so "no data yet" doesn't make the grid redo its layout on every render. */
 const NO_OCCURRENCES: Occurrence[] = [];
 
+/** A class in no group never counts attendance (ADR v0.3b), so its cancel is "Not today". */
+const NO_GROUP_SETTINGS = { attendance: false };
+
 const weekWindow = (monday: ISODate): DateWindow => ({ from: monday, to: addDays(monday, 6) });
 
 export function CalendarScreen({
@@ -296,7 +299,11 @@ export function CalendarScreen({
         <OccurrenceSheet
           occurrence={opened}
           waiting={shown.waitingKeys.has(opened.key)}
-          group={groups.data?.groups.find((group) => group.id === opened.groupId)}
+          group={
+            opened.groupId === null
+              ? NO_GROUP_SETTINGS
+              : groups.data?.groups.find((group) => group.id === opened.groupId)
+          }
           zone={zone}
           today={quipDay}
           onClose={() => setOpened(null)}

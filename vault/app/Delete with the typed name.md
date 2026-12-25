@@ -57,7 +57,7 @@ It is `true` when deleting would lose anything. Two things count, either one is 
 
 *From `apps/api/src/calendar/impact.ts`:*
 ```ts
-function metBefore(series: Series, group: ScheduleGroup, today: ISODate): boolean {
+function metBefore(series: Series, group: ScheduleGroup | undefined, today: ISODate): boolean {
   const yesterday = dayBefore(today);
   if (series.startDate > yesterday) return false;
   return expandDates(series, { from: series.startDate, to: yesterday }, group).length > 0;

@@ -39,7 +39,7 @@ export const groupsQuery = queryOptions({
   queryFn: ({ signal }) => apiGet<GroupList>(paths.groups, { signal }),
 });
 
-/** Every series in every group, for editing them. */
+/** Every series, in every group and in none, for listing and editing them. */
 export const seriesListQuery = queryOptions({
   queryKey: ['series'],
   queryFn: ({ signal }) => apiGet<SeriesList>(paths.series, { signal }),

@@ -67,7 +67,7 @@ export function OccurrenceBlock({
         '--col': block.col,
         '--cols': block.cols,
         '--span': block.span,
-        '--c': groupColor(group?.colorToken),
+        '--c': groupColor(group?.colorToken ?? occ.colorToken),
       })}
       // The visible words can be a short code ("DS"); the label says it all.
       aria-label={description}

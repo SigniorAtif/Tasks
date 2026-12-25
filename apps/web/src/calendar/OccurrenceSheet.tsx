@@ -29,7 +29,7 @@ export function OccurrenceSheet({
   occurrence: Occurrence;
   /** A change to it hasn't reached the server yet. */
   waiting: boolean;
-  /** Its group. Until the groups have loaded, the sheet offers no actions. */
+  /** Its group's settings, or those of no group. Until the groups have loaded, there are no actions. */
   group: Pick<ScheduleGroup, 'attendance'> | undefined;
   zone: IanaZone;
   /** The user's day (`todayFor`): which lines Prof and Me carry. */

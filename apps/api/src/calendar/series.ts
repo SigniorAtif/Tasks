@@ -4,7 +4,8 @@
 //
 // `group_id` is checked by Postgres, not here: the composite foreign key
 // `(user_id, group_id)` only accepts a group of the same user, and a refusal
-// comes out of `guardedWrite` as a 422 on `groupId`.
+// comes out of `guardedWrite` as a 422 on `groupId`. A series can also be in no
+// group (`null`), and then carries its own colour.
 
 import type { createSeriesSchema, Series, updateSeriesSchema } from '@tasks/core';
 import { and, asc, eq } from 'drizzle-orm';
@@ -25,7 +26,7 @@ export type SeriesChanges = z.output<typeof updateSeriesSchema>;
 const mine = (scope: UserScope, id: string) =>
   and(eq(series.userId, scope.userId), eq(series.id, id));
 
-/** Every series in every group, by title. */
+/** Every series, in every group and in none, by title. */
 export async function listSeries(scope: UserScope): Promise<Series[]> {
   const rows = await scope.tx
     .select()

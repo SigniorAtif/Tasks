@@ -26,7 +26,7 @@ import { extraKey, occurrenceKey } from './keys.ts';
 type PlainDate = Temporal.PlainDate;
 
 export interface ExpandInput {
-  /** Every group that owns one of `series`. Archived groups too: their past still renders. */
+  /** Every group that holds one of `series`. Archived groups too: their past still renders. */
   groups: readonly ScheduleGroup[];
   series: readonly Series[];
   /**
@@ -51,13 +51,15 @@ export function expand(input: ExpandInput): Occurrence[] {
 
   for (const s of input.series) assertZoneName(s.tzid);
   const groups = new Map(input.groups.map((g) => [g.id, g]));
-  const groupOf = (s: Series): ScheduleGroup => {
+  // `undefined` for a series in no group: nothing but its own dates bounds it.
+  const groupOf = (s: Series): ScheduleGroup | undefined => {
+    if (s.groupId === null) return undefined;
     const g = groups.get(s.groupId);
     if (!g) throw new Error(`Series ${s.id} belongs to group ${s.groupId}, which wasn't passed in`);
     return g;
   };
   const seriesById = new Map(input.series.map((s) => [s.id, s]));
-  const days = dayExceptionsByDate(input.dayExceptions);
+  const days = daysOffByDate(input.dayExceptions);
 
   const modified = new Map<OccurrenceKey, ModifiedOverride>();
   for (const o of input.overrides) {
@@ -109,10 +111,11 @@ export function expand(input: ExpandInput): Occurrence[] {
   return out.map((r) => r.occurrence);
 }
 
-/** What `occurrenceOn` needs: one series, its group, and what was said about the date. */
+/** What `occurrenceOn` needs: one series, its group if it has one, and what was said about the date. */
 export interface OccurrenceInput {
   series: Series;
-  group: ScheduleGroup;
+  /** `undefined` for a series in no group. */
+  group: ScheduleGroup | undefined;
   /** The override on this series and date, if there is one. */
   override: ModifiedOverride | undefined;
   dayExceptions: readonly DayException[];
@@ -131,8 +134,7 @@ export function occurrenceOn(
   assertZoneName(s.tzid);
   const original = Temporal.PlainDate.from(originalDate);
   if (!occursOn(s, original, g)) return undefined;
-  return resolve(s, g, original, input.override, dayExceptionsByDate(input.dayExceptions))
-    .occurrence;
+  return resolve(s, g, original, input.override, daysOffByDate(input.dayExceptions)).occurrence;
 }
 
 /**
@@ -185,15 +187,16 @@ function showsWith({ groups, series }: Placement): (o: OccurrenceOverride) => bo
   const seriesById = new Map(series.map((s) => [s.id, s]));
   return (o) => {
     const s = seriesById.get(o.seriesId);
-    const g = s && groupById.get(s.groupId);
-    if (!s || !g) return false;
+    if (!s) return false;
+    const g = s.groupId === null ? undefined : groupById.get(s.groupId);
+    if (s.groupId !== null && !g) return false;
     return o.kind === 'extra' ? extraShows(o, g) : occursOn(s, o.originalDate, g);
   };
 }
 
 /** An extra shows up to its group's last day; its series' own dates don't hide it. */
-function extraShows(o: ExtraOverride, g: ScheduleGroup): boolean {
-  return g.untilDate === null || o.newDate <= g.untilDate;
+function extraShows(o: ExtraOverride, g: ScheduleGroup | undefined): boolean {
+  return g === undefined || g.untilDate === null || o.newDate <= g.untilDate;
 }
 
 /** An occurrence plus its start in nanoseconds since 1970, for sorting. */
@@ -213,25 +216,40 @@ function assertZoneName(tzid: string): void {
   }
 }
 
-/** One exception per day. If two exist for the same day, "not held" beats "skipped". */
-function dayExceptionsByDate(rows: readonly DayException[]): Map<string, DayException> {
-  const byDay = new Map<string, DayException>();
+/** The days off, by day: at most one holiday and one "I'm away" each (the first of its kind). */
+type DaysOff = Map<ISODate, Partial<Record<CancelReason, DayException>>>;
+
+function daysOffByDate(rows: readonly DayException[]): DaysOff {
+  const byDay: DaysOff = new Map();
   for (const row of rows) {
-    const existing = byDay.get(row.day);
-    if (!existing || (existing.effect === 'skipped' && row.effect === 'not_held')) {
-      byDay.set(row.day, row);
-    }
+    const day = byDay.get(row.day) ?? {};
+    day[row.effect] ??= row;
+    byDay.set(row.day, day);
   }
   return byDay;
+}
+
+/**
+ * The day off that cancels this group's occurrences on `date`. A holiday cancels only
+ * groups that observe holidays, never a series in no group; "I'm away" cancels them all.
+ * With both on one day, the holiday wins: nobody can skip a class that wasn't held.
+ */
+function dayOffFor(
+  g: ScheduleGroup | undefined,
+  days: DaysOff,
+  date: ISODate,
+): DayException | undefined {
+  const day = days.get(date);
+  return (g?.observesHolidays ? day?.not_held : undefined) ?? day?.skipped;
 }
 
 /** Applies the layers to one generated date. */
 function resolve(
   s: Series,
-  g: ScheduleGroup,
+  g: ScheduleGroup | undefined,
   original: PlainDate,
   ov: ModifiedOverride | undefined,
-  days: Map<string, DayException>,
+  days: DaysOff,
 ): Resolved {
   const newDate = ov?.newDate ?? null;
   const newStartTime = ov?.newStartTime ?? null;
@@ -253,7 +271,7 @@ function resolve(
     // Layer 2: a day exception, unless the user already decided about this occurrence:
     // an explicit "it's on" (status 'scheduled') or a placement on a new date or time.
     const placed = newDate !== null || newStartTime !== null;
-    const exception = g.observesHolidays && !placed ? days.get(original.toString()) : undefined;
+    const exception = placed ? undefined : dayOffFor(g, days, original.toString());
     if (exception) {
       status = 'cancelled';
       cancelReason = exception.effect;
@@ -267,6 +285,7 @@ function resolve(
       key: occurrenceKey(s.id, original.toString()),
       seriesId: s.id,
       groupId: s.groupId,
+      colorToken: ownColor(s),
       title: s.title,
       subject: s.subject,
       location: s.location,
@@ -287,6 +306,9 @@ function resolve(
   );
 }
 
+/** The series' own colour, or `null` in a group: the group's is used there. */
+const ownColor = (s: Series) => (s.groupId === null ? s.colorToken : null);
+
 /** An extra is exactly what the user placed. Day exceptions don't touch it. */
 function resolveExtra(s: Series, ov: ExtraOverride): Resolved {
   const cancelled = ov.status === 'cancelled';
@@ -295,6 +317,7 @@ function resolveExtra(s: Series, ov: ExtraOverride): Resolved {
       key: extraKey(ov.id),
       seriesId: s.id,
       groupId: s.groupId,
+      colorToken: ownColor(s),
       title: s.title,
       subject: s.subject,
       location: s.location,

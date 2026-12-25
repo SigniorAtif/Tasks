@@ -5,7 +5,7 @@
 
 import { type ISODate, type Occurrence, occurrenceOn, occursOn } from '@tasks/core';
 import type { UserScope } from '../db/user-scope.ts';
-import { findGroup } from './groups.ts';
+import { groupOfSeries } from './groups.ts';
 import { type OccurrenceChanges, setCancellation } from './overrides.ts';
 import { findSeries } from './series.ts';
 
@@ -22,9 +22,8 @@ export async function changeOccurrence(
 ): Promise<Occurrence | undefined> {
   const series = await findSeries(scope, seriesId);
   if (!series) return undefined;
-  // Always found: the composite foreign key ties a series to a group of the same user.
-  const group = await findGroup(scope, series.groupId);
-  if (!group || !occursOn(series, originalDate, group)) return undefined;
+  const group = await groupOfSeries(scope, series);
+  if (!occursOn(series, originalDate, group)) return undefined;
 
   const override = await setCancellation(scope, seriesId, originalDate, change);
   // Holidays and days off (`day_exception`) arrive in v0.3b, as in the calendar route.

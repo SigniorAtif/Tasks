@@ -22,6 +22,7 @@ describe('plain expansion', () => {
       key: 's:2026-10-05',
       seriesId: 's',
       groupId: 'g',
+      colorToken: null,
       title: 'DBMS',
       subject: 'DBMS',
       location: null,
@@ -378,6 +379,37 @@ describe('day exceptions (holidays and days off)', () => {
     });
   });
 
+  it('"I\'m away" cancels every group, and a series in no group; a holiday leaves those two alone', () => {
+    const dog = series({
+      id: 'dog',
+      groupId: null,
+      colorToken: 'teal',
+      rule: { freq: 'daily', interval: 1 },
+    });
+    const away = dayOff('2026-10-22', 'skipped', 'Away');
+    const occs = runWeek({ series: [tueThu, run2, dog], dayExceptions: [dussehra, away] });
+    const on = (id: string, day: string) => byKey(occs, `${id}:${day}`)?.cancelReason ?? null;
+    expect([on('s', '2026-10-20'), on(run2.id, '2026-10-20'), on('dog', '2026-10-20')]).toEqual([
+      'not_held',
+      null,
+      null,
+    ]);
+    expect([on('s', '2026-10-22'), on(run2.id, '2026-10-22'), on('dog', '2026-10-22')]).toEqual([
+      'skipped',
+      'skipped',
+      'skipped',
+    ]);
+  });
+
+  it('on a day with both, a group that ignores holidays is still skipped', () => {
+    const away = dayOff('2026-10-20', 'skipped', 'Away');
+    const occs = runWeek({ dayExceptions: [dussehra, away] });
+    expect(byKey(occs, `${run2.id}:2026-10-20`)).toMatchObject({
+      cancelReason: 'skipped',
+      holidayLabel: 'Away',
+    });
+  });
+
   it('when a day has both, "not held" wins, whatever the order', () => {
     const away = dayOff('2026-10-20', 'skipped', 'Away');
     for (const dayExceptions of [
@@ -539,5 +571,43 @@ describe('findOrphans', () => {
 
   it("ignores the group's last day: an override after it is dormant, not orphaned", () => {
     expect(findOrphans([dbms], [cancel('s', '2027-03-01', 'skipped')])).toEqual([]);
+  });
+});
+
+describe('one-offs and series in no group', () => {
+  const dentist = series({
+    id: 'd',
+    groupId: null,
+    colorToken: 'red',
+    title: 'Dentist',
+    rule: { freq: 'once' },
+    startDate: '2026-10-13',
+    untilDate: '2026-10-13',
+  });
+
+  it('a one-off happens on its day and never again', () => {
+    const at = (from: string, to: string) =>
+      keys(run({ groups: [], series: [dentist], window: { from, to } }));
+    expect(at('2026-10-01', '2026-12-31')).toEqual(['d:2026-10-13']);
+    expect(at('2026-10-14', '2026-12-31')).toEqual([]);
+    expect(at('2026-10-01', '2026-10-12')).toEqual([]);
+  });
+
+  it('carries its own colour; in a group, the colour is left to the group', () => {
+    const window = { from: '2026-10-13', to: '2026-10-13' };
+    expect(run({ groups: [], series: [dentist], window })[0]).toMatchObject({
+      groupId: null,
+      colorToken: 'red',
+    });
+    const filed = { ...dentist, groupId: 'g' };
+    expect(run({ series: [filed], window })[0]).toMatchObject({ groupId: 'g', colorToken: null });
+  });
+
+  it('only its own dates hide what was said about it', () => {
+    const noted = modified('d', '2026-10-13', { note: 'Ask about the wisdom tooth' });
+    const current = { groups: [], series: [dentist] };
+    const moved = { ...dentist, startDate: '2026-10-14', untilDate: '2026-10-14' };
+    expect(stopShowing([noted], current, current)).toEqual([]);
+    expect(stopShowing([noted], current, { groups: [], series: [moved] })).toEqual([noted]);
   });
 });

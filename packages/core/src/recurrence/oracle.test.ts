@@ -16,6 +16,7 @@ const WEEKDAYS: Weekday[] = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 const basic = (d: Temporal.PlainDate) => d.toString().replaceAll('-', '');
 
 function oracleDates(rule: Rule, start: Temporal.PlainDate, until: Temporal.PlainDate): string[] {
+  if (rule.freq === 'once') return [start.toString()]; // an event with no RRULE
   const parts = [`FREQ=${rule.freq.toUpperCase()}`, `INTERVAL=${rule.interval}`, 'WKST=MO'];
   if (rule.freq === 'weekly') parts.push(`BYDAY=${[...new Set(rule.byDay)].join(',')}`);
   parts.push(`UNTIL=${basic(until)}T100000Z`);

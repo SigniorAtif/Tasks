@@ -112,7 +112,8 @@ describe('timetableToRows', () => {
   it('makes rows the API create schemas accept unchanged', () => {
     const rows = timetableToRows(timetableFileSchema.parse(sample), counter());
     for (const group of rows.groups) expect(createGroupSchema.parse(group)).toEqual(group);
-    for (const series of rows.series) expect(createSeriesSchema.parse(series)).toEqual(series);
+    for (const series of rows.series)
+      expect(createSeriesSchema.parse(series)).toEqual({ ...series, colorToken: null });
   });
 });
 
@@ -225,13 +226,13 @@ function slots(
       // A daily rule every 1 day is the same as weekly on all seven days.
       const days = s.rule.freq === 'weekly' ? s.rule.byDay : ALL_DAYS;
       return days.map((day) => ({
-        group: nameOf.get(s.groupId) ?? '?',
+        group: nameOf.get(s.groupId ?? '') ?? '?',
         title: s.title,
         location: s.location,
         day,
         startTime: s.startTime,
         durationMin: s.durationMin,
-        interval: s.rule.interval,
+        interval: s.rule.freq === 'once' ? 0 : s.rule.interval,
         startDate: s.startDate,
         untilDate: untilOf(index),
       }));
@@ -259,9 +260,11 @@ describe('the sample timetable file', () => {
   });
 
   it("lists every slot of the fixture's eight series: titles, days, times, rhythm, dates", () => {
-    expect(fixture.series.every((s) => s.rule.freq === 'weekly' || s.rule.interval === 1)).toBe(
-      true,
-    );
+    expect(
+      fixture.series.every(
+        ({ rule }) => rule.freq === 'weekly' || (rule.freq === 'daily' && rule.interval === 1),
+      ),
+    ).toBe(true);
     expect(slots(groups, series, (i) => series[i]?.untilDate ?? null)).toEqual(
       slots(fixture.groups, fixture.series, (i) => fixture.series[i]?.untilDate ?? null),
     );

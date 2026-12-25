@@ -31,6 +31,10 @@ export type SplitPlan =
   /** End the old series the day before `at` and start `next`. Move `rekeyed` overrides to it. */
   | { kind: 'split'; old: Series; next: Series; rekeyed: string[]; orphaned: string[] };
 
+/** A one-off's last day is its only day (ADR v0.3b); any other series keeps its own. */
+const endsWhenItHappens = (s: Series): Series =>
+  s.rule.freq === 'once' ? { ...s, untilDate: s.startDate } : s;
+
 /**
  * Plans a split. Pure: it returns the writes instead of doing them.
  * `orphaned` lists overrides whose date the series will no longer generate; the UI asks
@@ -46,7 +50,7 @@ export function splitSeries({ series, at, changes, overrides, newId }: SplitInpu
     own.filter((o) => compare(Temporal.PlainDate.from(o.originalDate), d) >= 0);
 
   if (compare(split, Temporal.PlainDate.from(series.startDate)) <= 0) {
-    const updated = { ...series, ...changes };
+    const updated = endsWhenItHappens({ ...series, ...changes });
     const orphaned = own.filter((o) => !occursOn(updated, o.originalDate));
     return { kind: 'in_place', series: updated, orphaned: orphaned.map((o) => o.id) };
   }
@@ -72,13 +76,13 @@ export function splitSeries({ series, at, changes, overrides, newId }: SplitInpu
     return { kind: 'end_only', series: old, orphaned: ownFrom(split).map((o) => o.id) };
   }
 
-  const next: Series = {
+  const next = endsWhenItHappens({
     ...series,
     ...changes,
     id: newId,
     startDate: nextStart.toString(),
     previousSeriesId: series.id,
-  };
+  });
   const rekeyed: string[] = [];
   const orphaned: string[] = [];
   for (const o of ownFrom(split)) {

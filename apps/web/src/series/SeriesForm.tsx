@@ -20,6 +20,7 @@ import {
   SaveRow,
   warningId,
 } from '../components/form-controls.tsx';
+import { type BackTo, backTarget } from '../components/ScreenFrame.tsx';
 import { ApiError, describeSaveError } from '../lib/api.ts';
 import { hasProblems, mergeProblems, NO_PROBLEMS } from '../lib/form-problems.ts';
 import { useHasHistory, useHiddenChangesWarning, useSeriesChangeWarnings } from '../lib/impact.ts';
@@ -43,7 +44,9 @@ import {
   firstProblemField,
   impactAsk,
   LABELS,
+  NEVER,
   NEW_GROUP,
+  NO_GROUP,
   problemsFromErrors,
   type SeriesFormValues,
   selectableGroups,
@@ -59,7 +62,8 @@ const HINTS = {
   subject: 'Attendance is counted by subject. Leave it empty to use the title.',
   location: 'Optional. A room, like C-301.',
   groupName: 'Like “Classes · Sem 3”.',
-  untilDate: 'Optional. Empty means until the group ends.',
+  untilDate: 'Optional. Empty means it goes on until its group ends, if it has one.',
+  noGroup: 'It has its own colour, never counts attendance, and holidays leave it alone.',
 };
 
 /** The banner's title when the class was deleted elsewhere (a 404). */
@@ -83,6 +87,7 @@ export function SeriesForm({
   groups,
   seriesList = [],
   today,
+  back = 'calendar',
 }: {
   series: Series | null;
   groups: readonly ScheduleGroup[];
@@ -90,6 +95,8 @@ export function SeriesForm({
   seriesList?: readonly Series[];
   /** The user's day (`todayFor`): the default first day, what counts as archived, the day Archive ends before. */
   today: ISODate;
+  /** Where Save, Delete and Cancel go: the screen the form was opened from. */
+  back?: BackTo;
 }) {
   const router = useRouter();
   // Writes are online-only in v0.2 (D-048): Save and Delete are off while the
@@ -115,13 +122,14 @@ export function SeriesForm({
   const busy = saving || deleteSeries.isPending;
   const [archiving, setArchiving] = useState(false);
 
+  const once = values.interval === NEVER;
   // Archive takes the earlier of the last day as typed, the group's and
   // yesterday (none for a class that starts today or later). What Archive, or
   // the first day, last day and timing as typed, would hide is said before saving.
   const rowPath = series === null ? null : `${paths.series}/${series.id}`;
   const typed = {
     startDate: values.startDate,
-    untilDate: values.untilDate === '' ? null : values.untilDate,
+    untilDate: (once ? values.startDate : values.untilDate) || null,
   };
   const archiveOn =
     series === null
@@ -131,11 +139,11 @@ export function SeriesForm({
           today,
           groups.find((g) => g.id === values.groupId),
         );
-  const warnings = useSeriesChangeWarnings(rowPath, impactAsk(values, initial));
+  const warnings = useSeriesChangeWarnings(rowPath, impactAsk(values, initial), once);
   const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
   const hasHistory = useHasHistory(rowPath);
 
-  const choices = selectableGroups(groups, today, series?.groupId);
+  const choices = selectableGroups(groups, today, series?.groupId ?? undefined);
   const makingGroup = values.groupId === NEW_GROUP;
   const errors = problems.fields;
 
@@ -144,7 +152,7 @@ export function SeriesForm({
     value: SeriesFormValues[K],
   ) {
     setValues((v) => ({ ...v, [key]: value }));
-    clearProblem(key);
+    clearProblem(key === 'colorToken' ? 'seriesColor' : key);
   }
   function setNewGroup(change: Partial<SeriesFormValues['newGroup']>) {
     setValues((v) => ({ ...v, newGroup: { ...v.newGroup, ...change } }));
@@ -181,7 +189,7 @@ export function SeriesForm({
     setArchiving(false);
   }
 
-  /** Checks and sends `next`, then goes back to the calendar. */
+  /** Checks and sends `next`, then goes to `back`. */
   async function submit(next: SeriesFormValues) {
     if (busy || !online) return;
     reset();
@@ -226,7 +234,7 @@ export function SeriesForm({
       return showFailure(error);
     }
     // The calendar refetches by itself: the save invalidated it.
-    await router.navigate({ to: '/' });
+    await router.navigate(backTarget(back));
   }
 
   async function remove() {
@@ -237,7 +245,7 @@ export function SeriesForm({
     } catch (error) {
       return showFailure(error);
     }
-    await router.navigate({ to: '/' });
+    await router.navigate(backTarget(back));
   }
 
   return (
@@ -291,24 +299,44 @@ export function SeriesForm({
         />
       </Field>
 
-      {choices.length > 0 && (
-        <Field id="series-group" label={LABELS.groupId} error={errors.groupId}>
-          <select
-            id="series-group"
-            ref={register('groupId')}
-            value={values.groupId}
-            onChange={(e) => chooseGroup(e.target.value)}
-            className={inputClass}
-            {...describedBy('series-group', { error: errors.groupId })}
-          >
-            {choices.map((group) => (
-              <option key={group.id} value={group.id}>
-                {isArchived(group, today) ? `${group.name} (archived)` : group.name}
-              </option>
-            ))}
-            <option value={NEW_GROUP}>New group…</option>
-          </select>
-        </Field>
+      <Field
+        id="series-group"
+        label={LABELS.groupId}
+        hint={values.groupId === NO_GROUP ? HINTS.noGroup : undefined}
+        error={errors.groupId}
+        warning={warnings.group ?? ''}
+      >
+        <select
+          id="series-group"
+          ref={register('groupId')}
+          value={values.groupId}
+          onChange={(e) => chooseGroup(e.target.value)}
+          className={inputClass}
+          {...describedBy('series-group', {
+            hint: values.groupId === NO_GROUP ? HINTS.noGroup : undefined,
+            error: errors.groupId,
+            warning: warnings.group,
+          })}
+        >
+          {choices.map((group) => (
+            <option key={group.id} value={group.id}>
+              {isArchived(group, today) ? `${group.name} (archived)` : group.name}
+            </option>
+          ))}
+          <option value={NO_GROUP}>No group</option>
+          <option value={NEW_GROUP}>New group…</option>
+        </select>
+      </Field>
+
+      {values.groupId === NO_GROUP && (
+        <ColorSwatches
+          id="series-color"
+          label={LABELS.seriesColor}
+          value={values.colorToken}
+          onChange={(colorToken) => set('colorToken', colorToken)}
+          error={errors.seriesColor}
+          checkedRef={register('seriesColor')}
+        />
       )}
 
       {makingGroup && (
@@ -316,8 +344,8 @@ export function SeriesForm({
           <legend className="px-1 text-sm font-semibold">New group</legend>
           {choices.length === 0 && (
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Every class belongs to a group, such as a semester. Make your first one here; it's
-              saved together with the class.
+              A group holds classes you manage together, such as a semester. Make your first one
+              here and it's saved together with the class, or pick “No group” above.
             </p>
           )}
           <Field
@@ -347,17 +375,7 @@ export function SeriesForm({
         </fieldset>
       )}
 
-      <DayToggles
-        id="series-days"
-        label={LABELS.days}
-        days={values.days}
-        onChange={(days) => set('days', days)}
-        error={errors.days}
-        describedById={warnings.timing === undefined ? undefined : warningId('series-interval')}
-        firstRef={register('days')}
-      />
-
-      {/* The timing warning covers the days above too. */}
+      {/* The timing warning covers the days below too. */}
       <Field
         id="series-interval"
         label={LABELS.interval}
@@ -372,6 +390,7 @@ export function SeriesForm({
           className={inputClass}
           {...describedBy('series-interval', { error: errors.interval, warning: warnings.timing })}
         >
+          <option value={NEVER}>Never: it happens once</option>
           {[1, 2, 3, 4].map((n) => (
             <option key={n} value={n}>
               {n === 1 ? 'Every week' : `Every ${n} weeks`}
@@ -379,6 +398,18 @@ export function SeriesForm({
           ))}
         </select>
       </Field>
+
+      {!once && (
+        <DayToggles
+          id="series-days"
+          label={LABELS.days}
+          days={values.days}
+          onChange={(days) => set('days', days)}
+          error={errors.days}
+          describedById={warnings.timing === undefined ? undefined : warningId('series-interval')}
+          firstRef={register('days')}
+        />
+      )}
 
       <Field id="series-start-time" label={LABELS.startTime} error={errors.startTime}>
         <input
@@ -426,11 +457,11 @@ export function SeriesForm({
         <FieldNotes id="series-duration" error={errors.durationMin} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className={once ? undefined : 'grid grid-cols-2 gap-3'}>
         <Field
           id="series-start-date"
-          label={LABELS.startDate}
-          error={errors.startDate}
+          label={once ? 'Day' : LABELS.startDate}
+          error={once ? errors.startDate?.replace(LABELS.startDate, 'Day') : errors.startDate}
           warning={warnings.firstDay ?? ''}
         >
           <input
@@ -446,35 +477,37 @@ export function SeriesForm({
             })}
           />
         </Field>
-        <Field
-          id="series-until-date"
-          label={LABELS.untilDate}
-          hint={HINTS.untilDate}
-          error={errors.untilDate}
-          warning={warnings.lastDay ?? ''}
-        >
-          <input
+        {!once && (
+          <Field
             id="series-until-date"
-            ref={register('untilDate')}
-            type="date"
-            value={values.untilDate}
-            min={values.startDate}
-            onChange={(e) => set('untilDate', e.target.value)}
-            className={inputClass}
-            {...describedBy('series-until-date', {
-              hint: HINTS.untilDate,
-              error: errors.untilDate,
-              warning: warnings.lastDay,
-            })}
-          />
-        </Field>
+            label={LABELS.untilDate}
+            hint={HINTS.untilDate}
+            error={errors.untilDate}
+            warning={warnings.lastDay ?? ''}
+          >
+            <input
+              id="series-until-date"
+              ref={register('untilDate')}
+              type="date"
+              value={values.untilDate}
+              min={values.startDate}
+              onChange={(e) => set('untilDate', e.target.value)}
+              className={inputClass}
+              {...describedBy('series-until-date', {
+                hint: HINTS.untilDate,
+                error: errors.untilDate,
+                warning: warnings.lastDay,
+              })}
+            />
+          </Field>
+        )}
       </div>
 
       <SaveRow
         saving={saving && !archiving}
         disabled={busy || !online}
         offline={!online}
-        cancelTo="calendar"
+        cancelTo={back}
       />
 
       {archiveOn !== undefined && (

@@ -133,7 +133,7 @@ What to notice:
         '--col': block.col,
         '--cols': block.cols,
         '--span': block.span,
-        '--c': groupColor(group?.colorToken),
+        '--c': groupColor(group?.colorToken ?? occ.colorToken),
       })}
 ```
 
