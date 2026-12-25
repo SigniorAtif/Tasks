@@ -55,24 +55,21 @@ Migrations are in git, and git is public here. So the migration makes a role tha
 
 *From `apps/api/src/db/api-login.ts` (shortened):*
 ```ts
-export async function enableApiLogin(owner: Pool, apiUrl: string): Promise<void> {
-  const { username, password } = new URL(apiUrl);
-  // …
   if (await canLogIn(apiUrl)) return;
-  // A role's password can't be a query parameter, so it's quoted into the statement.
-  const quoted = escapeLiteral(decodeURIComponent(password));
+  const verifier = scramVerifier(decodeURIComponent(password));
   try {
-    await owner.query(`alter role ${API_ROLE} with login password ${quoted}`);
+    await owner.query(`alter role ${role} with login password ${escapeLiteral(verifier)}`);
   } catch (error) {
-    // Not the error itself: logged, it could carry the statement and so the password.
     // …
+    if (!(await canLogIn(apiUrl))) throw error;
   }
-}
 ```
 
 - **It tries the login first.** If that works there's nothing to do, so running it on every deploy is harmless. If it doesn't, the password is new or changed, and it sets it.
 - That makes **changing the password** one edit and one deploy: no `psql`, no step to forget.
-- `escapeLiteral` puts quotes around the text and doubles any quote inside it, so a password can't end the statement early. Parameters (`$1`) would be the usual way, but Postgres only takes them in queries that read or write rows.
+- **The password itself is never sent.** When a statement fails, Postgres writes all of it to its log, and `alter role … password 'secret'` would put the secret there. So the script sends a *verifier* instead: a salted hash, run 4,096 times over, which is what Postgres would have stored anyway. With it you can check a password, not read it.
+- `escapeLiteral` puts quotes around the text and doubles any quote inside it. Parameters (`$1`) would be the usual way, but Postgres only takes them in statements that read or write rows.
+- **The second look after an error** is for `pnpm dev` and `pnpm test` started at the same moment. Both see a login that doesn't work, both try to fix it, and Postgres may refuse the slower one. By then the login works, so there's nothing to report.
 
 On your laptop none of this shows. `pnpm dev` runs the migrate script before the API, and with nothing set, both logins have a default.
 
@@ -91,7 +88,7 @@ if (env.NODE_ENV === 'production') {
 }
 ```
 
-`loginProblem` asks Postgres who logged in and whether that role is a superuser, can skip row-level security, can make roles, or may act as the database's owner. Any of those, and the API stops, with a sentence that says which login it was given. A deploy with the wrong login fails its health check and rolls back, instead of running for months with nobody noticing.
+`loginProblem` asks Postgres who logged in, and which roles that login may switch to. If any of them is a superuser, skips row-level security, makes roles, or owns the database or a table in it (an owner can turn the policies off), the API stops, with a sentence that says which login it was given. A deploy with the wrong login fails its health check and rolls back, instead of running for months with nobody noticing.
 
 ## The API can't leak what it was never given
 
