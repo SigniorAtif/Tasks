@@ -185,7 +185,7 @@ The screen makes the offer the moment you tap, not when the server answers:
     queueOccurrenceChange(queryClient, { seriesId, originalDate, title, change });
     if (change.status !== 'cancelled' || occ.status === 'cancelled') return;
     const cancelled = applyChange(occ, change);
-    setToast({
+    toast({
       text: `${title} · ${statusLabel(cancelled)}`,
       quip: cancelQuip(cancelled, shown.occurrences, quipDay),
       action: {

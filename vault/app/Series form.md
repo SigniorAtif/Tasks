@@ -242,11 +242,12 @@ The group is created first, because the series must point at a group that exists
       if (groupBody !== null) await createGroup.mutateAsync(groupBody);
       step = 'series';
       if (createBody !== null) {
-        await createSeries.mutateAsync(createBody);
+        const { id } = await createSeries.mutateAsync(createBody);
+        saved = { id, look: true };
       } else if (series !== null) {
         const changes = changedFields(next, initial, groupId);
         if (Object.keys(changes).length > 0) {
-          await updateSeries.mutateAsync({
+          const { id } = await updateSeries.mutateAsync({
             id: series.id,
             changes: { ...changes, ...splitOf(next) },
           });

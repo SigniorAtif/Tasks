@@ -206,12 +206,15 @@ export function SaveRow({
   disabled,
   offline,
   cancelTo,
+  label = 'Save',
 }: {
   saving: boolean;
   disabled: boolean;
   offline: boolean;
   /** Where Cancel goes: the screen this form was opened from. */
   cancelTo: BackTo;
+  /** The main button's word, when it isn't Save. */
+  label?: string;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -227,7 +230,7 @@ export function SaveRow({
           aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
           className="flex-1 rounded-lg bg-indigo-600 px-4 py-3 font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-indigo-500 dark:hover:bg-indigo-400"
         >
-          {saving ? 'Saving…' : 'Save'}
+          {saving ? 'Saving…' : label}
         </button>
         <Link
           {...backTarget(cancelTo)}
@@ -241,11 +244,11 @@ export function SaveRow({
 }
 
 /** The buttons below the Save row: outlined, so Save stays the one filled button. */
-const quietButton =
+export const quietButton =
   'rounded-lg px-4 py-2.5 font-medium ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60';
-const neutralTone =
+export const neutralTone =
   'text-slate-700 ring-slate-300 hover:bg-slate-100 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800';
-const belowSaveRow = 'mt-2 border-t border-slate-200 pt-5 dark:border-slate-800';
+export const belowSaveRow = 'mt-2 border-t border-slate-200 pt-5 dark:border-slate-800';
 
 /**
  * Archive, below the Save row. One tap saves the form with `day` (yesterday) as

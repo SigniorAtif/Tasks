@@ -1,5 +1,6 @@
 export {
   type CalendarResponse,
+  type ClashList,
   DEFAULT_PROFILE,
   type ErrorCode,
   type GroupList,
@@ -11,10 +12,12 @@ export {
   paths,
   type SeriesImpact,
   type SeriesList,
+  type SwapPreview,
 } from './api.ts';
 export { archiveDay, dayBefore, isArchived, localDateOf } from './days.ts';
 export { COLOR_TOKENS, type ColorToken, DEFAULT_COLOR_TOKEN } from './palette.ts';
 export { chainOf, chainsOf, lastPiece } from './recurrence/chain.ts';
+export { type Clash, clashWindow, findClashes } from './recurrence/clash.ts';
 export {
   assertValidRule,
   expandDates,
@@ -55,7 +58,10 @@ export {
   MAX_CALENDAR_DAYS,
   ruleSchema,
   type SeriesImpactQuery,
+  type SwapGroup,
   seriesImpactQuerySchema,
+  swapGroupSchema,
+  swapPreviewQuerySchema,
   type UpdateGroup,
   type UpdateOccurrence,
   type UpdateSeries,
@@ -64,6 +70,7 @@ export {
   updateSeriesSchema,
   wallTimeSchema,
 } from './schemas.ts';
+export { copiedSeries, nextGroupName, seriesToCopy } from './swap.ts';
 export {
   TIMETABLE_FORMAT,
   type TimetableFile,

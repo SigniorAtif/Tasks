@@ -42,7 +42,9 @@ function isRealDate(value: string): boolean {
 export const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'must be a date like 2026-10-13', abort: true })
-  .refine(isRealDate, 'is not a real date');
+  .refine(isRealDate, 'is not a real date')
+  // Typing a year in a date box passes through 0002, 0020 and 0202.
+  .refine((date) => date >= '1900', 'needs a year like 2026');
 
 /** `HH:MM` on a 24-hour clock. Seconds aren't accepted: the calendar works in minutes. */
 export const wallTimeSchema = z
@@ -139,6 +141,23 @@ export const createGroupSchema = z.object({
   attendanceThresholdPct: z.number().int().min(0).max(100).default(75),
   attendanceTrackingFrom: isoDateSchema.nullable().default(null),
 });
+
+/**
+ * `POST /api/v1/groups/:id/swap`: copies the group into a new one for the next semester,
+ * whose classes all begin on `startsOn`. With `lastDay`, the old group ends then, in the
+ * same step. The same `id` again, with something else asked, makes the copy again.
+ */
+export const swapGroupSchema = z.object({
+  /** The new group's id. */
+  id: newIdSchema,
+  name: text(80),
+  startsOn: isoDateSchema,
+  /** The old group's last day from now on. Left out, it stays as it is. */
+  lastDay: isoDateSchema.nullable().optional(),
+});
+
+/** `GET /api/v1/groups/:id/swap?startsOn=2027-01-05`: what that swap would make. */
+export const swapPreviewQuerySchema = swapGroupSchema.pick({ startsOn: true });
 
 /** `PATCH /api/v1/groups/:id`: only the fields being changed. */
 export const updateGroupSchema = z
@@ -321,6 +340,7 @@ export const updateOccurrenceSchema = z
 // What callers send (before defaults and normalising), for the PWA's forms and tests.
 export type CreateGroup = z.input<typeof createGroupSchema>;
 export type UpdateGroup = z.input<typeof updateGroupSchema>;
+export type SwapGroup = z.input<typeof swapGroupSchema>;
 export type CreateSeries = z.input<typeof createSeriesSchema>;
 export type UpdateSeries = z.input<typeof updateSeriesSchema>;
 export type CalendarQuery = z.input<typeof calendarQuerySchema>;
