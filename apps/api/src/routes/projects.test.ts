@@ -119,6 +119,36 @@ describe('/api/v1/projects', () => {
   });
 });
 
+describe('at the same time', () => {
+  it('two projects with one name: one is made, one is refused', async () => {
+    const client = await signedIn();
+    const responses = await Promise.all(
+      ['Pottery', 'pottery'].map((name) => client.post(PROJECTS, { id: newId(), name })),
+    );
+    expect(responses.map((r) => r.status).sort()).toEqual([201, 422]);
+  });
+
+  it('the same create twice makes one project', async () => {
+    const client = await signedIn();
+    const body = { id: newId(), name: 'Pottery' };
+    const responses = await Promise.all([client.post(PROJECTS, body), client.post(PROJECTS, body)]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(await list(client)).toHaveLength(1);
+  });
+
+  it('two tasks moved to one project get a place each', async () => {
+    const client = await signedIn();
+    const pottery = await make(client, 'Pottery');
+    const moved = [await add(client, 'Pick a glaze'), await add(client, 'Buy clay')];
+    await Promise.all(
+      moved.map((t) => client.patch(`${TASKS}/${t.id}`, { projectId: pottery.id })),
+    );
+    const rows = await testDb.select().from(task);
+    expect(new Set(rows.map((row) => row.sortKey)).size).toBe(2);
+    expect(rows.every((row) => row.projectId === pottery.id)).toBe(true);
+  });
+});
+
 describe('a task and its project', () => {
   it('moves to the end of another list and back, and keeps its number', async () => {
     const client = await signedIn();
@@ -184,5 +214,9 @@ describe('two people', () => {
       expect(await tx.update(project).set({ name: 'Mine' }).returning()).toEqual([]);
       expect(await tx.delete(project).returning()).toEqual([]);
     });
+    const forAlice = { id: newId(), userId: asAlice.userId, name: 'Mine', sortKey: 'a0' };
+    await expect(
+      withUser(apiDb, asBob.userId, ({ tx }) => tx.insert(project).values(forAlice)),
+    ).rejects.toMatchObject({ cause: { code: '42501' } });
   });
 });
