@@ -3,7 +3,7 @@
 // is how restoring it finds exactly those tasks again.
 
 import { type Project, type Task, TRASH_DAYS, type Trash } from '@tasks/core';
-import { and, count, desc, eq, gte, isNull, lt, or } from 'drizzle-orm';
+import { and, count, desc, eq, gte, isNull, lt, ne, or } from 'drizzle-orm';
 import { project, task } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
 import { guardedWrite } from '../db/writes.ts';
@@ -129,7 +129,7 @@ export async function listTrash(scope: UserScope, now: Date): Promise<Trash> {
         eq(task.userId, scope.userId),
         gte(task.deletedAt, since),
         // Not the ones that went with their project.
-        or(isNull(project.deletedAt), lt(task.deletedAt, project.deletedAt)),
+        or(isNull(project.deletedAt), ne(task.deletedAt, project.deletedAt)),
       ),
     )
     .orderBy(desc(task.deletedAt), task.id);

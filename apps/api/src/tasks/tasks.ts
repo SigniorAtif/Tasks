@@ -56,9 +56,9 @@ export async function findTask(scope: UserScope, id: string): Promise<Task | und
 }
 
 /**
- * The sort key after every task of the user's, in any project, closed and
- * deleted ones too. What comes
- * after everything also comes last in its own list, so the lists need no keys of their own.
+ * The sort key after every task of the user's: in any project, closed and deleted ones too.
+ * What comes after everything also comes last in its own list, so the lists need no keys of
+ * their own.
  */
 export async function keyAtEnd(scope: UserScope): Promise<string> {
   const [row] = await scope.tx

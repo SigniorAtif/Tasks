@@ -35,8 +35,8 @@ import { isQueuedChange } from './occurrence-queue.ts';
  * edge case 8): they're saved under their own key and `QUEUE_FORMAT`, which a
  * bump here doesn't touch.
  */
-// v1.0: a task says which project it's in.
-export const CACHE_BUSTER = 'v1.0';
+// v1.0.3: a task carries its notes, due day and estimate.
+export const CACHE_BUSTER = 'v1.0.3';
 
 /**
  * The saved queue's own buster. Never change it to start clean: that would

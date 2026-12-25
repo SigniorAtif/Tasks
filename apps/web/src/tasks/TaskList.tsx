@@ -98,17 +98,17 @@ export function TaskList({
           key={opened.id}
           task={opened}
           offline={offline}
-          onClose={() => setOpened(null)}
-          onClosed={() =>
-            offerUndo(`Dropped: ${opened.title}`, () =>
-              save({ task: { ...opened, status: 'dropped' }, changes: { status: 'open' } }),
+          onClose={() => {
+            setOpened(null);
+            // The row that opened it gets the focus back, unless it's gone from this list.
+            if (document.activeElement === document.body) lists.current?.focus();
+          }}
+          onDropped={(saved) =>
+            offerUndo(`Dropped: ${saved.title}`, () =>
+              save({ task: saved, changes: { status: 'open' } }),
             )
           }
-          onDeleted={() => {
-            offerUndo(`Deleted: ${opened.title}`, () => undoDelete(opened));
-            // Its row, which would get the focus back, is gone.
-            lists.current?.focus();
-          }}
+          onDeleted={() => offerUndo(`Deleted: ${opened.title}`, () => undoDelete(opened))}
         />
       )}
     </div>

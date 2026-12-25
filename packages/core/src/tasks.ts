@@ -52,7 +52,7 @@ export interface DeletedTask {
   id: string;
   ref: number;
   title: string;
-  /** Whether its project is still there. If not, restoring puts the task in Misc. */
+  /** Its project is deleted too, so restoring puts the task in Misc. */
   projectDeleted: boolean;
   deletedAt: Instant;
 }

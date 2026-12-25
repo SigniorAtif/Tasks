@@ -174,7 +174,7 @@ _Avoid_: duration (that's for occurrences)
 
 **Recently deleted**:
 Tasks and projects deleted in the last 30 days, which can still be restored. A project is restored together with the tasks that were deleted with it.
-_Avoid_: trash, archive
+_Avoid_: trash (the code's name only), archive
 
 **Archived project**:
 A project put out of sight with its tasks unchanged, until it is brought back. Unlike a group, it has no last day.

@@ -39,7 +39,7 @@ export function TaskSheet({
   task,
   offline,
   onClose,
-  onClosed,
+  onDropped,
   onDeleted,
 }: {
   /** As it was when the sheet opened: a refetch must not change what's being typed. */
@@ -47,7 +47,7 @@ export function TaskSheet({
   offline: boolean;
   onClose: () => void;
   /** It was dropped: offer Undo. */
-  onClosed: () => void;
+  onDropped: (saved: Task) => void;
   /** It was deleted: offer Undo. */
   onDeleted: () => void;
 }) {
@@ -65,33 +65,35 @@ export function TaskSheet({
   const errors = problems.fields;
   const open = task.status === 'open';
 
+  /** A day typed halfway: the input's value is empty, but there's something in it. */
+  const dueDateUnfinished = () => dueDate.current?.validity.badInput ?? false;
+
   function set<K extends TaskField>(key: K, value: string) {
     setValues((v) => ({ ...v, [key]: value }));
     setLeaving(false);
     clearProblem(key);
   }
 
-  /** Saves the form, with a new status if given. `true` once the server has it. */
-  async function save(status?: TaskStatus): Promise<boolean> {
-    if (disabled) return false;
+  /** Saves the form, with a new status if given. Answers with the saved task, or `null`. */
+  async function save(status?: TaskStatus): Promise<Task | null> {
+    if (disabled) return null;
     reset();
-    const unfinished = dueDate.current?.validity.badInput ?? false;
-    const found = checkTaskForm(values, initial, unfinished);
+    const found = checkTaskForm(values, initial, dueDateUnfinished());
     if (hasProblems(found)) {
       showProblems(found);
-      return false;
+      return null;
     }
     const changes = { ...taskChanges(values, initial), ...(status && { status }) };
     try {
-      if (Object.keys(changes).length > 0) await updateTask.mutateAsync({ task, changes });
-      return true;
+      if (Object.keys(changes).length === 0) return task;
+      return await updateTask.mutateAsync({ task, changes });
     } catch (error) {
       if (error instanceof ApiError && error.code === 'validation_failed' && error.errors.length) {
         showProblems(taskProblemsFromErrors(error.errors));
       } else {
         showFailure(error);
       }
-      return false;
+      return null;
     }
   }
 
@@ -119,7 +121,7 @@ export function TaskSheet({
       }
       onClose={onClose}
       mayClose={() => {
-        const lossless = !busy && !isEdited(values, initial);
+        const lossless = !busy && !isEdited(values, initial) && !dueDateUnfinished();
         setLeaving(!lossless);
         return lossless;
       }}
@@ -230,9 +232,10 @@ export function TaskSheet({
             <button
               type="button"
               onClick={async () => {
-                if (!(await save(open ? 'dropped' : 'open'))) return;
+                const saved = await save(open ? 'dropped' : 'open');
+                if (saved === null) return;
                 close();
-                if (open) onClosed();
+                if (open) onDropped(saved);
               }}
               disabled={disabled}
               aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}

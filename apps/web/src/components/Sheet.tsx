@@ -33,11 +33,17 @@ export function Sheet({
   useModal(dialog);
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard's way out is Escape (onCancel).
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
       onClose={onClose}
+      // Escape is handled here because Chrome lets a second one through whatever `onCancel`
+      // says. Other requests to close (Android's Back) still come as `cancel`.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        leave();
+      }}
       onCancel={(event) => {
         if (!mayClose()) event.preventDefault();
       }}
