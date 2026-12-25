@@ -9,7 +9,8 @@ import type { UserScope } from '../db/user-scope.ts';
 import { guardedWrite } from '../db/writes.ts';
 import { lockLists } from './lock.ts';
 import { findProject } from './projects.ts';
-import { findTask, keyAtEnd } from './tasks.ts';
+import { keyAtEnd } from './sort-key.ts';
+import { findTask } from './tasks.ts';
 
 const DAY_MS = 86_400_000;
 const keptSince = (now: Date) => new Date(now.getTime() - TRASH_DAYS * DAY_MS);
@@ -72,7 +73,9 @@ export async function restoreTask(scope: UserScope, id: string): Promise<Task | 
     .where(isTask(scope, id));
   if (row && row.deletedAt !== null) {
     const place =
-      row.projectDeletedAt === null ? {} : { projectId: null, sortKey: await keyAtEnd(scope) };
+      row.projectDeletedAt === null
+        ? {}
+        : { projectId: null, sortKey: await keyAtEnd(scope, task) };
     await scope.tx
       .update(task)
       .set({ deletedAt: null, ...place })

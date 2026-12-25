@@ -62,7 +62,7 @@ const day = (name: string) => date(name, { mode: 'string' });
 
 /**
  * A row's place in a list the user orders by hand: a short text that sorts between its
- * neighbours' (tasks/tasks.ts). Compared byte by byte (`collate "C"`): a language's own rules would put `a` before `B`, and the keys count on `B` before `a`.
+ * neighbours' (tasks/sort-key.ts). Compared byte by byte (`collate "C"`): a language's own rules would put `a` before `B`, and the keys count on `B` before `a`.
  */
 const sortKey = customType<{ data: string }>({ dataType: () => 'text collate "C"' });
 
