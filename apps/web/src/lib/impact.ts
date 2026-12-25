@@ -5,8 +5,10 @@
 
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import type { Impact, ISODate, SeriesImpact, SeriesImpactQuery } from '@tasks/core';
+import { useState } from 'react';
 import { dateLabel, halfTyped } from '../calendar/model/format.ts';
 import { apiGet } from './api.ts';
+import { newLastDay } from './last-day.ts';
 import { useQueuedChanges } from './use-queued-changes.ts';
 
 /**
@@ -34,15 +36,6 @@ export function impactQuery<T extends Impact = Impact>(
           },
   });
 }
-
-/**
- * The last day worth asking about: `typed`, when there is one and it isn't the `saved`
- * one. Clearing it hides nothing.
- */
-export const newLastDay = (
-  typed: ISODate | null | undefined,
-  saved: ISODate | null | undefined,
-): ISODate | undefined => (typed && typed !== saved ? typed : undefined);
 
 /**
  * Whether a change to one of these classes still waits on the phone, where the server
@@ -153,8 +146,11 @@ export function useHasHistory(
   seriesIds: readonly string[] | undefined,
 ): boolean | undefined {
   const waiting = hasWaitingChange(useQueuedChanges(), seriesIds);
+  // Once sent, it leaves the queue, but the server's answer here is from before it arrived.
+  const [waited, setWaited] = useState(false);
+  if (waiting && seriesIds !== undefined && !waited) setWaited(true);
   const { data } = useQuery(impactQuery(rowPath, {}));
-  return waiting || data?.hasHistory;
+  return waiting || waited || data?.hasHistory;
 }
 
 /** The series form's warnings for `ask`, what its edit would change (`undefined`: nothing). */

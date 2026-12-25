@@ -260,7 +260,7 @@ The answers to *Predict first*: 1) Under Repeats: "2 changes on days the new tim
 
 One warning needs no server. Sem 3 ends on 27 Nov, and you add a class to it that starts on 1 Dec. It saves without an error, and never appears anywhere. So the form says it under Group before you save: "Sem 3 ends on 27 Nov 2026, before this class starts. It won't show on the calendar."
 
-It goes by the first day the class **meets**, not by the date typed. A Monday class with a first day of Thursday 26 Nov first meets on the 30th, which is already too late.
+It goes by the first day the class **meets**, not by the date typed. A Monday class with a first day of Thursday 26 Nov first meets on the 30th, which is already too late. The form asks the same engine that draws the calendar (`expandDates`), so "every 2 weeks" is counted the same way too: from Thursday 26 Nov, the Monday of that first week has gone, and the next one is 7 Dec, not 30 Nov. A first version worked the date out by itself, got 30 Nov, and stayed silent about a class nobody would ever see.
 
 It only warns. You may be about to move the group's last day, and a form that refuses would make you do that first.
 

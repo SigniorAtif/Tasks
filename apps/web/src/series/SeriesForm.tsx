@@ -214,7 +214,7 @@ function Form({
   const archiveOn = series === null ? undefined : archiveDay(typed, today, group);
   const warnings = useSeriesChangeWarnings(rowPath, impactAsk(values, initial), once);
   const hiddenByArchive = useHiddenChangesWarning(rowPath, archiveOn, initial.untilDate);
-  const groupWarning = [neverShowsWarning(values, group, earlier[0]?.startDate), warnings.group]
+  const groupWarning = [neverShowsWarning(values, initial, group, series, earlier), warnings.group]
     .filter(Boolean)
     .join(' ');
   const pieces = series === null ? [] : [...earlier, series];

@@ -13,7 +13,7 @@ import {
   createGroupSchema,
   createSeriesSchema,
   DEFAULT_COLOR_TOKEN,
-  firstDayOfRule,
+  expandDates,
   type ISODate,
   isArchived,
   type Rule,
@@ -25,6 +25,7 @@ import {
   updateSeriesSchema,
   type Weekday,
 } from '@tasks/core';
+import { addDays } from '../calendar/model/dates.ts';
 import { dateLabel, halfTyped } from '../calendar/model/format.ts';
 import { sortedByName } from '../groups/group-list.ts';
 import type { FieldError } from '../lib/api.ts';
@@ -37,7 +38,7 @@ import {
   problemsFor,
   schemaErrors,
 } from '../lib/form-problems.ts';
-import { newLastDay } from '../lib/impact.ts';
+import { newLastDay } from '../lib/last-day.ts';
 
 /** The days, Monday first (B11), as the toggle buttons show them. */
 export const WEEKDAYS: readonly { day: Weekday; short: string; long: string }[] = [
@@ -430,21 +431,42 @@ export function impactAsk(
 }
 
 /**
- * Said under Group when the class could never show there: its first class comes after the
- * group's last day. `began` is the first day of a class whose timing has changed since.
+ * Said under Group when the class could never show there: every class it has comes after
+ * the group's last day. For a saved class, `saved` is what it is now and `earlier` its
+ * older timings: one class that shows in any of them is enough.
  */
 export function neverShowsWarning(
   values: SeriesFormValues,
+  initial: SeriesFormValues,
   group: Pick<ScheduleGroup, 'name' | 'untilDate'> | undefined,
-  began?: ISODate,
+  saved: Series | null = null,
+  earlier: readonly Series[] = [],
 ): string | undefined {
+  const lastDay = group?.untilDate;
   const { rule, startDate } = toFullUpdate(values, values.groupId);
-  if (!group?.untilDate || !startDate || halfTyped(startDate)) return undefined;
-  const meets = rule && (rule.freq !== 'weekly' || rule.byDay.length > 0);
-  const first = began ?? (meets ? firstDayOfRule(rule, startDate) : startDate);
-  if (first <= group.untilDate) return undefined;
-  const ends = `${group.name} ends on ${dateLabel(group.untilDate)}`;
-  return `${ends}, before this class starts. It won't show on the calendar.`;
+  if (!lastDay || !rule || !startDate || halfTyped(startDate)) return undefined;
+  if (rule.freq === 'weekly' && rule.byDay.length === 0) return undefined;
+
+  const from = saved === null ? undefined : toSplit(values, initial, '')?.from;
+  if (from !== undefined && (from === '' || halfTyped(from))) return undefined;
+  const pieces: Timing[] = [...earlier, { rule, startDate: from ?? startDate, untilDate: null }];
+  // Until "Applies from", the timing it has now stays.
+  if (saved !== null && from !== undefined) {
+    pieces.push({ rule: saved.rule, startDate, untilDate: addDays(from, -1) });
+  }
+  if (pieces.some((piece) => meetsBy(piece, lastDay))) return undefined;
+  return `${group.name} ends on ${dateLabel(lastDay)}, before this class starts. It won't show on the calendar.`;
+}
+
+type Timing = Pick<Series, 'rule' | 'startDate' | 'untilDate'>;
+
+/** Whether the class meets at least once up to `lastDay`. */
+function meetsBy(timing: Timing, lastDay: ISODate): boolean {
+  const { rule, startDate } = timing;
+  // The first class comes within one interval, so there's no need to look further.
+  const soon = addDays(startDate, rule.freq === 'once' ? 0 : 7 * (rule.interval + 1));
+  const to = lastDay < soon ? lastDay : soon;
+  return expandDates(timing, { from: startDate, to }).length > 0;
 }
 
 // ---------------------------------------------------------------------------

@@ -4,22 +4,11 @@ import {
   hasWaitingChange,
   hiddenChangesWarning,
   impactQuery,
-  newLastDay,
   seriesChangeWarnings,
 } from './impact.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-
-describe('newLastDay', () => {
-  it('is the typed day, unless it is the saved one or none', () => {
-    expect(newLastDay('2026-11-27', '')).toBe('2026-11-27');
-    expect(newLastDay('2026-11-27', '2026-12-04')).toBe('2026-11-27');
-    expect(newLastDay('2026-11-27', '2026-11-27')).toBeUndefined();
-    expect(newLastDay('', '2026-11-27')).toBeUndefined();
-    expect(newLastDay(null, null)).toBeUndefined();
-  });
 });
 
 describe('hasWaitingChange', () => {

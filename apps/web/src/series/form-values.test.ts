@@ -498,26 +498,60 @@ describe('neverShowsWarning', () => {
   // The group's last day is Friday 27 November.
   const says =
     "Classes · Sem 3 (sample) ends on 27 Nov 2026, before this class starts. It won't show on the calendar.";
+  const isNew = blankValues(TODAY, [sem3]);
   const from = (startDate: string, more: Partial<SeriesFormValues> = {}) =>
     filled({ startDate, ...more });
 
   it("warns about a class that starts after its group's last day", () => {
-    expect(neverShowsWarning(from('2026-11-28'), sem3)).toBe(says);
-    expect(neverShowsWarning(from('2026-11-27'), sem3)).toBeUndefined();
-    expect(neverShowsWarning(from('2026-12-01', { interval: NEVER }), sem3)).toBe(says);
+    expect(neverShowsWarning(from('2026-11-28'), isNew, sem3)).toBe(says);
+    expect(neverShowsWarning(from('2026-11-27'), isNew, sem3)).toBeUndefined();
+    expect(neverShowsWarning(from('2026-12-01', { interval: NEVER }), isNew, sem3)).toBe(says);
   });
 
   it('goes by the first day the class meets, not the date typed', () => {
     // From Thursday the 26th on, Mondays first come on the 30th.
-    expect(neverShowsWarning(from('2026-11-26', { days: ['MO'] }), sem3)).toBe(says);
-    expect(neverShowsWarning(from('2026-11-26', { days: ['FR'] }), sem3)).toBeUndefined();
+    expect(neverShowsWarning(from('2026-11-26', { days: ['MO'] }), isNew, sem3)).toBe(says);
+    expect(neverShowsWarning(from('2026-11-26', { days: ['FR'] }), isNew, sem3)).toBeUndefined();
   });
 
-  it('says nothing without a last day or a whole date, or for a class that began in time', () => {
-    expect(neverShowsWarning(from('2027-01-04'), { ...sem3, untilDate: null })).toBeUndefined();
-    expect(neverShowsWarning(from('2027-01-04'), undefined)).toBeUndefined();
-    expect(neverShowsWarning(from(''), sem3)).toBeUndefined();
-    expect(neverShowsWarning(from('0202-12-01'), sem3)).toBeUndefined();
-    expect(neverShowsWarning(from('2026-12-01'), sem3, '2026-07-16')).toBeUndefined();
+  it('counts the weeks between classes, as the calendar does', () => {
+    // Every 2 weeks from Thursday 26 November: that week's Monday has gone, the next is 7 December.
+    const dec4 = { ...sem3, untilDate: '2026-12-04' };
+    const mondays = (interval: number) => from('2026-11-26', { days: ['MO'], interval });
+    expect(neverShowsWarning(mondays(1), isNew, dec4)).toBeUndefined();
+    expect(neverShowsWarning(mondays(2), isNew, dec4)).toContain("won't show");
+    expect(neverShowsWarning(mondays(2), isNew, { ...dec4, untilDate: '2026-12-07' })).toBe(
+      undefined,
+    );
+  });
+
+  it('is quiet while an earlier timing of the class shows', () => {
+    // Thursdays from the 26th, changed to Mondays from the 27th: the 26th still shows.
+    const saved: Series = {
+      ...lab,
+      startDate: '2026-11-26',
+      rule: { freq: 'weekly', interval: 1, byDay: ['TH'] },
+    };
+    const initial = valuesFromSeries(saved, TODAY);
+    const mondays: SeriesFormValues = { ...initial, days: ['MO'], appliesFrom: '2026-11-27' };
+    expect(neverShowsWarning(mondays, initial, sem3, saved)).toBeUndefined();
+    const all = { ...mondays, appliesFrom: '2026-11-26' };
+    expect(neverShowsWarning(all, initial, sem3, saved)).toBe(says);
+
+    const newest = { ...saved, startDate: '2026-12-03' };
+    const now = valuesFromSeries(newest, TODAY);
+    expect(neverShowsWarning(now, now, sem3, newest, [lab])).toBeUndefined();
+    const late = { ...lab, startDate: '2026-11-27', untilDate: '2026-12-02' };
+    expect(neverShowsWarning(now, now, sem3, newest, [late])).toBe(says);
+  });
+
+  it('says nothing without a last day, a whole date or a day of the week', () => {
+    expect(
+      neverShowsWarning(from('2027-01-04'), isNew, { ...sem3, untilDate: null }),
+    ).toBeUndefined();
+    expect(neverShowsWarning(from('2027-01-04'), isNew, undefined)).toBeUndefined();
+    expect(neverShowsWarning(from(''), isNew, sem3)).toBeUndefined();
+    expect(neverShowsWarning(from('2026-12-01', { days: [] }), isNew, sem3)).toBeUndefined();
+    expect(neverShowsWarning(from('0202-12-01'), isNew, sem3)).toBeUndefined();
   });
 });
