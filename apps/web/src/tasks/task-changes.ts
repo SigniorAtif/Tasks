@@ -13,12 +13,12 @@ import { type CreateTask, paths, type Task, type TaskList, type UpdateTask } fro
 import { apiSend } from '../lib/api.ts';
 import { projectsQuery, tasksQuery, trashQuery } from '../lib/queries.ts';
 import { type ChecklistChange, changedChecklist } from './checklist.ts';
+import { holdConfirmed, releaseConfirmed } from './confirmed.ts';
 import { inOrderOf, placeAfter } from './order.ts';
 
 /** Every write to tasks has this key, so the last one to finish can be told apart. */
 const TASK_WRITE = ['task-write'];
 const TASK_CREATE = [...TASK_WRITE, 'create'];
-const TASK_UPDATE = [...TASK_WRITE, 'update'];
 
 /**
  * Writes with one scope are sent one at a time, in the order they were made. Side by side, a
@@ -82,19 +82,6 @@ export interface TaskChange {
   checklist?: ChecklistChange;
 }
 
-/** The task as the server last had it, shared by the changes to it that are under way. */
-interface Confirmed {
-  task: Task;
-}
-
-/** The changes to one task that are running or waiting. */
-const changesUnderWay = (queryClient: QueryClient, id: string) =>
-  queryClient.getMutationCache().findAll({
-    mutationKey: TASK_UPDATE,
-    status: 'pending',
-    predicate: ({ state }) => (state.variables as TaskChange).task.id === id,
-  });
-
 /** The task as the server will most likely answer, to show until it does. */
 export function changedTask({ task, changes, checklist }: TaskChange, now: number): Task {
   const { status = task.status } = changes;
@@ -123,30 +110,28 @@ function sendChange({ task, changes, checklist }: TaskChange): Promise<Task> {
 
 export function updateTaskOptions(queryClient: QueryClient) {
   return mutationOptions({
-    mutationKey: TASK_UPDATE,
+    mutationKey: TASK_WRITE,
     scope: IN_ORDER,
     mutationFn: sendChange,
     onMutate: async (change) => {
+      const { id } = change.task;
+      const inList = () =>
+        queryClient.getQueryData(tasksQuery.queryKey)?.tasks.find((task) => task.id === id) ??
+        change.task;
+      const confirmed = holdConfirmed(queryClient, id, inList);
       // A list already on its way was read before this change.
       await queryClient.cancelQueries({ queryKey: tasksQuery.queryKey });
-      const [earlier] = changesUnderWay(queryClient, change.task.id);
-      const inList = queryClient
-        .getQueryData(tasksQuery.queryKey)
-        ?.tasks.find((task) => task.id === change.task.id);
-      const confirmed: Confirmed = (earlier?.state.context as Confirmed | undefined) ?? {
-        task: inList ?? change.task,
-      };
       // On top of the list and not of `change.task`, which may be older: two items ticked in
       // a row are two changes.
-      putTask(queryClient, changedTask({ ...change, task: inList ?? change.task }, Date.now()));
+      putTask(queryClient, changedTask({ ...change, task: inList() }, Date.now()));
       return confirmed;
     },
     onSettled: (saved, _error, { task }, confirmed) => {
-      if (saved && confirmed) confirmed.task = saved;
+      if (saved && confirmed) confirmed.value = saved;
       // With an Undo waiting, this answer is old news. After the last change, saved or not,
-      // the task is what the server last said, never a guess an earlier change made.
-      if (confirmed && changesUnderWay(queryClient, task.id).length <= 1) {
-        putTask(queryClient, confirmed.task);
+      // the task is what the server last said.
+      if (confirmed && releaseConfirmed(queryClient, task.id, confirmed)) {
+        putTask(queryClient, confirmed.value);
       }
       refetchAfterLast(queryClient);
     },
@@ -168,7 +153,6 @@ export interface Move {
 /** Moves a row at once, and back to where the server has it if that fails. */
 export function moveOptions(queryClient: QueryClient, kind: OrderedKind) {
   const { query, path } = ORDERED[kind];
-  const mutationKey = [...TASK_WRITE, 'move', kind];
   const reorder = (change: (rows: readonly { id: string }[]) => { id: string }[]) =>
     queryClient.setQueryData(query.queryKey as readonly string[], (list: unknown) => {
       if (list === undefined) return undefined;
@@ -178,31 +162,26 @@ export function moveOptions(queryClient: QueryClient, kind: OrderedKind) {
     queryClient.getQueryData<Record<OrderedKind, { id: string }[]>>(
       query.queryKey as readonly string[],
     )?.[kind] ?? [];
-  const underWay = () => queryClient.getMutationCache().findAll({ mutationKey, status: 'pending' });
 
   return mutationOptions({
-    mutationKey,
+    mutationKey: [...TASK_WRITE, 'move', kind],
     scope: IN_ORDER,
     mutationFn: ({ id, after }: Move) => apiSend<unknown>('PATCH', `${path}/${id}`, { after }),
     onMutate: async (move) => {
+      // The ids in the order the server last agreed to.
+      const confirmed = holdConfirmed(queryClient, kind, () => cached().map(({ id }) => id));
       await queryClient.cancelQueries({ queryKey: query.queryKey });
-      const [earlier] = underWay();
-      // The order the server last agreed to, shared by the moves that are under way.
-      const confirmed = (earlier?.state.context as { rows: { id: string }[] } | undefined) ?? {
-        rows: cached(),
-      };
       reorder((rows) => placeAfter(rows, move.id, move.after));
       return confirmed;
     },
     onSettled: (_saved, error, { id, after }, confirmed) => {
       if (confirmed && !error) {
         // From the list as it is now, so that a row added in the meantime is in it.
-        const order = confirmed.rows.map((row) => row.id);
-        confirmed.rows = placeAfter(inOrderOf(cached(), order), id, after);
+        const rows = placeAfter(inOrderOf(cached(), confirmed.value), id, after);
+        confirmed.value = rows.map((row) => row.id);
       }
-      if (confirmed && underWay().length <= 1) {
-        const order = confirmed.rows.map((row) => row.id);
-        reorder((rows) => inOrderOf(rows, order));
+      if (confirmed && releaseConfirmed(queryClient, kind, confirmed)) {
+        reorder((rows) => inOrderOf(rows, confirmed.value));
       }
       refetchAfterLast(queryClient);
     },
