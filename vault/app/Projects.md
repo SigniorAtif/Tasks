@@ -28,10 +28,10 @@ A **unique index** makes the database refuse a second row with the same value. A
 ```ts
     uniqueIndex('project_active_name_unique')
       .on(table.userId, sql`lower(${table.name})`)
-      .where(sql`${table.archivedAt} is null`),
+      .where(sql`${table.archivedAt} is null and ${table.deletedAt} is null`),
 ```
 
-Read it from the bottom. Only rows that aren't archived are in the index. In there, the pair of user and small-letter name must be unique, so "Pottery" and "pottery" clash, and two users can both have a Pottery. An index with a `where` is called a **partial index**.
+Read it from the bottom. Only rows that aren't archived or deleted are in the index. In there, the pair of user and small-letter name must be unique, so "Pottery" and "pottery" clash, and two users can both have a Pottery. An index with a `where` is called a **partial index**.
 
 Could the API check first, "is there a Pottery already?", and then insert? Two requests at once would both hear "no", and both insert. The database checks at the moment of writing, so there's no gap.
 
@@ -54,7 +54,9 @@ const UNIQUES: Record<string, FieldProblem> = {
 ```ts
     sql`count(${task.id}) filter (where ${task.status} = ${status})`.mapWith(Number);
   // …
-    .leftJoin(task, and(eq(task.userId, project.userId), eq(task.projectId, project.id)))
+    .leftJoin(
+      task,
+      and(eq(task.userId, project.userId), eq(task.projectId, project.id), isNull(task.deletedAt)),
 ```
 
 - `filter (where …)` counts only some of the rows, so one query gives both numbers.
@@ -81,7 +83,7 @@ A moved task goes to the end of its new list. Its old place means nothing there:
 
 A request that "moves" a task to the project it's already in must change nothing. Without that check, sending the same request twice would push the task to the end of its own list.
 
-The API can move tasks now. The button for it comes with the next slice, where a task gets a screen of its own.
+You move a task from its sheet: [[One task in full and the trash]].
 
 ## Check yourself
 

@@ -320,7 +320,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `setQueriesData` | TanStack Query: write new data into every cached query whose key starts with a prefix, without fetching | [[Cancelling one occurrence]] |
 | `skipToken` | TanStack Query's "don't ask yet": a query given it as `queryFn` sits idle until it has what it needs | [[Archive and last days]] |
 | Snapshot (database) | The state of the database one statement (READ COMMITTED) reads; every part of a statement sees the same one | [[Upserts and row locks]] |
-| soft delete | Marking a row as deleted (`deleted_at`) instead of removing it, so it can come back; every read skips it | [[Task and project choices]] |
+| soft delete | Marking a row as deleted (`deleted_at`) instead of removing it, so it can come back; every read skips it | [[Task and project choices]] · [[One task in full and the trash]] |
 | `sortedByName` | Groups by name with numbers counted: the one order every screen lists them in | [[Groups screen]] |
 | SPA | A single-page app: one HTML page, JavaScript swaps the screens | [[Single-page apps and routing]] |
 | SQL / SQL injection | The language for asking Postgres / an attack that sneaks SQL in through a value | [[Postgres and SQL basics]] |
