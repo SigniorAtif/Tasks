@@ -55,6 +55,14 @@ describe('POST /api/v1/tasks', () => {
     ]);
   });
 
+  it('takes an estimate along', async () => {
+    const client = await signedIn();
+    const body = { id: newId(), title: 'Oil the bike', estimateMinutes: 90 };
+    expect((await json<Task>(await client.post(TASKS, body))).estimateMinutes).toBe(90);
+    const wrong = await client.post(TASKS, { ...body, id: newId(), estimateMinutes: 0 });
+    expect(wrong.status).toBe(422);
+  });
+
   it('answers a repeated create with the same task, and uses no second number', async () => {
     const client = await signedIn();
     const body = { id: newId(), title: 'Buy a notebook' };

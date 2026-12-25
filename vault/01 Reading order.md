@@ -80,6 +80,7 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 5. [[Order by hand]]: a place between two others, moves that can fail halfway, and keeping the focus.
 6. [[Checklists]]: one row per line, ticks that save at once inside a form that doesn't.
 7. [[Tasks beside the week]]: one list in two places, and a key that knows when to stay quiet.
+8. [[Symbols in the add box]]: reading a line of text, and leaving alone what isn't clear.
 
 ## Foundations, in order (bottom-up)
 

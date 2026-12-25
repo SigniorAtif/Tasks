@@ -513,12 +513,15 @@ export type SeriesImpactQuery = z.output<typeof seriesImpactQuerySchema>;
 // Tasks (ADR v1.0)
 // ---------------------------------------------------------------------------
 
+const estimateSchema = z.int().min(1).max(MAX_ESTIMATE_MINUTES);
+
 /** `POST /api/v1/tasks`. The task is open, and goes to the end of the list. */
 export const createTaskSchema = z.object({
   id: newIdSchema,
   title: text(MAX_TASK_TITLE),
   /** `null` = Misc. */
   projectId: idSchema.nullable().default(null),
+  estimateMinutes: estimateSchema.nullable().default(null),
 });
 export type CreateTask = z.input<typeof createTaskSchema>;
 
@@ -538,7 +541,7 @@ export const updateTaskSchema = z.object({
     .nullable()
     .optional(),
   dueDate: isoDateSchema.nullable().optional(),
-  estimateMinutes: z.int().min(1).max(MAX_ESTIMATE_MINUTES).nullable().optional(),
+  estimateMinutes: estimateSchema.nullable().optional(),
   /** Setting the status it already has changes nothing, the closing time included. */
   status: z.enum(TASK_STATUSES).optional(),
 });
