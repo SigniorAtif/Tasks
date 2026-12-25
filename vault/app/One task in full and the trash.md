@@ -66,7 +66,7 @@ Three small traps:
 *From `apps/web/src/components/Sheet.tsx`:*
 ```ts
   const leave = () => {
-    if (mayClose()) close();
+    if (mayClose(close)) close();
   };
 ```
 

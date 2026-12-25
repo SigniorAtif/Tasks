@@ -16,6 +16,7 @@ The fifth slice of v1.0. A task can hold a checklist: "Load it", "Set the cone",
 - `apps/api/drizzle/0014_checklists.sql`: the `checklist_item` table.
 - `apps/api/src/tasks/checklist.ts`: add, change, remove.
 - `apps/web/src/tasks/Checklist.tsx`: the lines in the sheet.
+- `apps/web/src/tasks/checklist-saver.ts`: what's typed and not saved yet, and the saving of it.
 - `apps/web/src/tasks/checklist.ts`: what the list looks like after a change, before the server answers.
 
 ## Ticking the last line does nothing more
@@ -38,7 +39,7 @@ So a change is drawn on top of what the list has *now*:
 
 *From `apps/web/src/tasks/task-changes.ts`:*
 ```ts
-      putTask(queryClient, changedTask({ ...change, task: inList ?? change.task }, Date.now()));
+      putTask(queryClient, changedTask({ ...change, task: inList() }, Date.now()));
 ```
 
 ## Saving as you go, in a form that doesn't
@@ -48,11 +49,16 @@ The fields above wait for Save. A checklist that did the same would be odd: you 
 That mix needs care in three places:
 
 - **Enter.** In a form, Enter presses Save, and the sheet would close after the first line. The boxes here catch it and save only the line.
-- **Closing.** Something typed and not yet added counts as unsaved, so the sheet warns before it closes. Pressing Save adds it as well.
-- **Failing.** The line leaves the box at once, as in the add box for tasks. If it isn't saved, the text goes back into the box, unless you've typed something else there by then.
+- **Closing.** Something typed and not yet added counts as unsaved, so the sheet warns before it closes. Pressing Save adds it as well, and waits for every line that's still on its way. Otherwise the sheet could close just before a line fails, and nobody would hear of it.
+- **Failing.** The line leaves the box at once, as in the add box for tasks. If it isn't saved, it stands under the list with "Try again" and "Discard".
+
+"Try again" sends the line with the *same id* as before. Suppose the server saved the line and only its answer got lost on the way. With a new id you'd get the line twice. With the same id the server sees that it has this one already, and just answers.
+
+All of this lives in `checklist-saver.ts`, a plain object without any React in it. The first version sat inside the sheet's component, where its overlaps (a rename still on its way while you press Save) couldn't be tested without a browser, and a review found three bugs there. Outside it, a test hands it a pretend `send` and decides itself when each answer comes, and whether it's a failure.
 
 ## Check yourself
 
 - Why does a line get a row and not a place in a JSON list?
 - Why is the second tick drawn on top of the cached list?
 - What happens to a half-typed line when you press Save?
+- Why does "Try again" use the old id?
