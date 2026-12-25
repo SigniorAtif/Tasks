@@ -58,6 +58,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | callback ref | A function passed as `ref`: React calls it with the element once it's on the page, and with `null` when it leaves | [[Shared form pieces]] |
 | captive portal | Wi-Fi that needs a login page first (KIIT's): the phone says "online" but requests fail until you log in | [[IndexedDB and offline storage]], [[Offline reads]] |
 | cgroups | Linux feature that limits a container's CPU and memory | [[Containers and images]] |
+| Chip | A small rounded label on the screen for one thing the app understood or you picked, often with a cross to take it away. | [[Symbols in the add box]] |
 | CI / CD | Automatic checks on every PR / automatic deploy after merging | [[CI and CD]], [[Deploy and CI]] |
 | class line (slot) | One `day` + `start` + `end` in a timetable file; it becomes one weekly series | [[Timetable files and seeding]] |
 | closure | A function that keeps the variables around it when it was made; `showsWith` returns one that keeps its two lookup maps | [[Archive and last days]] |
@@ -204,6 +205,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `Location` header | Sent with a `201`: the URL where the new row now lives (`/api/v1/series/<id>`) | [[Calendar API]] |
 | `LOGIN` / `NOLOGIN` | Whether a role may open a connection; `tasks_app` is `NOLOGIN` and is only switched into | [[Roles and privileges]] |
 | locator | Playwright's description of how to find an element (`getByRole('button', { name: 'Save' })`); it looks again each time it's used | [[End-to-end tests and Playwright]] |
+| Lookbehind | A part of a regular expression that checks what stands *before* a place without taking it: `(?<!\S)` is "no letter or sign right before this". | [[Symbols in the add box]] |
 | lost update | Two writers each save a whole value, and the second erases the first one's change without knowing it existed | [[Web Locks and BroadcastChannel]] |
 | manifest (web app) | The JSON telling the phone the app's name, icons and colours, so it can be installed | [[PWAs and service workers]] |
 | `matchMedia` | Asks a media query from JavaScript, with a `change` event when the answer flips | [[Responsive layouts]] |
