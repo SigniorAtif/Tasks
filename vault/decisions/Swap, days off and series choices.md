@@ -141,7 +141,7 @@ Only what v0.3 already queues (cancel, restore, change reason) plus notes. Swap,
 
 ## Dogfood counters
 
-The formal dogfood (D-014) ends when there are "zero wrong occurrences in the last 7 days", so something has to count them. An `app_events` table records opens, cancels, restores, swaps and days off, server-side. The occurrence sheet gets a small **Something's wrong** link with an optional line of text. You only see a "Noted" toast.
+The formal dogfood (D-014) ends when there are "zero wrong occurrences in the last 7 days", so something has to count them. An `app_events` table records opens, cancels, restores, swaps and days off, server-side. The occurrence sheet gets a small **Something's wrong** link with an optional line of text. Sending it answers "Noted", right there on the sheet.
 
 ## Size and order
 
@@ -158,6 +158,25 @@ flowchart TD
 ```
 
 The model changes come first because everything after builds on them: the swap copies series that might be one-offs, the clash check expands them, and days off must know which series have no group.
+
+## Settled while building
+
+The plan left some questions open. These were answered during the build (December 2026), each with the choice that keeps your data and surprises you least. Any of them can still be changed.
+
+| Question | Answer | Why |
+|---|---|---|
+| When does the clash check run? | After the save, only when days, times, dates or the repeat changed. If it fails, it says nothing | The save already worked. An error about a check nobody asked for would look like the save failed |
+| Does the swap copy classes that already ended? | Yes, but not one-offs | If you gave each class a last day one by one instead of the group, leaving out ended ones would copy nothing at all. A one-off, like the dentist, belongs to this semester only |
+| How long can one batch of days off be? | 120 days | Longer is nearly always a mistyped year |
+| A day has both a holiday and "I'm away". Which counts? | The holiday | The class wasn't held, so you didn't miss it |
+| Can a cancelled class be moved? | Restore it first | "Cancelled, but on Thursday" means two things at once. A moved class can be cancelled, and stays where it is |
+| What hides a move or an extra? | Only its group's last day | You placed it by hand. A change to the timetable shouldn't make it vanish |
+| Can an extra be moved? | No: remove it and add it again | It has no slot in the timetable to go back to |
+| What does an extra start from? | The class's usual time, length and room | Most make-up classes are the usual class on another day |
+| A note is too long to save | It stays in the box, with a message, until you reload | Cutting it would lose text without saying so |
+| Two devices wrote a note on the same class | The one that arrives late is kept above what you typed | Losing neither is worth a little tidying up |
+| What counts as a cancel? | A class going from on to off. Changing the reason, or a retry, doesn't | Otherwise the number measures your signal, not your week |
+| Who counts? | The server, inside the change itself. The phone only reports opens and "Something's wrong" | A count that can disagree with the data answers nothing |
 
 ## What moved out of v0.3b
 

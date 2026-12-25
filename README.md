@@ -5,7 +5,9 @@ A calendar and tasks hybrid for students and builders. Your fixed week stays vis
 Status: pre-release (`0.x.x`). Built so far:
 - v0.0, the walking skeleton: sign-in, a database, the installable PWA shell, the production image, CI and the deploy pipeline;
 - v0.1, the recurrence engine;
-- v0.2, the readable calendar: your timetable as a day view on a phone and a week view on a laptop, a form to add and edit classes, and offline reads.
+- v0.2, the readable calendar: your timetable as a day view on a phone and a week view on a laptop, a form to add and edit classes, and offline reads;
+- v0.3, cancelling one class (offline too), and groups that end and archive;
+- v0.3b, changing a class from a day on, the semester swap, days off, moving one class, extra classes, one-off events, and notes.
 
 Design docs live in `docs/brainstorm/`.
 
