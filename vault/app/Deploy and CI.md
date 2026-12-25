@@ -159,7 +159,7 @@ flowchart TD
       # …
         - name: Copy the stack files to ~/tasks
           working-directory: deploy
-          run: scp compose.prod.yaml Caddyfile deploy.sh box:tasks/
+          run: scp compose.prod.yaml Caddyfile deploy.sh backup.sh box:tasks/
 
         - name: Run deploy.sh on the box
           run: |

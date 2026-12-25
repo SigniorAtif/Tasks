@@ -81,6 +81,7 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 6. [[Checklists]]: one row per line, ticks that save at once inside a form that doesn't.
 7. [[Tasks beside the week]]: one list in two places, and a key that knows when to stay quiet.
 8. [[Symbols in the add box]]: reading a line of text, and leaving alone what isn't clear.
+9. [[Nightly backups]]: a lock that only closes, and why a backup counts only once it's been restored.
 
 ## Foundations, in order (bottom-up)
 

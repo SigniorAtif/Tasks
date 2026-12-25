@@ -289,6 +289,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | responsive layout | A layout that changes shape with the screen's width | [[Responsive layouts]] |
 | REST | The common API style: resources named by URLs, the standard methods, status codes, no memory between requests | [[REST resources and CRUD]] |
 | restore (cache) | Read the saved cache from IndexedDB and hydrate it into memory; ours runs before the first draw | [[Offline reads]] |
+| Restore drill | Practising the restore of a backup before you need it | [[Nightly backups]] |
 | `resumePausedMutations` | Starts every paused mutation again; the client calls it on `online` and on focus, our startup calls it for the restored queue | [[Mutations and offline queues]] |
 | `retryDelay` | How long TanStack waits before the next try; by default 1 s, 2 s, 4 s …, at most 30 s | [[Mutations and offline queues]] |
 | reverse proxy | A server that receives requests on behalf of another (Caddy, Cloudflare) | [[Reverse proxies and TLS]] |
