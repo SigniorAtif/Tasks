@@ -26,7 +26,7 @@ import {
   seriesBody,
   signIn,
 } from '../test/calendar.ts';
-import { resetDatabase, testDb } from '../test/database.ts';
+import { apiDb, resetDatabase, testDb } from '../test/database.ts';
 
 const GROUPS = '/api/v1/groups';
 const SERIES = '/api/v1/series';
@@ -151,7 +151,7 @@ describe('row-level security under the repositories', () => {
     );
     await asBob.post(SERIES, seriesBody(bobsGroup.id, { title: 'Evening run' }));
 
-    const seenByBob = await withUser(testDb, asBob.userId, ({ tx }) => tx.select().from(series));
+    const seenByBob = await withUser(apiDb, asBob.userId, ({ tx }) => tx.select().from(series));
     expect(seenByBob.map((row) => [row.title, row.userId])).toEqual([
       ['Evening run', asBob.userId],
     ]);
@@ -161,7 +161,7 @@ describe('row-level security under the repositories', () => {
 
   it('hides her rows from queries that filter by id only, and blocks writes to them', async () => {
     const { asBob, group, ds } = await twoUsers();
-    const byIdOnly = await withUser(testDb, asBob.userId, async ({ tx }) => ({
+    const byIdOnly = await withUser(apiDb, asBob.userId, async ({ tx }) => ({
       found: await tx.select().from(scheduleGroup).where(eq(scheduleGroup.id, group.id)),
       renamed: await tx
         .update(series)
