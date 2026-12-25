@@ -26,17 +26,12 @@ test('tasks are added with Enter, ticked off and kept', async ({ page, context }
 
   await test.step('tick, undo, tick again', async () => {
     const tick = page.getByRole('checkbox', { name: 'Buy a notebook' });
-    await tick.click();
+    await answered(page, () => tick.click());
     await expect(tick).toBeChecked();
-    await page.getByRole('button', { name: 'Undo' }).click();
+    await answered(page, () => page.getByRole('button', { name: 'Undo' }).click());
     await expect(tick).not.toBeChecked();
-    const saved = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'PATCH' &&
-        response.request().postData()?.includes('done') === true,
-    );
-    await tick.click();
-    expect((await saved).ok()).toBe(true);
+    // Reload only once the server has this one.
+    await answered(page, () => tick.click());
   });
 
   await test.step('reload: both are there, the finished one still in its place', async () => {
@@ -48,3 +43,10 @@ test('tasks are added with Enter, ticked off and kept', async ({ page, context }
 });
 
 const rows = (page: Page) => page.getByRole('list', { name: 'Misc' }).getByRole('listitem');
+
+/** Does something that changes a task, and waits until the server has answered it. */
+async function answered(page: Page, change: () => Promise<void>): Promise<void> {
+  const answer = page.waitForResponse((response) => response.request().method() === 'PATCH');
+  await change();
+  expect((await answer).ok()).toBe(true);
+}
