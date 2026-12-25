@@ -1,0 +1,11 @@
+# Starts tasks-backup.service every night at 03:00 in India (21:30 UTC).
+[Unit]
+Description=Nightly backup of the Tasks database
+
+[Timer]
+OnCalendar=*-*-* 21:30:00 UTC
+# If the box was off at that time, do it as soon as it's back.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

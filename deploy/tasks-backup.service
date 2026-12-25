@@ -1,0 +1,10 @@
+# Runs backup.sh once. Goes in ~/.config/systemd/user/ of the user `deploy`.
+[Unit]
+Description=Send an encrypted backup of the Tasks database to R2
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=DOCKER_HOST=unix://%t/podman/podman.sock
+ExecStart=%h/tasks/backup.sh
+TimeoutStartSec=10min
