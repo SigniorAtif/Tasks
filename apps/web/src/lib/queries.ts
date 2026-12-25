@@ -13,6 +13,7 @@ import {
   type OccurrenceNote,
   paths,
   type SeriesList,
+  type TaskList,
 } from '@tasks/core';
 import { apiGet } from './api.ts';
 import { type OccurrenceName, occurrencePath } from './occurrence-name.ts';
@@ -52,6 +53,12 @@ export const seriesListQuery = queryOptions({
 export const daysOffQuery = queryOptions({
   queryKey: ['days-off'],
   queryFn: ({ signal }) => apiGet<DaysOffList>(paths.daysOff, { signal }),
+});
+
+/** The open tasks and those closed lately, in the user's order. */
+export const tasksQuery = queryOptions({
+  queryKey: ['tasks'],
+  queryFn: ({ signal }) => apiGet<TaskList>(paths.tasks, { signal }),
 });
 
 /** The whole note of one occurrence, for its sheet. The calendar only carries the start of it. */

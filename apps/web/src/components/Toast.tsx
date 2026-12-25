@@ -20,9 +20,12 @@ export interface ToastMessage {
 export function Toast({
   message,
   onDismiss,
+  aboveTabs = false,
 }: {
   message: ToastMessage | null;
   onDismiss: () => void;
+  /** Keep clear of the section tabs, which are at the bottom below 1024 px. */
+  aboveTabs?: boolean;
 }) {
   // The latest `onDismiss`, without restarting the timer when the screen re-renders.
   const dismiss = useEffectEvent(onDismiss);
@@ -35,7 +38,7 @@ export function Toast({
   return (
     <div
       role="status"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      className={`pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${aboveTabs ? 'bottom-14 lg:bottom-0' : 'bottom-0'}`}
     >
       {message !== null && (
         <div className="pointer-events-auto flex max-w-sm items-center gap-4 rounded-xl bg-slate-900 py-2 pr-2 pl-4 text-sm text-white shadow-lg dark:bg-slate-100 dark:text-slate-900">

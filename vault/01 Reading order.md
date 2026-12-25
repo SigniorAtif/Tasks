@@ -74,6 +74,7 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 ## Path 6: v1.0, tasks and projects
 
 1. [[Task and project choices]] (a decision): Misc, projects, checklists, the three states, the trash, numbers like T-42, and what waits for later. Read it before any of the code.
+2. The first slice: [[The task list]]: giving out numbers without giving one twice, an order that changes one row at a time, and a tick you see before the server has heard of it.
 
 ## Foundations, in order (bottom-up)
 

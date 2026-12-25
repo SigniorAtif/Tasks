@@ -15,8 +15,9 @@ export {
   type SeriesImpact,
   type SeriesList,
   type SwapPreview,
+  type TaskList,
 } from './api.ts';
-export { archiveDay, dayBefore, isArchived, localDateOf } from './days.ts';
+export { archiveDay, dayBefore, daysBefore, isArchived, localDateOf, startOfDay } from './days.ts';
 export { countWords, MAX_NOTE_CHARS, MAX_NOTE_WORDS, notePreview } from './note.ts';
 export { COLOR_TOKENS, type ColorToken, DEFAULT_COLOR_TOKEN } from './palette.ts';
 export { chainOf, chainsOf, lastPiece } from './recurrence/chain.ts';
@@ -59,6 +60,7 @@ export {
   type CreateExtra,
   type CreateGroup,
   type CreateSeries,
+  type CreateTask,
   calendarQuerySchema,
   colorTokenSchema,
   createDaysOffSchema,
@@ -66,6 +68,7 @@ export {
   createExtraSchema,
   createGroupSchema,
   createSeriesSchema,
+  createTaskSchema,
   daysOffPreviewSchema,
   EVENT_NAMES,
   type EventName,
@@ -84,13 +87,23 @@ export {
   type UpdateGroup,
   type UpdateOccurrence,
   type UpdateSeries,
+  type UpdateTask,
   updateExtraSchema,
   updateGroupSchema,
   updateOccurrenceSchema,
   updateSeriesSchema,
+  updateTaskSchema,
   wallTimeSchema,
 } from './schemas.ts';
 export { copiedSeries, nextGroupName, seriesToCopy } from './swap.ts';
+export {
+  CLOSED_TASK_DAYS,
+  MAX_TASK_TITLE,
+  TASK_STATUSES,
+  type Task,
+  type TaskStatus,
+  taskRef,
+} from './tasks.ts';
 export {
   TIMETABLE_FORMAT,
   type TimetableFile,

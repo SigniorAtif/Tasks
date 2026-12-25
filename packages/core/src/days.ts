@@ -21,6 +21,25 @@ export function localDateOf(epochMs: number, tzid: IanaZone, dayBoundary: WallTi
   return (beforeBoundary ? date.subtract({ days: 1 }) : date).toString();
 }
 
+/**
+ * The moment the user's day `date` starts, in ms since 1970: `localDateOf` the other way
+ * round. A boundary skipped by a daylight-saving jump becomes the first moment after it.
+ */
+export function startOfDay(date: ISODate, tzid: IanaZone, dayBoundary: WallTime): number {
+  const plainTime = Temporal.PlainTime.from(dayBoundary);
+  const start = Temporal.PlainDate.from(date).toZonedDateTime({ timeZone: tzid, plainTime });
+  // Skipped, so Temporal moved it on by the length of the jump: 02:30 became 03:30. The day
+  // starts at the jump itself.
+  const skipped = !start.toPlainTime().equals(plainTime);
+  const jump = skipped ? start.getTimeZoneTransition('previous') : null;
+  return (jump ?? start).epochMilliseconds;
+}
+
+/** The day `count` days before `date`. */
+export function daysBefore(date: ISODate, count: number): ISODate {
+  return Temporal.PlainDate.from(date).subtract({ days: count }).toString();
+}
+
 /** The day before `date`. */
 export function dayBefore(date: ISODate): ISODate {
   return Temporal.PlainDate.from(date).subtract({ days: 1 }).toString();

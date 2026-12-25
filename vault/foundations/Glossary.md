@@ -62,6 +62,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | closure | A function that keeps the variables around it when it was made; `showsWith` returns one that keeps its two lookup maps | [[Archive and last days]] |
 | Cloudflare | Sits in front of the server: DNS, edge HTTPS, blocks abuse, hides the server's IP | [[How a request travels]] |
 | cluster (layout) | Calendar blocks joined by overlaps, directly or through a chain; each is laid out on its own | [[Interval partitioning]] |
+| collation | The rules for sorting text; `collate "C"` compares byte by byte, so `B` comes before `a` | [[The task list]] |
 | collection / item | A list resource (`/api/v1/series`) and one member of it (`/api/v1/series/:id`) | [[REST resources and CRUD]] |
 | `color-mix()` | CSS that blends two colours: `color-mix(in oklab, teal 20%, white)` is a light teal tint | [[CSS variables]] |
 | colour token | A group's colour stored as a name (`teal`), turned into a light or dark colour by CSS; one of ten | [[Calendar grid choices]], [[CSS variables]] |
@@ -234,7 +235,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | `onChangeDropped` | Hears every queued change the server refused for good, starting with drops nobody heard yet | [[Offline cancels]] |
 | one tab at a time | The app runs in one browser tab; a second tab shows "Tasks is open in another tab" with Use here | [[Offline cancels]], [[Offline cancel choices]] |
 | `onlineManager` | TanStack Query's idea of whether the device is online, from the browser's `online` / `offline` events; starts as online, hears events only while a client is mounted, and our startup seeds it from `navigator.onLine` | [[Offline reads]], [[Mutations and offline queues]] |
-| optimistic update | Showing a write's result before the server confirms it; ours draws queued changes on top of the cache instead of writing them in | [[Mutations and offline queues]], [[Offline cancel choices]] |
+| optimistic update | Showing a write's result before the server confirms it; ours draws queued changes on top of the cache instead of writing them in | [[Mutations and offline queues]], [[Offline cancel choices]], [[The task list]] |
 | optional field (`?`) | A field that may be missing entirely; we use `\| null` instead for stored data | [[TypeScript essentials]], [[Core types]] |
 | origin | Scheme + host + port (`https://tasks.ahmedatif.in`); browsers' unit of trust | [[Origin]] |
 | ORM | A library that hides SQL behind objects (Prisma); Drizzle is closer to SQL | [[Postgres and SQL basics]] |

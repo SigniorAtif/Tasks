@@ -6,18 +6,19 @@ import { AddMenu } from '../components/AddMenu.tsx';
 import { Logo } from '../components/Logo.tsx';
 import { SyncBadge } from '../components/SyncBadge.tsx';
 import { isUnauthenticated } from '../lib/api.ts';
-import { meQuery } from '../lib/queries.ts';
+import { meQuery, tasksQuery } from '../lib/queries.ts';
 import { requireSession } from '../lib/require-session.ts';
 
 // `/`, the home screen: this week's calendar, a menu to add things, the
 // "offline · last synced" badge, and the account menu (sign out, deployed
 // commit) behind the avatar. Tapping a class opens its sheet (CalendarScreen).
 export const Route = createFileRoute('/')({
-  // The week view needs the whole window, not the phone-width column (__root.tsx).
-  staticData: { wide: true },
+  staticData: { section: 'calendar' },
   // No session → /login before anything draws; offline, the user saved on the
   // device counts (src/lib/require-session.ts).
   beforeLoad: ({ context }) => requireSession(context.queryClient),
+  // Not for this screen: so the Tasks tab opens at once, and also with no signal.
+  loader: ({ context }) => void context.queryClient.prefetchQuery(tasksQuery),
   component: HomeScreen,
 });
 

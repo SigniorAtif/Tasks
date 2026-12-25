@@ -1,4 +1,4 @@
-// Two rules every create and update in the calendar tables follows.
+// Two rules every create and update in the app's own tables follows.
 //
 // Idempotent creates (D-034, D-042): the client makes the id. If a network
 // hiccup makes the PWA send the same create twice, the second one must not

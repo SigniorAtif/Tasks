@@ -13,11 +13,11 @@ import { and, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import { occurrenceOverride } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
+import { idTaken, refused } from '../db/writes.ts';
 import { recordStatus } from '../events/events.ts';
 import { groupOfSeries } from './groups.ts';
 import { type OverrideRow, toOverride } from './rows.ts';
 import { findSeries, lockChain } from './series.ts';
-import { idTaken, refused } from './writes.ts';
 
 export type NewExtra = z.output<typeof createExtraSchema>;
 export type ExtraChanges = z.output<typeof updateExtraSchema>;

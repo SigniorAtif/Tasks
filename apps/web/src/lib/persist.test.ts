@@ -67,7 +67,7 @@ describe('shouldPersistQuery', () => {
 
   it('never keeps healthz or keys it does not know', () => {
     expect(shouldPersistQuery(cachedQuery(['healthz']), NOW)).toBe(false);
-    expect(shouldPersistQuery(cachedQuery(['tasks']), NOW)).toBe(false);
+    expect(shouldPersistQuery(cachedQuery(['something-else']), NOW)).toBe(false);
   });
 
   it('keeps nothing for a query that never had an answer', () => {

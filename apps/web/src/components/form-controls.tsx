@@ -197,6 +197,15 @@ export function FormBanner({
 /** The id of the offline note, so a disabled button can point at it. */
 export const OFFLINE_NOTE_ID = 'form-offline';
 
+/** Why the controls that change something are off. */
+export function OfflineNote() {
+  return (
+    <p id={OFFLINE_NOTE_ID} className="text-sm text-amber-800 dark:text-amber-300">
+      You're offline. Changes need a connection.
+    </p>
+  );
+}
+
 /**
  * Save and Cancel. Writes are online-only (D-048), so offline both Save and
  * the note above it say so, instead of a tap that fails.
@@ -218,11 +227,7 @@ export function SaveRow({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      {offline && (
-        <p id={OFFLINE_NOTE_ID} className="text-sm text-amber-800 dark:text-amber-300">
-          You're offline. Changes need a connection.
-        </p>
-      )}
+      {offline && <OfflineNote />}
       <div className="flex gap-3">
         <button
           type="submit"

@@ -14,13 +14,16 @@ import {
   DEFAULT_COLOR_TOKEN,
   DEFAULT_PROFILE,
   EVENT_NAMES,
+  MAX_TASK_TITLE,
   type Rule,
+  TASK_STATUSES,
 } from '@tasks/core';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -53,6 +56,12 @@ const updatedAt = () => instant('updated_at').notNull().defaultNow();
 
 /** A calendar day with no time or zone. Kept as the `YYYY-MM-DD` string the contract uses. */
 const day = (name: string) => date(name, { mode: 'string' });
+
+/**
+ * A row's place in a list the user orders by hand: a short text that sorts between its
+ * neighbours' (tasks/tasks.ts). Compared byte by byte (`collate "C"`): a language's own rules would put `a` before `B`, and the keys count on `B` before `a`.
+ */
+const sortKey = customType<{ data: string }>({ dataType: () => 'text collate "C"' });
 
 /** The owner of a row: every app table has one, and every query is limited to it. */
 const ownerId = () =>
@@ -409,3 +418,47 @@ export const appEvents = pgTable(
     check('app_events_name', sql`${table.name} in (${sqlList(EVENT_NAMES)})`),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Tasks (v1.0). Row-level security as for the calendar: migration 0011.
+// ---------------------------------------------------------------------------
+
+/** One thing to do. */
+export const task = pgTable(
+  'task',
+  {
+    id: id(),
+    userId: ownerId(),
+    /** `T-42`: from `task_counter`, never reused. */
+    ref: integer('ref').notNull(),
+    title: text('title').notNull(),
+    status: text('status', { enum: TASK_STATUSES }).notNull().default('open'),
+    closedAt: instant('closed_at'),
+    sortKey: sortKey('sort_key').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt().$onUpdate(() => new Date()),
+  },
+  (table) => [
+    unique('task_user_id_id_unique').on(table.userId, table.id),
+    unique('task_user_id_ref_unique').on(table.userId, table.ref),
+    check(
+      'task_title_length',
+      sql`char_length(${table.title}) between 1 and ${sql.raw(String(MAX_TASK_TITLE))}`,
+    ),
+    check('task_status', sql`${table.status} in (${sqlList(TASK_STATUSES)})`),
+    // Closed exactly when there's a time it was closed at.
+    check('task_closed_at', sql`(${table.status} = 'open') = (${table.closedAt} is null)`),
+  ],
+);
+
+/**
+ * The last task number each user got. A row of its own, so numbers aren't reused when the
+ * newest task goes, and so there's something to lock: adding or ordering tasks takes this
+ * row's lock first, which makes one user's changes wait for each other (tasks/tasks.ts).
+ */
+export const taskCounter = pgTable('task_counter', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => authUser.id, { onDelete: 'cascade' }),
+  lastRef: integer('last_ref').notNull().default(0),
+});

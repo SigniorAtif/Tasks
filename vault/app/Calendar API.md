@@ -70,8 +70,8 @@ Step by step, with the files open:
    ```ts
    // apps/api/src/app.ts
      const scoped = userScope(db);
-     const { groups, series, calendar, occurrences, extras, daysOff, events } = paths;
-  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff, events]) {
+     const { groups, series, calendar, occurrences, extras, daysOff, events, tasks } = paths;
+  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff, events, tasks]) {
        app.use(`${prefix}/*`, scoped);
      }
    // apps/api/src/http/user-scope.ts
@@ -190,7 +190,7 @@ What to notice:
 
 ## Creating a row: idempotent, and the 409
 
-Your phone on campus Wi-Fi sends "create Data Structures", the answer is lost, and it sends the same request again, with the same `id` ([[Idempotency and retries]]). `createGroup` and `createSeries` (`calendar/groups.ts`, `calendar/series.ts`, with the helpers in `calendar/writes.ts`) handle all three cases with one insert and at most one lookup:
+Your phone on campus Wi-Fi sends "create Data Structures", the answer is lost, and it sends the same request again, with the same `id` ([[Idempotency and retries]]). `createGroup` and `createSeries` (`calendar/groups.ts`, `calendar/series.ts`, with the helpers in `db/writes.ts`) handle all three cases with one insert and at most one lookup:
 
 ```mermaid
 flowchart TD
@@ -221,7 +221,7 @@ export async function createSeries(scope: UserScope, input: NewSeries): Promise<
   if (row) return { row: toSeries(row), created: true };
   return alreadyCreated(await findSeries(scope, input.id));
 }
-// apps/api/src/calendar/writes.ts
+// apps/api/src/db/writes.ts
 export const idTaken = () =>
   new AppError('conflict', {
     detail: 'That id is already in use. Make a new one and try again.',
@@ -250,11 +250,11 @@ zod checks every body first. But some rules need the stored row, which only the 
 
 (Until v0.3 the classic example was a group's first and last day. A group has no first day any more, so that check, `schedule_group_active_range`, was dropped in migration `0003`. The series' check works the same way.)
 
-`calendar/constraints.ts` turns that into a `422`. It reads the error's code and constraint name (`db/pg-errors.ts` finds Postgres' error inside Drizzle's wrapper), looks the constraint up in a table, and names a field. A rule about two fields lists both sides, and the side you actually sent gets the blame. So the answer is `{ "path": "startDate", "message": "must be on or before untilDate" }`, not a message about `untilDate`, which you never touched.
+`db/constraints.ts` turns that into a `422`. It reads the error's code and constraint name (`db/pg-errors.ts` finds Postgres' error inside Drizzle's wrapper), looks the constraint up in a table, and names a field. A rule about two fields lists both sides, and the side you actually sent gets the blame. So the answer is `{ "path": "startDate", "message": "must be on or before untilDate" }`, not a message about `untilDate`, which you never touched.
 
-*From `apps/api/src/calendar/constraints.ts` and `apps/api/src/db/pg-errors.ts` (shortened):*
+*From `apps/api/src/db/constraints.ts` and `apps/api/src/db/pg-errors.ts` (shortened):*
 ```ts
-// apps/api/src/calendar/constraints.ts
+// apps/api/src/db/constraints.ts
   series_until_date: [
     { path: 'untilDate', message: 'must be on or after startDate' },
     { path: 'startDate', message: 'must be on or before untilDate' },
@@ -341,8 +341,8 @@ What to notice:
 | `src/http/row-id.ts` | `rowId()`: `:id` must be a UUID, else `404`. `noSuchRow()`: the one 404 for "missing or not yours" |
 | `src/routes/groups.ts`, `series.ts`, `calendar.ts` | The handlers: parse, call the repository inside `asUser`, answer |
 | `src/calendar/groups.ts`, `series.ts`, `overrides.ts` | Repositories: every query takes a `UserScope` and filters by `scope.userId` |
-| `src/calendar/writes.ts` | `alreadyCreated()` (200 or 409) and `guardedWrite()` (constraint failure → 422) |
-| `src/calendar/constraints.ts` | Constraint name → field and message |
+| `src/db/writes.ts` | `alreadyCreated()` (200 or 409) and `guardedWrite()` (constraint failure → 422) |
+| `src/db/constraints.ts` | Constraint name → field and message |
 | `src/calendar/rows.ts` | Row → contract shape: `toGroup`, `toSeries`, `toOverride` |
 | `src/db/pg-errors.ts` | `SQLSTATE` codes and `pgErrorOf()`, which digs Postgres' error out of Drizzle's |
 | `src/db/user-scope.ts` | `withUser`, `UserScope`, `AsUser` ([[Row-level security in our database]]) |

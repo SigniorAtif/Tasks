@@ -1,0 +1,153 @@
+// Adding and changing tasks. Like every write but an occurrence's cancel and note, these need
+// a connection (D-048). A change shows at once and is taken back if it fails, so a tick
+// doesn't wait for the server.
+
+import {
+  mutationOptions,
+  type QueryClient,
+  useMutation,
+  useMutationState,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { type CreateTask, paths, type Task, type TaskList, type UpdateTask } from '@tasks/core';
+import { apiSend } from '../lib/api.ts';
+import { tasksQuery } from '../lib/queries.ts';
+
+/** Every write to tasks has this key, so the last one to finish can be told apart. */
+const TASK_WRITE = ['task-write'];
+const TASK_CREATE = [...TASK_WRITE, 'create'];
+const TASK_UPDATE = [...TASK_WRITE, 'update'];
+
+/**
+ * Writes with one scope are sent one at a time, in the order they were made. Side by side, a
+ * tick and its Undo could reach the server swapped, and the task would end up done.
+ */
+const IN_ORDER = { id: 'task-write' };
+
+const editList = (queryClient: QueryClient, edit: (tasks: Task[]) => Task[]) =>
+  queryClient.setQueryData<TaskList>(
+    tasksQuery.queryKey,
+    (list) => list && { ...list, tasks: edit(list.tasks) },
+  );
+
+/** Puts `task` in the cached list, in place of the old copy, or at the end. */
+export function putTask(queryClient: QueryClient, task: Task): void {
+  editList(queryClient, (tasks) =>
+    tasks.some((t) => t.id === task.id)
+      ? tasks.map((t) => (t.id === task.id ? task : t))
+      : [...tasks, task],
+  );
+}
+
+/** Whether no other write is running or waiting. The one that asks is still counted. */
+const isLastWrite = (queryClient: QueryClient) =>
+  queryClient.isMutating({ mutationKey: TASK_WRITE }) <= 1;
+
+/**
+ * Asks the server for the list again once the last write is done. Asking after each one would
+ * bring back a list from before the others, and undo their ticks for a moment.
+ */
+function refetchAfterLast(queryClient: QueryClient) {
+  if (!isLastWrite(queryClient)) return;
+  void queryClient.invalidateQueries({ queryKey: tasksQuery.queryKey });
+}
+
+// The options apart from the hooks, so tests can run them without React.
+
+export function createTaskOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationKey: TASK_CREATE,
+    mutationFn: (input: CreateTask) => apiSend<Task>('POST', paths.tasks, input),
+    // Kept until it's saved or discarded, so a failed one is still there after a visit to the
+    // calendar (`useUnsavedTasks`).
+    gcTime: Number.POSITIVE_INFINITY,
+    scope: IN_ORDER,
+    onSuccess: (task) => putTask(queryClient, task),
+    onSettled: () => refetchAfterLast(queryClient),
+  });
+}
+
+export interface TaskChange {
+  task: Task;
+  changes: UpdateTask;
+}
+
+/** The task as the server last had it, shared by the changes to it that are under way. */
+interface Confirmed {
+  task: Task;
+}
+
+/** The changes to one task that are running or waiting. */
+const changesUnderWay = (queryClient: QueryClient, id: string) =>
+  queryClient.getMutationCache().findAll({
+    mutationKey: TASK_UPDATE,
+    status: 'pending',
+    predicate: ({ state }) => (state.variables as TaskChange).task.id === id,
+  });
+
+/** The task as the server will most likely answer, to show until it does. */
+export function changedTask({ task, changes }: TaskChange, now: number): Task {
+  const { status = task.status } = changes;
+  const closedAt =
+    status === task.status ? task.closedAt : status === 'open' ? null : new Date(now).toISOString();
+  return { ...task, title: changes.title ?? task.title, status, closedAt };
+}
+
+export function updateTaskOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationKey: TASK_UPDATE,
+    scope: IN_ORDER,
+    mutationFn: ({ task, changes }: TaskChange) =>
+      apiSend<Task>('PATCH', `${paths.tasks}/${task.id}`, changes),
+    onMutate: async (change) => {
+      // A list already on its way was read before this change.
+      await queryClient.cancelQueries({ queryKey: tasksQuery.queryKey });
+      const [earlier] = changesUnderWay(queryClient, change.task.id);
+      const inList = queryClient
+        .getQueryData(tasksQuery.queryKey)
+        ?.tasks.find((task) => task.id === change.task.id);
+      const confirmed: Confirmed = (earlier?.state.context as Confirmed | undefined) ?? {
+        task: inList ?? change.task,
+      };
+      putTask(queryClient, changedTask(change, Date.now()));
+      return confirmed;
+    },
+    onSettled: (saved, _error, { task }, confirmed) => {
+      if (saved && confirmed) confirmed.task = saved;
+      // With an Undo waiting, this answer is old news. After the last change, saved or not,
+      // the task is what the server last said, never a guess an earlier change made.
+      if (confirmed && changesUnderWay(queryClient, task.id).length <= 1) {
+        putTask(queryClient, confirmed.task);
+      }
+      refetchAfterLast(queryClient);
+    },
+  });
+}
+
+/** A new task the server doesn't have yet: on its way, or refused or unanswered (`error`). */
+export interface UnsavedTask {
+  input: CreateTask;
+  error: Error | null;
+}
+
+/** The unsaved ones, oldest first, whichever screen they were typed on. */
+export function useUnsavedTasks(): UnsavedTask[] {
+  return useMutationState({
+    filters: {
+      mutationKey: TASK_CREATE,
+      predicate: ({ state }) => state.status === 'pending' || state.status === 'error',
+    },
+    select: ({ state }) => ({ input: state.variables as CreateTask, error: state.error }),
+  });
+}
+
+/** Forgets a failed one: discarded, or about to be sent again. */
+export function forgetUnsaved(queryClient: QueryClient, id: string): void {
+  const cache = queryClient.getMutationCache();
+  for (const mutation of cache.findAll({ mutationKey: TASK_CREATE, status: 'error' })) {
+    if ((mutation.state.variables as CreateTask).id === id) cache.remove(mutation);
+  }
+}
+
+export const useCreateTask = () => useMutation(createTaskOptions(useQueryClient()));
+export const useUpdateTask = () => useMutation(updateTaskOptions(useQueryClient()));
