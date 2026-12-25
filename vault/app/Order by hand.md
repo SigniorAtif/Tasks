@@ -9,13 +9,13 @@ The fourth slice of v1.0. "Reorder" above a list shows two buttons on every row,
 1. A list is a, b, c, d. You move d up one place. What's the smallest thing the app could send, so that it's still right if someone added a task on another device a second ago?
 2. Rows sort by a short text: a has `a0`, b has `a1`. What could c get to come between them?
 3. Task b was deleted, so on screen a and c are neighbours. You move d between them. May d get the key that b had?
-4. You press "down" with the keyboard, and want to press it again. Why might the second press do nothing?
+4. You press "down" with the keyboard, and want to press it again. What could have happened to the button in between?
 
 ## Files
 
 - `apps/api/src/tasks/sort-key.ts`: finds the two neighbours and makes a key between them.
 - `apps/web/src/tasks/order.ts`: the same move on a plain list, for showing it at once.
-- `apps/web/src/tasks/Reorder.tsx`: the buttons, and where the focus goes.
+- `apps/web/src/tasks/Reorder.tsx`: the buttons.
 
 ## Say where, not which number
 
@@ -43,20 +43,21 @@ So the moves share one list: the order the server last agreed to. A move that's 
 
 ## Where the focus goes
 
-React puts the rows in their new order by taking some out of the page and putting them back in elsewhere. A button inside such a row loses the focus, and the next press of Enter goes nowhere. So after the order changes, the code looks whether the focus was lost and gives it back to the button you pressed:
+React puts the rows in their new order by taking some out of the page and putting them back in elsewhere. A button inside such a row loses the focus for a moment, and the next press of Enter would go nowhere. React knows this: it remembers what had the focus before it changed the page, and gives it back.
+
+It works only because each row has a `key` with the task's id. With the position as the key, React would leave the rows where they are and change the *texts* in them. The focus would stay on the third row, which is now a different task, and "down, down" would move two tasks one place each.
+
+At the end of the list there's one more trap. "Down" has nowhere to go there, and a button that becomes `disabled` can't be pressed or reached any more. It gets `aria-disabled` instead. It looks switched off and a screen reader says so, but the focus stays, and the code ignores the press:
 
 *From `apps/web/src/tasks/Reorder.tsx`:*
 ```ts
-  useLayoutEffect(() => {
-    if (document.activeElement === document.body) pressed.current?.focus();
-    pressed.current = null;
-  }, [order]);
+          // Not `disabled`: at the end of the list the button would lose the focus.
+          aria-disabled={off}
 ```
-
-The same thing would happen at the end of the list, where "down" has nowhere to go: a button that becomes `disabled` can't keep the focus. It gets `aria-disabled` instead. It looks switched off and a screen reader says so, but the focus stays.
 
 ## Check yourself
 
 - Why does the app send "after b" and not a position or a key?
 - Why does the search for a neighbour include deleted tasks?
 - Three moves, only the first is saved. Which order must the screen end up with?
+- What goes wrong if a list uses the position as its `key`?
