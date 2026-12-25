@@ -56,7 +56,8 @@ export function readQuickAdd(
       const text: string | null = found && take(found.length);
       if (found && text) project = { id: found.project.id, name: found.project.name, text };
     } else {
-      const word = firstWord(rest);
+      // The sheet takes `1h 30m` too. Reading only the `1h` would leave "30m" in the title.
+      const word = /^\d+h\s+\d+m(?!\S)/i.exec(rest)?.[0] ?? firstWord(rest);
       // `~5` could be "about 5", so here the unit is needed.
       const minutes: number | null =
         estimate === null && /[hm]$/i.test(word) ? parseEstimate(word) : null;

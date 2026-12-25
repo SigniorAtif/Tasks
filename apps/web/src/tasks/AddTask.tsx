@@ -27,16 +27,21 @@ export function AddTask({
   /** The parts of the line whose chip was removed. */
   const [kept, setKept] = useState<string[]>([]);
   const projects = useQuery(projectsQuery);
-  const { active } = projectSections(projects.data?.projects ?? []);
+  const all = projects.data?.projects ?? [];
+  const { active } = projectSections(all);
   const { title, project, estimate } = readQuickAdd(line, active, kept);
   const input = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const createTask = useCreateTask();
   const toast = useToast();
-  // A task for another project shows there. If it isn't saved, it has to be said here too.
+  // A task for another project shows there. If it isn't saved, it has to be said here too. Misc
+  // also has those of a project that's archived or gone: its screen has no add box.
   const [addedHere, setAddedHere] = useState<string[]>([]);
   const unsaved = useUnsavedTasks().filter(
-    ({ input: task }) => task.projectId === projectId || addedHere.includes(task.id),
+    ({ input: task }) =>
+      task.projectId === projectId ||
+      addedHere.includes(task.id) ||
+      (projectId === null && !active.some(({ id }) => id === task.projectId)),
   );
   useShortcut('n', () => input.current?.focus());
 
@@ -60,8 +65,9 @@ export function AddTask({
     createTask.mutateAsync(task).then(
       (saved) => {
         if (saved.projectId === projectId) return;
-        const to = active.find(({ id }) => id === saved.projectId)?.name ?? 'Misc';
-        toast({ text: `Added to ${to}: ${saved.title}` });
+        const to = all.find(({ id }) => id === saved.projectId)?.name;
+        const where = saved.projectId === null ? ' to Misc' : to === undefined ? '' : ` to ${to}`;
+        toast({ text: `Added${where}: ${saved.title}` });
       },
       // It stays above the box, with the reason.
       () => undefined,

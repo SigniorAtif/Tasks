@@ -44,6 +44,12 @@ describe('readQuickAdd', () => {
     }
   });
 
+  it('takes hours and minutes with a space between them', () => {
+    expect(read('Essay ~1h 30m')).toEqual(['Essay', null, 90]);
+    expect(read('Essay ~1h 30 pages')).toEqual(['Essay 30 pages', null, 60]);
+    expect(read('Essay ~1h 30m', projects, ['~1h 30m'])).toEqual(['Essay ~1h 30m', null, null]);
+  });
+
   it('leaves what is no estimate', () => {
     for (const line of ['Buy ~5', 'Buy ~0m', 'Wait ~2h30', 'Wait ~soon', 'Wait ~99999h', '~ 2h']) {
       expect(read(line)).toEqual([line, null, null]);
