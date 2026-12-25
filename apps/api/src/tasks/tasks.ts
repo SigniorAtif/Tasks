@@ -2,8 +2,7 @@
 // takes a `UserScope`, so row-level security applies, and still filters by user itself.
 
 import type { createTaskSchema, Task, updateTaskSchema } from '@tasks/core';
-import { and, asc, eq, gte, isNull, max, or, sql } from 'drizzle-orm';
-import { generateKeyBetween } from 'fractional-indexing';
+import { and, asc, eq, gte, isNull, ne, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { toInstant } from '../calendar/rows.ts';
 import { task, taskCounter } from '../db/schema.ts';
@@ -11,6 +10,7 @@ import type { UserScope } from '../db/user-scope.ts';
 import { alreadyCreated, type Created, guardedWrite, refused } from '../db/writes.ts';
 import { lockLists } from './lock.ts';
 import { findProject } from './projects.ts';
+import { keyAfter, keyAtEnd, keyAtStart } from './sort-key.ts';
 
 export type NewTask = z.output<typeof createTaskSchema>;
 export type TaskChanges = z.output<typeof updateTaskSchema>;
@@ -55,19 +55,6 @@ export async function findTask(scope: UserScope, id: string): Promise<Task | und
   return row && toTask(row);
 }
 
-/**
- * The sort key after every task of the user's: in any project, closed and deleted ones too.
- * What comes after everything also comes last in its own list, so the lists need no keys of
- * their own.
- */
-export async function keyAtEnd(scope: UserScope): Promise<string> {
-  const [row] = await scope.tx
-    .select({ last: max(task.sortKey) })
-    .from(task)
-    .where(eq(task.userId, scope.userId));
-  return generateKeyBetween(row?.last ?? null, null);
-}
-
 /** Adds an open task at the end, or finds the one an earlier try with this id made. */
 export async function createTask(scope: UserScope, input: NewTask): Promise<Created<Task>> {
   const lastRef = await lockLists(scope);
@@ -78,7 +65,7 @@ export async function createTask(scope: UserScope, input: NewTask): Promise<Crea
 
   await inUse(scope, input.projectId);
   const ref = lastRef + 1;
-  const sortKey = await keyAtEnd(scope);
+  const sortKey = await keyAtEnd(scope, task);
   const [row] = await guardedWrite(Object.keys(input), () =>
     scope.tx
       .insert(task)
@@ -104,25 +91,45 @@ async function inUse(scope: UserScope, projectId: string | null): Promise<void> 
   throw refused('projectId', 'must be one of your projects');
 }
 
-/** The columns that put a task at the end of another list. Nothing for the list it's in. */
-async function placedIn(scope: UserScope, id: string, projectId: string | null) {
+/** The columns that put a task in another project, or in another place in its list. */
+async function placedAt(
+  scope: UserScope,
+  id: string,
+  { projectId, after }: Pick<TaskChanges, 'projectId' | 'after'>,
+) {
   await lockLists(scope);
   const current = await findTask(scope, id);
-  if (!current || current.projectId === projectId) return {};
-  await inUse(scope, projectId);
-  return { projectId, sortKey: await keyAtEnd(scope) };
+  if (!current) return {};
+  const target = projectId === undefined ? current.projectId : projectId;
+  const isNew = target !== current.projectId;
+  if (isNew) await inUse(scope, target);
+  if (after === undefined) {
+    return isNew ? { projectId: target, sortKey: await keyAtEnd(scope, task) } : {};
+  }
+
+  const inList = target === null ? isNull(task.projectId) : eq(task.projectId, target);
+  if (after === null) {
+    return { projectId: target, sortKey: await keyAtStart(scope, task, id, inList) };
+  }
+  const [anchor] = await scope.tx
+    .select()
+    .from(task)
+    .where(and(mine(scope, after), inList, ne(task.id, id)));
+  if (!anchor) throw refused('after', 'must be another task in the same list');
+  return { projectId: target, sortKey: await keyAfter(scope, task, id, anchor.sortKey) };
 }
 
 /** Applies the changes and returns the task as it is now; `undefined` if there's none. */
 export async function updateTask(
   scope: UserScope,
   id: string,
-  { status, projectId, ...fields }: TaskChanges,
+  { status, projectId, after, ...fields }: TaskChanges,
   now: Date,
 ): Promise<Task | undefined> {
   const set = {
     ...fields,
-    ...(projectId !== undefined && (await placedIn(scope, id, projectId))),
+    ...((projectId !== undefined || after !== undefined) &&
+      (await placedAt(scope, id, { projectId, after }))),
     ...(status !== undefined && {
       status,
       closedAt:

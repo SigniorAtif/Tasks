@@ -1,14 +1,14 @@
 // The `project` table: named, coloured sets of tasks (ADR v1.0).
 
 import type { createProjectSchema, Project, updateProjectSchema } from '@tasks/core';
-import { and, asc, eq, isNull, max, type SQL, sql } from 'drizzle-orm';
-import { generateKeyBetween } from 'fractional-indexing';
+import { and, asc, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { toInstant } from '../calendar/rows.ts';
 import { project, task } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
-import { alreadyCreated, type Created, guardedWrite } from '../db/writes.ts';
+import { alreadyCreated, type Created, guardedWrite, refused } from '../db/writes.ts';
 import { lockLists } from './lock.ts';
+import { keyAfter, keyAtEnd, keyAtStart } from './sort-key.ts';
 
 export type NewProject = z.output<typeof createProjectSchema>;
 export type ProjectChanges = z.output<typeof updateProjectSchema>;
@@ -54,11 +54,7 @@ export async function createProject(
   input: NewProject,
 ): Promise<Created<Project>> {
   await lockLists(scope);
-  const [end] = await scope.tx
-    .select({ last: max(project.sortKey) })
-    .from(project)
-    .where(eq(project.userId, scope.userId));
-  const sortKey = generateKeyBetween(end?.last ?? null, null);
+  const sortKey = await keyAtEnd(scope, project);
   const [row] = await guardedWrite(Object.keys(input), () =>
     scope.tx
       .insert(project)
@@ -71,15 +67,28 @@ export async function createProject(
   return alreadyCreated(found);
 }
 
+/** The key right after another project, or before all of them (`null`). */
+async function placeAfter(scope: UserScope, id: string, after: string | null): Promise<string> {
+  await lockLists(scope);
+  if (after === null) return keyAtStart(scope, project, id);
+  const [anchor] = await scope.tx
+    .select()
+    .from(project)
+    .where(and(mine(scope, after), ne(project.id, id)));
+  if (!anchor) throw refused('after', 'must be another of your projects');
+  return keyAfter(scope, project, id, anchor.sortKey);
+}
+
 /** Applies the changes; `undefined` if there's no such project. Its tasks stay as they are. */
 export async function updateProject(
   scope: UserScope,
   id: string,
-  { archived, ...fields }: ProjectChanges,
+  { archived, after, ...fields }: ProjectChanges,
   now: Date,
 ): Promise<Project | undefined> {
   const set = {
     ...fields,
+    ...(after !== undefined && { sortKey: await placeAfter(scope, id, after) }),
     ...(archived !== undefined && {
       // Archived twice, the first time stays.
       archivedAt: archived

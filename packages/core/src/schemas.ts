@@ -522,11 +522,15 @@ export const createTaskSchema = z.object({
 });
 export type CreateTask = z.input<typeof createTaskSchema>;
 
+/** Where to put a row: right after the one with this id, or first in its list (`null`). */
+const afterSchema = idSchema.nullable().optional();
+
 /** `PATCH /api/v1/tasks/:id`: only the fields that change. */
 export const updateTaskSchema = z.object({
   title: text(MAX_TASK_TITLE).optional(),
   /** Another project, or `null` for Misc. The task goes to the end of its new list. */
   projectId: idSchema.nullable().optional(),
+  after: afterSchema,
   notes: z
     .string()
     .max(MAX_TASK_NOTES, `must be ${MAX_TASK_NOTES.toLocaleString('en')} characters or fewer`)
@@ -554,5 +558,6 @@ export const updateProjectSchema = z.object({
   colorToken: colorTokenSchema.optional(),
   /** `false` brings it back. Setting what it already is changes nothing. */
   archived: z.boolean().optional(),
+  after: afterSchema,
 });
 export type UpdateProject = z.input<typeof updateProjectSchema>;
