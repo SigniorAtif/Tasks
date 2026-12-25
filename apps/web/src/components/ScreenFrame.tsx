@@ -3,11 +3,12 @@ import type { ReactNode } from 'react';
 import { SyncBadge } from './SyncBadge.tsx';
 
 /** Where a screen's back link (and a form's Cancel, Save and Delete) goes: one group, by its id, too. */
-export type BackTo = 'calendar' | 'groups' | { groupId: string };
+export type BackTo = 'calendar' | 'groups' | 'days-off' | { groupId: string };
 
 const LABELS = {
   calendar: { label: 'Calendar', long: 'Back to the calendar' },
   groups: { label: 'Groups', long: 'Back to Groups' },
+  'days-off': { label: 'Days off', long: 'Back to Days off' },
   group: { label: 'Group', long: 'Back to the group' },
 };
 
@@ -16,19 +17,20 @@ const labelsOf = (back: BackTo) => LABELS[typeof back === 'string' ? back : 'gro
 /** A `BackTo` as a link's `?from=`: a group's id, `groups`, or nothing for the calendar. */
 export function fromParam(back: BackTo): string | undefined {
   if (back === 'calendar') return undefined;
-  return back === 'groups' ? back : back.groupId;
+  return typeof back === 'string' ? back : back.groupId;
 }
 
 /** What `fromParam` wrote, read back. */
 export function backFrom(from: string | undefined): BackTo {
   if (from === undefined) return 'calendar';
-  return from === 'groups' ? from : { groupId: from };
+  return from === 'groups' || from === 'days-off' ? from : { groupId: from };
 }
 
 /** The target as the router's `navigate` and `Link` take it. */
 export function backTarget(back: BackTo) {
   if (back === 'calendar') return { to: '/' } as const;
   if (back === 'groups') return { to: '/groups' } as const;
+  if (back === 'days-off') return { to: '/days-off' } as const;
   return { to: '/groups/$groupId', params: { groupId: back.groupId } } as const;
 }
 

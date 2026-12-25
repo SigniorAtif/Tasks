@@ -1,6 +1,7 @@
 export {
   type CalendarResponse,
   type ClashList,
+  type DaysOffList,
   DEFAULT_PROFILE,
   type ErrorCode,
   type GroupList,
@@ -27,6 +28,7 @@ export {
   sameRule,
   untilDateForCount,
 } from './recurrence/dates.ts';
+export { type DaysOffEffect, daysOf, daysOffEffect } from './recurrence/days-off.ts';
 export {
   type ExpandInput,
   expand,
@@ -46,16 +48,20 @@ export {
 } from './recurrence/split.ts';
 export {
   type CalendarQuery,
+  type CreateDaysOff,
   type CreateGroup,
   type CreateSeries,
   calendarQuerySchema,
   colorTokenSchema,
+  createDaysOffSchema,
   createGroupSchema,
   createSeriesSchema,
+  daysOffPreviewSchema,
   ianaZoneSchema,
   impactQuerySchema,
   isoDateSchema,
   MAX_CALENDAR_DAYS,
+  MAX_DAYS_OFF,
   ruleSchema,
   type SeriesImpactQuery,
   type SwapGroup,

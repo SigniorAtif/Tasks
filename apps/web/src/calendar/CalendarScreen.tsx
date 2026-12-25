@@ -21,6 +21,7 @@ import type { DateWindow, ISODate, Occurrence, UpdateOccurrence } from '@tasks/c
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { LoadingLine } from '../components/LoadingLine.tsx';
 import { useToast } from '../components/toast-context.ts';
+import { dayNotes } from '../days-off/days-off.ts';
 import { describeError, isUnauthenticated } from '../lib/api.ts';
 import { onChangeDropped, queueOccurrenceChange } from '../lib/occurrence-queue.ts';
 import { calendarQuery, groupsQuery, meQuery } from '../lib/queries.ts';
@@ -134,6 +135,9 @@ export function CalendarScreen({
     () => withQueuedChanges(calendar.data?.occurrences ?? NO_OCCURRENCES, queued),
     [calendar.data, queued],
   );
+
+  const notes = useMemo(() => dayNotes(calendar.data?.daysOff ?? []), [calendar.data]);
+  const dayNote = view === 'day' ? notes[anchor] : undefined;
 
   // The occurrence whose sheet is open, as it was shown when its block was tapped.
   const [opened, setOpened] = useState<Occurrence | null>(null);
@@ -275,8 +279,14 @@ export function CalendarScreen({
         <Banner>Can't reach the server. Showing this week as it was last loaded.</Banner>
       )}
 
+      {/* The Week view says it in the day's header. */}
+      {dayNote !== undefined && (
+        <p className="mx-3 mb-2 text-center text-sm font-medium text-slate-600 dark:text-slate-300">
+          {dayNote}
+        </p>
+      )}
+
       {allCancelled !== null && (
-        // Not a live region: the toast already announced the cancel that got here.
         <p className="mx-3 mb-2 text-sm text-slate-600 dark:text-slate-400">{allCancelled}</p>
       )}
 
@@ -288,6 +298,7 @@ export function CalendarScreen({
           occurrences={shown.occurrences}
           waitingKeys={shown.waitingKeys}
           groups={groupsById}
+          dayNotes={notes}
           nowMs={nowMs}
           pxPerMin={PX_PER_MIN[view]}
           onOpen={setOpened}

@@ -13,8 +13,10 @@
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   type CalendarResponse,
+  type CreateDaysOff,
   type CreateGroup,
   type CreateSeries,
+  type DaysOffList,
   type ISODate,
   type Occurrence,
   paths,
@@ -27,7 +29,7 @@ import {
 } from '@tasks/core';
 import { v7 as uuidv7 } from 'uuid';
 import { ApiError, apiSend } from './api.ts';
-import { groupsQuery, seriesListQuery } from './queries.ts';
+import { daysOffQuery, groupsQuery, seriesListQuery } from './queries.ts';
 
 /**
  * An id for a row the app is about to create: a UUIDv7, made here on the phone
@@ -103,6 +105,21 @@ export const deleteSeries = (id: string) => deleteRow(`${paths.series}/${id}`);
 
 /** `DELETE /api/v1/groups/:id`: the group, its series and their overrides. */
 export const deleteGroup = (id: string) => deleteRow(`${paths.groups}/${id}`);
+
+/** `POST /api/v1/days-off`. The same `batchId` again replaces the batch. */
+export function saveDaysOff(input: CreateDaysOff): Promise<DaysOffList> {
+  return apiSend<DaysOffList>('POST', paths.daysOff, input);
+}
+
+/** A batch of days off, or one `day` of it. */
+export interface DaysOffToRemove {
+  batchId: string;
+  day?: ISODate | undefined;
+}
+
+/** `DELETE /api/v1/days-off/:batchId`, or `/:batchId/:day` for one day. */
+export const deleteDaysOff = ({ batchId, day }: DaysOffToRemove) =>
+  deleteRow(`${paths.daysOff}/${batchId}${day === undefined ? '' : `/${day}`}`);
 
 /** A change to one occurrence, named by its series and the date the rule generated (D-022). */
 export interface OccurrenceChange {
@@ -191,6 +208,32 @@ export async function undoSwap(
     await deleteGroup(made);
   } finally {
     await invalidateAfterWrite(queryClient, { groups: true });
+  }
+}
+
+/** After a write that failed too: a lost answer can hide one that worked. */
+const daysOffChanged = (queryClient: QueryClient) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+    queryClient.invalidateQueries({ queryKey: daysOffQuery.queryKey }),
+  ]);
+
+export function useSaveDaysOff() {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: saveDaysOff, onSettled: () => daysOffChanged(queryClient) });
+}
+
+export function useRemoveDaysOff() {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: deleteDaysOff, onSettled: () => daysOffChanged(queryClient) });
+}
+
+/** Undo of a batch, from a toast: a plain function, since its form is gone by then. */
+export async function removeDaysOff(queryClient: QueryClient, what: DaysOffToRemove) {
+  try {
+    await deleteDaysOff(what);
+  } finally {
+    await daysOffChanged(queryClient);
   }
 }
 

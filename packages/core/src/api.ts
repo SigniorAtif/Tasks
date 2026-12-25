@@ -11,6 +11,7 @@
 
 import type { Clash } from './recurrence/clash.ts';
 import type {
+  DayException,
   IanaZone,
   Instant,
   ISODate,
@@ -44,6 +45,12 @@ export const paths = {
    * reason of one occurrence, and answers with the `Occurrence` as it is now.
    */
   occurrences: '/api/v1/occurrences',
+  /**
+   * `GET` lists every day off, `POST` saves a batch of them; `DELETE /:batchId` and
+   * `/:batchId/:day` remove a batch or one day of it. `GET /preview?from=&to=&effect=`
+   * says what a batch would do (`DaysOffEffect`).
+   */
+  daysOff: '/api/v1/days-off',
 } as const;
 
 /**
@@ -113,6 +120,13 @@ export interface CalendarResponse {
   from: ISODate;
   to: ISODate;
   occurrences: Occurrence[];
+  /** The days off in the window, for the day headers. */
+  daysOff: DayException[];
+}
+
+/** `GET /api/v1/days-off`: every day off, by day. The days of one batch share a `batchId`. */
+export interface DaysOffList {
+  daysOff: DayException[];
 }
 
 /**

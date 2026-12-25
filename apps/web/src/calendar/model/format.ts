@@ -149,7 +149,7 @@ export function wallTimeLabel(time: WallTime): string {
 
 /** The short word a block shows for its state, or `null` for an ordinary one. */
 export function statusLabel(occ: Occurrence): string | null {
-  if (occ.status === 'cancelled') return userReason(occ) ?? 'Cancelled';
+  if (occ.status === 'cancelled') return occ.holidayLabel ?? userReason(occ) ?? 'Cancelled';
   if (occ.moved) return 'Moved';
   if (occ.extra) return 'Extra';
   return null;

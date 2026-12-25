@@ -30,6 +30,7 @@ describe('a new group', () => {
       name: '',
       colorToken: 'blue',
       attendance: true,
+      observesHolidays: true,
       untilDate: '',
     });
   });
@@ -41,6 +42,7 @@ describe('a new group', () => {
       name: 'Evening classes',
       colorToken: 'teal',
       attendance: true,
+      observesHolidays: true,
       untilDate: null,
     });
     expect(groupCreateBody({ ...values, untilDate: '2026-12-18' }, GROUP_ID).untilDate).toBe(
@@ -55,6 +57,7 @@ describe('an edited group', () => {
       name: 'Evening classes',
       colorToken: 'teal',
       attendance: false,
+      observesHolidays: true,
       untilDate: '2026-12-18',
     });
     expect(valuesFromGroup({ ...evening, untilDate: null }).untilDate).toBe('');
@@ -65,10 +68,21 @@ describe('an edited group', () => {
     expect(groupChanges(initial, initial)).toEqual({});
     expect(
       groupChanges(
-        { ...initial, name: 'Pottery evenings', untilDate: '', attendance: true },
+        {
+          ...initial,
+          name: 'Pottery evenings',
+          untilDate: '',
+          attendance: true,
+          observesHolidays: false,
+        },
         initial,
       ),
-    ).toEqual({ name: 'Pottery evenings', untilDate: null, attendance: true });
+    ).toEqual({
+      name: 'Pottery evenings',
+      untilDate: null,
+      attendance: true,
+      observesHolidays: false,
+    });
   });
 });
 

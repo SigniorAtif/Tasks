@@ -1,14 +1,15 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { createFileRoute, Link, Navigate } from '@tanstack/react-router';
+import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { CalendarScreen } from '../calendar/CalendarScreen.tsx';
 import { AccountMenu } from '../components/AccountMenu.tsx';
+import { AddMenu } from '../components/AddMenu.tsx';
 import { Logo } from '../components/Logo.tsx';
 import { SyncBadge } from '../components/SyncBadge.tsx';
 import { isUnauthenticated } from '../lib/api.ts';
 import { meQuery } from '../lib/queries.ts';
 import { requireSession } from '../lib/require-session.ts';
 
-// `/`, the home screen: this week's calendar, a button to add a class, the
+// `/`, the home screen: this week's calendar, a menu to add things, the
 // "offline · last synced" badge, and the account menu (sign out, deployed
 // commit) behind the avatar. Tapping a class opens its sheet (CalendarScreen).
 export const Route = createFileRoute('/')({
@@ -45,16 +46,7 @@ function HomeScreen() {
               <SyncBadge />
             </div>
             <span className="flex shrink-0 items-center gap-2">
-              <Link
-                to="/series/new"
-                aria-label="Add a class"
-                className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:bg-indigo-500 dark:hover:bg-indigo-400"
-              >
-                <span aria-hidden="true" className="text-base leading-none">
-                  +
-                </span>
-                <span className="hidden sm:inline">Add class</span>
-              </Link>
+              <AddMenu />
               <AccountMenu user={me.data.user} />
             </span>
           </>

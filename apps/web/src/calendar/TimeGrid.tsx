@@ -38,6 +38,8 @@ export interface TimeGridProps {
    * group is missing here draws in neutral grey.
    */
   groups: Record<string, GridGroup>;
+  /** What a day's header says under its date: the label of a day off. */
+  dayNotes?: Partial<Record<ISODate, string>>;
   /** The server-corrected "now" in epoch ms (`serverNow` in lib/time.ts): the now line and today. */
   nowMs: number;
   /** Zoom: pixels per minute. 1 (60 px an hour) suits a phone; a bit more suits a desktop. */
@@ -55,6 +57,7 @@ export function TimeGrid({
   occurrences,
   waitingKeys,
   groups,
+  dayNotes = {},
   nowMs,
   pxPerMin = 1,
   onOpen,
@@ -97,6 +100,11 @@ export function TimeGrid({
               <div key={day} className="tg-day-head" data-today={day === today || undefined}>
                 <span>{weekday}</span>
                 <span className="tg-date">{date}</span>
+                {dayNotes[day] !== undefined && (
+                  <span className="tg-day-note" title={dayNotes[day]}>
+                    {dayNotes[day]}
+                  </span>
+                )}
               </div>
             );
           })}
@@ -116,7 +124,7 @@ export function TimeGrid({
           <section
             key={day}
             className="tg-day"
-            aria-label={longDayLabel(day)}
+            aria-label={[longDayLabel(day), dayNotes[day]].filter(Boolean).join(', ')}
             data-today={day === today || undefined}
           >
             {/* In time order, so Tab moves through the day from morning to night. */}

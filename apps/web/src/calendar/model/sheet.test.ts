@@ -122,3 +122,22 @@ describe('sheetActions', () => {
     });
   });
 });
+
+describe('a class cancelled by a day off', () => {
+  it('says which one, and offers only Restore', () => {
+    const holiday = occurrence({
+      status: 'cancelled',
+      cancelReason: 'not_held',
+      cancelOrigin: 'holiday',
+      holidayLabel: 'Diwali',
+    });
+    expect(sheetActions(holiday, { attendance: true }, '2026-11-07')).toEqual({
+      state: 'Holiday: Diwali',
+      cancel: [],
+      restore: RESTORE,
+      changeReason: [],
+    });
+    const away = { ...holiday, cancelReason: 'skipped' as const, holidayLabel: 'Trip home' };
+    expect(sheetActions(away, { attendance: false }, '2026-11-07').state).toBe('Away: Trip home');
+  });
+});

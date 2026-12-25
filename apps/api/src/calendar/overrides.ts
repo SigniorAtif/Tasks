@@ -101,7 +101,7 @@ export async function setCancellation(
   scope: UserScope,
   seriesId: string,
   originalDate: ISODate,
-  change: OccurrenceChanges,
+  change: Pick<ModifiedOverride, 'status' | 'cancelReason'>,
 ): Promise<ModifiedOverride | undefined> {
   const [row] = await scope.tx
     .insert(occurrenceOverride)

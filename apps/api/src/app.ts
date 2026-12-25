@@ -18,6 +18,7 @@ import { onError, onNotFound } from './http/errors.ts';
 import { userScope } from './http/user-scope.ts';
 import type { Logger } from './logger.ts';
 import { calendarRoute } from './routes/calendar.ts';
+import { daysOffRoutes } from './routes/days-off.ts';
 import { groupsRoutes } from './routes/groups.ts';
 import { healthzRoute } from './routes/healthz.ts';
 import { meRoute } from './routes/me.ts';
@@ -65,17 +66,19 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.use(`${paths.apiV1}/*`, csrf({ origin: env.BETTER_AUTH_URL }));
   meRoute(app, { db, now });
 
-  // The calendar (v0.2, occurrences v0.3). Its tables have row-level security, so its routes get
+  // The calendar (v0.2, occurrences v0.3, days off v0.3b). Its tables have row-level security, so its routes get
   // `c.var.asUser` (one transaction as the signed-in user) from `userScope`.
   // `/x/*` covers `/x` itself too.
   const scoped = userScope(db);
-  for (const prefix of [paths.groups, paths.series, paths.calendar, paths.occurrences]) {
+  const { groups, series, calendar, occurrences, daysOff } = paths;
+  for (const prefix of [groups, series, calendar, occurrences, daysOff]) {
     app.use(`${prefix}/*`, scoped);
   }
   groupsRoutes(app, { db, now });
   seriesRoutes(app, { db, now });
   calendarRoute(app);
   occurrenceRoutes(app);
+  daysOffRoutes(app);
 
   // The built PWA, in production (STATIC_DIR). Last, so it never shadows the API.
   if (env.STATIC_DIR) staticSite(app, env.STATIC_DIR, logger);

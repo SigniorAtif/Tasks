@@ -16,6 +16,7 @@ test('a cancelled class keeps its stripes and reason after a reload', async ({
   await page.goto('/');
 
   await test.step('add a class on every day, so today has one', async () => {
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('link', { name: 'Add a class' }).click();
     await page.getByLabel('Title', { exact: true }).fill('Pottery');
     await page.getByLabel('Location', { exact: true }).fill('Studio 4');

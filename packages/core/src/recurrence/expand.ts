@@ -240,7 +240,12 @@ function dayOffFor(
   date: ISODate,
 ): DayException | undefined {
   const day = days.get(date);
-  return (g?.observesHolidays ? day?.not_held : undefined) ?? day?.skipped;
+  return (dayOffHits('not_held', g) ? day?.not_held : undefined) ?? day?.skipped;
+}
+
+/** Whether a day off of this kind cancels the occurrences of this group, or of no group. */
+export function dayOffHits(effect: CancelReason, g: ScheduleGroup | undefined): boolean {
+  return effect === 'skipped' || g?.observesHolidays === true;
 }
 
 /** Applies the layers to one generated date. */

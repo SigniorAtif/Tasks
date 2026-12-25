@@ -69,6 +69,16 @@
   color: var(--grid-surface);
 }
 
+/* The label of a day off, cut to the column's width (the whole of it is in the title). */
+.tg-day-note {
+  max-width: 100%;
+  padding: 0 0.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
 /* The hours down the left. */
 .tg-axis {
   position: relative;

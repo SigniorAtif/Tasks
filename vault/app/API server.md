@@ -132,7 +132,8 @@ The same order in `createApp`, line by line (the numbers in the comments are the
 
   // …
   const scoped = userScope(db);
-  for (const prefix of [paths.groups, paths.series, paths.calendar, paths.occurrences]) {
+  const { groups, series, calendar, occurrences, daysOff } = paths;
+  for (const prefix of [groups, series, calendar, occurrences, daysOff]) {
     app.use(`${prefix}/*`, scoped); // 8a
   }
   groupsRoutes(app, { db, now }); // 8b

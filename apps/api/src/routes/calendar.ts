@@ -1,6 +1,6 @@
 // `GET /api/v1/calendar?from=2026-10-12&to=2026-10-18`: every occurrence in a
 // window of at most 62 days (B7), computed here on the server (B6) by core's
-// `expand()` from the user's groups, series and overrides. Occurrences are
+// `expand()` from the user's groups, series, overrides and days off. Occurrences are
 // never stored (D-021): they're worked out again on every request.
 
 import {
@@ -11,6 +11,7 @@ import {
   paths,
 } from '@tasks/core';
 import type { Hono } from 'hono';
+import { listDaysOffIn } from '../calendar/days-off.ts';
 import { listGroups } from '../calendar/groups.ts';
 import { listOverridesIn } from '../calendar/overrides.ts';
 import { listSeries } from '../calendar/series.ts';
@@ -24,19 +25,19 @@ export function calendarRoute(app: Hono<AppEnv>): void {
     if (!query.success) throw validationFailed(query.error);
     const window: DateWindow = { from: query.data.from, to: query.data.to };
 
-    // One short transaction for the three reads. A user has tens of series, so
+    // One short transaction for the four reads. A user has tens of series, so
     // loading all of them is cheaper than being clever: `expand()` skips the
     // ones that can't occur in the window.
     const rows = await c.var.asUser(async (scope) => ({
       groups: await listGroups(scope),
       series: await listSeries(scope),
       overrides: await listOverridesIn(scope, window),
+      dayExceptions: await listDaysOffIn(scope, window),
     }));
 
     // Pure computation, after the transaction ended, so no connection waits on it.
-    // Holidays and days off (`day_exception`) arrive in v0.3b.
-    const occurrences = expand({ ...rows, dayExceptions: [], window });
-    const body: CalendarResponse = { ...window, occurrences };
+    const occurrences = expand({ ...rows, window });
+    const body: CalendarResponse = { ...window, occurrences, daysOff: rows.dayExceptions };
     return c.json(body);
   });
 }

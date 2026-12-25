@@ -302,6 +302,31 @@ export const series = pgTable(
 );
 
 /**
+ * A day off: one row per day (D-026, ADR v0.3b). The days entered together share a
+ * `batch_id`. Migration 0007 turns row-level security on for it.
+ */
+export const dayException = pgTable(
+  'day_exception',
+  {
+    id: id(),
+    userId: ownerId(),
+    batchId: uuid('batch_id').notNull(),
+    day: day('day').notNull(),
+    /** `not_held`: a holiday, for groups that observe them. `skipped`: "I'm away", for everything. */
+    effect: text('effect').$type<CancelReason>().notNull(),
+    label: text('label').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // One row per day of a batch. Two batches can share a day: a holiday inside a trip.
+    unique('day_exception_user_id_batch_id_day_unique').on(table.userId, table.batchId, table.day),
+    index('day_exception_user_id_day_idx').on(table.userId, table.day),
+    check('day_exception_effect', sql`${table.effect} in ('not_held', 'skipped')`),
+    check('day_exception_label_length', sql`char_length(${table.label}) between 1 and 60`),
+  ],
+);
+
+/**
  * Something said about one occurrence (D-021, D-022). `modified` rows are keyed by
  * the date the rule generated (`original_date`); `extra` rows are one-off
  * occurrences the rule never generated, such as a make-up class (D-031).

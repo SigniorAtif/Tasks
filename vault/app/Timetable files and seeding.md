@@ -49,7 +49,7 @@ The field rules aren't written twice. The group fields **are** `createGroupSchem
 // The fields borrow the API's own rules (lengths, defaults, the palette), so a
 // file can never hold something `POST /api/v1/groups` or `/series` would refuse.
 // (The series schema ends in a transform, so its fields live on `.in`.)
-const group = createGroupSchema.shape;
+const group = createGroupSchema.in.shape;
 const series = createSeriesSchema.in.shape;
 // …
 const classSchema = z
@@ -84,7 +84,7 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 // … (inside timetableToRows)
   for (const { classes, activeFrom, activeTo, ...fields } of file.groups) {
     const groupId = newId();
-    groups.push({ id: groupId, ...fields, untilDate: activeTo });
+    groups.push({ id: groupId, ...fields, observesHolidays, untilDate: activeTo });
     for (const row of classes) {
       seriesRows.push({
         id: newId(),

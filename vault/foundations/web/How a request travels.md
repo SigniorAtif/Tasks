@@ -42,8 +42,8 @@ GET https://tasks.ahmedatif.in/api/v1/calendar?from=2026-10-05&to=2026-10-12
 
        // Pure computation, after the transaction ended, so no connection waits on it.
        // …
-       const occurrences = expand({ ...rows, dayExceptions: [], window }); // step 6
-       const body: CalendarResponse = { ...window, occurrences };
+       const occurrences = expand({ ...rows, window }); // step 6
+       const body: CalendarResponse = { ...window, occurrences, daysOff: rows.dayExceptions };
        return c.json(body); // step 7
      });
    ```

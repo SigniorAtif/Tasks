@@ -70,7 +70,8 @@ Step by step, with the files open:
    ```ts
    // apps/api/src/app.ts
      const scoped = userScope(db);
-     for (const prefix of [paths.groups, paths.series, paths.calendar, paths.occurrences]) {
+     const { groups, series, calendar, occurrences, daysOff } = paths;
+  for (const prefix of [groups, series, calendar, occurrences, daysOff]) {
        app.use(`${prefix}/*`, scoped);
      }
    // apps/api/src/http/user-scope.ts
@@ -133,8 +134,8 @@ Step by step, with the files open:
 
        // Pure computation, after the transaction ended, so no connection waits on it.
        // Holidays and days off (`day_exception`) arrive in v0.3b.
-       const occurrences = expand({ ...rows, dayExceptions: [], window });
-       const body: CalendarResponse = { ...window, occurrences };
+       const occurrences = expand({ ...rows, window });
+       const body: CalendarResponse = { ...window, occurrences, daysOff: rows.dayExceptions };
        return c.json(body);
    ```
 
