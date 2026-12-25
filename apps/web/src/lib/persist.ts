@@ -55,7 +55,7 @@ export const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
  */
 export const RESTORE_TIMEOUT_MS = 1_000;
 
-/** The reads worth having offline: who you are, your groups, series and days off, your weeks and notes. */
+/** The reads worth having offline: who you are, your groups, series and days off, your weeks and notes, your tasks. */
 const PERSISTED_KEYS: ReadonlySet<unknown> = new Set([
   'me',
   'groups',
@@ -63,6 +63,7 @@ const PERSISTED_KEYS: ReadonlySet<unknown> = new Set([
   'days-off',
   'calendar',
   'note',
+  'tasks',
 ]);
 
 /** The IndexedDB keys: the saved reads, and the queue of occurrence changes. */

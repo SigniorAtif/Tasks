@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root.tsx'
 import { Route as IndexRouteImport } from './routes/index.tsx'
 import { Route as LoginRouteImport } from './routes/login.tsx'
+import { Route as TasksRouteImport } from './routes/tasks.tsx'
 import { Route as DaysOffIndexRouteImport } from './routes/days-off.index.tsx'
 import { Route as DaysOffNewRouteImport } from './routes/days-off.new.tsx'
 import { Route as ExtrasNewRouteImport } from './routes/extras.new.tsx'
@@ -29,6 +30,11 @@ const IndexRoute = IndexRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TasksRoute = TasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DaysOffIndexRoute = DaysOffIndexRouteImport.update({
@@ -80,6 +86,7 @@ const GroupsGroupIdNextRoute = GroupsGroupIdNextRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/tasks': typeof TasksRoute
   '/days-off/new': typeof DaysOffNewRoute
   '/extras/new': typeof ExtrasNewRoute
   '/groups/$groupId': typeof GroupsGroupIdRoute
@@ -93,6 +100,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/tasks': typeof TasksRoute
   '/days-off/new': typeof DaysOffNewRoute
   '/extras/new': typeof ExtrasNewRoute
   '/groups/$groupId': typeof GroupsGroupIdRoute
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/tasks': typeof TasksRoute
   '/days-off/new': typeof DaysOffNewRoute
   '/extras/new': typeof ExtrasNewRoute
   '/groups/$groupId': typeof GroupsGroupIdRoute
@@ -122,6 +131,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/tasks'
     | '/days-off/new'
     | '/extras/new'
     | '/groups/$groupId'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/tasks'
     | '/days-off/new'
     | '/extras/new'
     | '/groups/$groupId'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/login'
+    | '/tasks'
     | '/days-off/new'
     | '/extras/new'
     | '/groups/$groupId'
@@ -162,6 +174,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
+  TasksRoute: typeof TasksRoute
   DaysOffNewRoute: typeof DaysOffNewRoute
   ExtrasNewRoute: typeof ExtrasNewRoute
   GroupsGroupIdRoute: typeof GroupsGroupIdRoute
@@ -187,6 +200,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tasks': {
+      id: '/tasks'
+      path: '/tasks'
+      fullPath: '/tasks'
+      preLoaderRoute: typeof TasksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/days-off/': {
@@ -258,6 +278,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
+  TasksRoute: TasksRoute,
   DaysOffNewRoute: DaysOffNewRoute,
   ExtrasNewRoute: ExtrasNewRoute,
   GroupsGroupIdRoute: GroupsGroupIdRoute,

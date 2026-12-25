@@ -13,8 +13,7 @@ import { requireSession } from '../lib/require-session.ts';
 // "offline · last synced" badge, and the account menu (sign out, deployed
 // commit) behind the avatar. Tapping a class opens its sheet (CalendarScreen).
 export const Route = createFileRoute('/')({
-  // The week view needs the whole window, not the phone-width column (__root.tsx).
-  staticData: { wide: true },
+  staticData: { section: 'calendar' },
   // No session → /login before anything draws; offline, the user saved on the
   // device counts (src/lib/require-session.ts).
   beforeLoad: ({ context }) => requireSession(context.queryClient),
