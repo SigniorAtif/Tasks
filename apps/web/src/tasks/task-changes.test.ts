@@ -5,7 +5,14 @@ import { tasksQuery } from '../lib/queries.ts';
 import { changedTask, putTask, updateTaskOptions } from './task-changes.ts';
 
 const NOW = Date.parse('2026-10-12T10:00:00Z');
-const open: Task = { id: 'a', ref: 1, title: 'Buy a notebook', status: 'open', closedAt: null };
+const open: Task = {
+  id: 'a',
+  ref: 1,
+  projectId: null,
+  title: 'Buy a notebook',
+  status: 'open',
+  closedAt: null,
+};
 const done: Task = { ...open, status: 'done', closedAt: '2026-10-11T09:00:00.000Z' };
 
 describe('changedTask', () => {

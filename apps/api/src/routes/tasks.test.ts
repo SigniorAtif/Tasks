@@ -36,6 +36,7 @@ describe('POST /api/v1/tasks', () => {
     expect(await response.json()).toEqual({
       id,
       ref: 1,
+      projectId: null,
       title: 'Buy a notebook',
       status: 'open',
       closedAt: null,

@@ -8,7 +8,14 @@ const NOW = Date.parse('2026-10-12T10:00:00+05:30');
 let ref = 0;
 const task = (title: string, closedAt: string | null = null): Task => {
   ref += 1;
-  return { id: `id-${ref}`, ref, title, status: closedAt ? 'done' : 'open', closedAt };
+  return {
+    id: `id-${ref}`,
+    ref,
+    projectId: null,
+    title,
+    status: closedAt ? 'done' : 'open',
+    closedAt,
+  };
 };
 const titles = (tasks: readonly Task[]) => tasks.map((t) => t.title);
 
