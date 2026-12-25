@@ -74,7 +74,7 @@ Ticking changes the list on the screen straight away and sends the request after
       // …
       putTask(queryClient, changedTask(change, Date.now()));
     },
-    onSuccess: (task) => putTask(queryClient, task),
+    // …
     onError: (_error, { task }) => putTask(queryClient, task),
 ```
 
@@ -82,8 +82,13 @@ After a change the app also fetches the list again, in case something changed on
 
 *From `apps/web/src/tasks/task-changes.ts` (shortened):*
 ```ts
-  if (queryClient.isMutating({ mutationKey: TASK_WRITE }) > 1) return;
+const isLastWrite = (queryClient: QueryClient) =>
+  queryClient.isMutating({ mutationKey: TASK_WRITE }) <= 1;
 ```
+
+There's a second danger, with Undo. Tick, then press Undo half a second later: that's two requests, and nothing says the first one arrives first. If they swap, you pressed Undo and the task is done. So all task changes share one **scope**, which makes TanStack Query send them one at a time, in the order you made them. The screen doesn't wait for that. Both changes show at once, and only the sending queues up.
+
+Offline cancels don't write their guess into the cache like this ([[Offline cancel choices]]): they can wait for days, and the saved copy would hold guesses beside the server's answers. A task change lives for a second and needs a connection, so the simple way is fine here.
 
 ## Done today, folded tomorrow
 

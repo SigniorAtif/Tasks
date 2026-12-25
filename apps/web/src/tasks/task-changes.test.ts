@@ -1,8 +1,8 @@
-import { QueryClient } from '@tanstack/react-query';
+import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import type { Task, TaskList } from '@tasks/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tasksQuery } from '../lib/queries.ts';
-import { changedTask, putTask } from './task-changes.ts';
+import { changedTask, putTask, updateTaskOptions } from './task-changes.ts';
 
 const NOW = Date.parse('2026-10-12T10:00:00Z');
 const open: Task = { id: 'a', ref: 1, title: 'Buy a notebook', status: 'open', closedAt: null };
@@ -48,5 +48,53 @@ describe('putTask', () => {
     const queryClient = new QueryClient();
     putTask(queryClient, open);
     expect(list(queryClient)).toBeUndefined();
+  });
+});
+
+describe('a tick and its Undo', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shows each at once, and sends the Undo only after the tick was answered', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData<TaskList>(tasksQuery.queryKey, { tasks: [open] });
+    const shown = () => queryClient.getQueryData(tasksQuery.queryKey)?.tasks[0]?.status;
+
+    const sent: string[] = [];
+    const answers: Array<() => void> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_path: string, init: RequestInit) => {
+        const { status } = JSON.parse(String(init.body)) as { status: Task['status'] };
+        sent.push(status);
+        const body = JSON.stringify(status === 'done' ? done : open);
+        const headers = { 'Content-Type': 'application/json' };
+        return new Promise<Response>((resolve) => {
+          answers.push(() => resolve(new Response(body, { headers })));
+        });
+      }),
+    );
+    const change = (task: Task, status: Task['status']) =>
+      new MutationObserver(queryClient, updateTaskOptions(queryClient)).mutate({
+        task,
+        changes: { status },
+      });
+
+    const tick = change(open, 'done');
+    await vi.waitFor(() => expect(sent).toEqual(['done']));
+    expect(shown()).toBe('done');
+    const undo = change(done, 'open');
+    await vi.waitFor(() => expect(shown()).toBe('open'));
+    expect(sent).toEqual(['done']);
+
+    answers[0]?.();
+    await tick;
+    // The tick's answer doesn't bring the tick back.
+    expect(shown()).toBe('open');
+    await vi.waitFor(() => expect(sent).toEqual(['done', 'open']));
+    answers[1]?.();
+    await undo;
+    expect(shown()).toBe('open');
   });
 });
