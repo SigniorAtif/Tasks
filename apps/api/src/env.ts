@@ -147,8 +147,8 @@ export type MigrationEnv = z.output<typeof migrationSchema>;
 /** The same database, logging in as someone else. */
 export function withLogin(url: string, username: string, password: string): string {
   const other = new URL(url);
-  other.username = username;
-  other.password = password;
+  other.username = encodeURIComponent(username);
+  other.password = encodeURIComponent(password);
   return other.toString();
 }
 

@@ -1,9 +1,11 @@
 // The API's own login against real Postgres: what it can do, and what it can't.
 
 import { beforeEach, describe, expect, it } from 'vitest';
+import { withLogin } from '../env.ts';
 import { apiDb, apiPool, resetDatabase, testDb, testPool } from '../test/database.ts';
 import { testDatabaseUrl } from '../test/env.ts';
 import { enableApiLogin, loginProblem } from './api-login.ts';
+import { createPool } from './pool.ts';
 import { authUser, scheduleGroup } from './schema.ts';
 import { withUser } from './user-scope.ts';
 
@@ -59,6 +61,25 @@ describe('loginProblem', () => {
     expect(await loginProblem(apiPool)).toBeUndefined();
     expect(await loginProblem(testPool)).toMatch(/can skip row-level security/);
   });
+
+  it.each([
+    ['may switch to a role that skips the policies', 'create role helper bypassrls'],
+    [
+      'may switch to one that owns a table',
+      'create role helper; alter table series owner to helper',
+    ],
+  ])('refuses a login that %s', async (_, makeHelper) => {
+    // All undone at the end: roles belong to the whole server.
+    const client = await testPool.connect();
+    try {
+      await client.query(`begin; ${makeHelper}; grant helper to tasks_api`);
+      await client.query('set local session authorization tasks_api');
+      expect(await loginProblem(client)).toMatch(/^DATABASE_URL logs in as tasks_api, which can/);
+    } finally {
+      await client.query('rollback');
+      client.release();
+    }
+  });
 });
 
 describe('enableApiLogin', () => {
@@ -69,4 +90,18 @@ describe('enableApiLogin', () => {
       await expect(enableApiLogin(testPool, url)).rejects.toThrow('DATABASE_URL');
     },
   );
+
+  it('sets a new password, and does it once when two run together', async () => {
+    // A role of its own: the other tests are logged in as the real one.
+    const url = withLogin(testDatabaseUrl(), 'tasks_api_test', "it's 100% new");
+    await testPool.query('drop role if exists tasks_api_test; create role tasks_api_test');
+    try {
+      await Promise.all([1, 2].map(() => enableApiLogin(testPool, url, 'tasks_api_test')));
+      const pool = createPool(url);
+      const { rows } = await pool.query('select current_user as name').finally(() => pool.end());
+      expect(rows).toEqual([{ name: 'tasks_api_test' }]);
+    } finally {
+      await testPool.query('drop role tasks_api_test');
+    }
+  });
 });

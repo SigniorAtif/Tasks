@@ -28,7 +28,6 @@ try {
   await admin.end();
 }
 
-// As the owner: left out, MIGRATION_DATABASE_URL is this database with the owner's login.
 runApiScript('src/db/migrate.ts');
 
 // Every table in `public`, listed by Postgres so a new one is never missed. The

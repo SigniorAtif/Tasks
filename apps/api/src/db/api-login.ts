@@ -1,7 +1,8 @@
 // The two Postgres logins (migration 0010). The owner's applies migrations. The API's,
 // `tasks_api`, can only read and write rows, and is the only one the running API holds.
 
-import { escapeLiteral, type Pool } from 'pg';
+import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto';
+import { type ClientBase, escapeLiteral, type Pool } from 'pg';
 import { createPool } from './pool.ts';
 
 /** The login the API uses. The migration makes it, so its name is fixed. */
@@ -12,22 +13,35 @@ export const API_ROLE = 'tasks_api';
  * owner, after the migrations. Does nothing when that login already works, so running it on
  * every deploy is harmless, and a changed password takes effect with the next one.
  */
-export async function enableApiLogin(owner: Pool, apiUrl: string): Promise<void> {
+export async function enableApiLogin(owner: Pool, apiUrl: string, role = API_ROLE): Promise<void> {
   const { username, password } = new URL(apiUrl);
-  if (username !== API_ROLE) {
-    throw new Error(`DATABASE_URL must log in as ${API_ROLE}, not ${username || 'nobody'}`);
+  if (username !== role) {
+    throw new Error(`DATABASE_URL must log in as ${role}, not ${username || 'nobody'}`);
   }
-  if (password === '') throw new Error(`DATABASE_URL has no password for ${API_ROLE}`);
+  if (password === '') throw new Error(`DATABASE_URL has no password for ${role}`);
   if (await canLogIn(apiUrl)) return;
-  // A role's password can't be a query parameter, so it's quoted into the statement.
-  const quoted = escapeLiteral(decodeURIComponent(password));
+  const verifier = scramVerifier(decodeURIComponent(password));
   try {
-    await owner.query(`alter role ${API_ROLE} with login password ${quoted}`);
+    await owner.query(`alter role ${role} with login password ${escapeLiteral(verifier)}`);
   } catch (error) {
-    // Not the error itself: logged, it could carry the statement and so the password.
-    const code = (error as { code?: string }).code ?? 'unknown';
-    throw new Error(`Couldn't set the password of ${API_ROLE} (Postgres error ${code})`);
+    // Two of these at once (`pnpm dev` and `pnpm test`): one is refused, and the other did it.
+    if (!(await canLogIn(apiUrl))) throw error;
   }
+}
+
+/**
+ * What Postgres itself stores for a password (SCRAM-SHA-256, RFC 5803): enough to check it,
+ * not to find it out. Sent instead of the password, which Postgres would write to its log
+ * with the statement if that failed.
+ */
+function scramVerifier(password: string): string {
+  const rounds = 4096;
+  const salt = randomBytes(16);
+  const salted = pbkdf2Sync(password, salt, rounds, 32, 'sha256');
+  const key = (name: string) => createHmac('sha256', salted).update(name).digest();
+  const stored = createHash('sha256').update(key('Client Key')).digest('base64');
+  const server = key('Server Key').toString('base64');
+  return `SCRAM-SHA-256$${rounds}:${salt.toString('base64')}$${stored}:${server}`;
 }
 
 async function canLogIn(url: string): Promise<boolean> {
@@ -43,17 +57,20 @@ async function canLogIn(url: string): Promise<boolean> {
 }
 
 /**
- * Why the API shouldn't run with this login, or `undefined` when it's a limited one. A
- * superuser, the database's owner and a role that skips row-level security can all read
- * every user's rows.
+ * Why the API shouldn't run with this login, or `undefined` when it's a limited one. Too
+ * strong: one that is, or may switch to, a role that skips row-level security (a superuser,
+ * BYPASSRLS), makes roles, or owns the database or its tables and so could turn it off.
  */
-export async function loginProblem(pool: Pool): Promise<string | undefined> {
-  const { rows } = await pool.query<{ name: string; tooStrong: boolean }>(
-    `select r.rolname as name,
-            r.rolsuper or r.rolbypassrls or r.rolcreaterole
-              or pg_has_role(r.oid, d.datdba, 'MEMBER') as "tooStrong"
-       from pg_roles r, pg_database d
-      where r.rolname = session_user and d.datname = current_database()`,
+export async function loginProblem(db: Pool | ClientBase): Promise<string | undefined> {
+  const { rows } = await db.query<{ name: string; tooStrong: boolean }>(
+    `select session_user as name, exists (
+       select from pg_roles r
+        where pg_has_role(session_user, r.oid, 'MEMBER')
+          and (r.rolsuper or r.rolbypassrls or r.rolcreaterole
+            or r.oid = (select datdba from pg_database where datname = current_database())
+            or r.oid in (select relowner from pg_class
+                          where relnamespace = 'public'::regnamespace))
+     ) as "tooStrong"`,
   );
   const login = rows[0];
   if (login && !login.tooStrong) return undefined;

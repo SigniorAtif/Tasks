@@ -206,6 +206,10 @@ back (the run is red and says so). To go back to an older commit by hand:
 That's always safe because migrations only ever add to the schema; the usual way, though,
 is to revert the commit on `main` and let it deploy.
 
+One exception: `deploy.sh` can't go back by hand to a commit from before the API had its own
+database login (migration `0010`). That version's migrate step expects settings this
+`compose.prod.yaml` no longer gives it. Revert the commit instead.
+
 **Pre-deploy dumps:** every deploy first writes
 `~/tasks/backups/tasks-<UTC time>-before-<sha>.sql.gz`; the newest 10 are kept. They live
 only on the box. To restore one (it holds the schema of the commit that ran *before* `<sha>`):

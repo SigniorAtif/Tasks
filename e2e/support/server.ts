@@ -48,7 +48,7 @@ export const SERVER_ENV = {
  */
 export function runApiScript(script: string, args: readonly string[] = []): string {
   return execFileSync(process.execPath, [path.join(API_DIR, script), ...args], {
-    env: { ...process.env, ...SERVER_ENV },
+    env: { ...process.env, ...SERVER_ENV, MIGRATION_DATABASE_URL: DATABASE_URL },
     encoding: 'utf8',
   });
 }
