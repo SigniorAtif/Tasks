@@ -53,19 +53,21 @@ The alternative is compiling `core` to `dist/*.js` + `.d.ts` files and pointing 
 
 Revisit when a consumer can't strip TypeScript, for example a published CLI on npm (v1.5).
 
-## Node: 24 as the floor, 26 once it's LTS
+## Node: 24 at first, 26 since it became LTS
 
 Node versions come in two kinds. Even numbers (22, 24, 26) become **LTS** ("long-term support") about six months after release and then get bug and security fixes for about three years. That's what servers should run. Odd numbers, and even ones before they turn LTS, are "Current": the newest features, a shorter support window.
 
-Today Node 24 is LTS. Node 26, the one you run locally (26.9.0), isn't LTS yet; Node's schedule promotes it in late October 2026.
+When the project started (October 2026), Node 24 was LTS and Node 26 wasn't yet, so 24 was the floor. Node 26 turned LTS on 28 October 2026 and gets fixes until 30 April 2029, and the project moved to it on 25 December 2026.
 
 Node and the linter are unrelated. Biome vs ESLint has no effect on which Node we can use.
 
-`engines.node >= 24` means "24 or newer", so your Node 26 already works, and `.node-version` says 24. When 26 turns LTS, move `.node-version`, CI and the server image to 26 (tracked in the "later" list). The server and CI don't exist yet, so waiting a few weeks costs nothing.
+Three places say which Node, and they moved together: `.node-version` (CI installs what it says), the `Dockerfile` (the server's image) and `engines.node` in `package.json`, now `>=26`. The last is the oldest version the project accepts. It could have stayed at 24, but nothing would test 24 any more, and a promise nobody checks breaks quietly.
+
+Node 26 also has `Temporal`, the date library, built in. We still import the polyfill, a copy written in JavaScript, because the same code runs in the browser and not every phone has `Temporal` yet.
 
 ## Status of A7
 
-Settled 2026-10-11: Biome (as planned), TypeScript 7.0.2 (your call, instead of the plan's 6.0.x), and Node 24 as the floor, moving to 26 once it's LTS. Recorded in [[First-commit decisions]].
+Settled 2026-10-11: Biome (as planned), TypeScript 7.0.2 (your call, instead of the plan's 6.0.x), and Node 24 as the floor, moving to 26 once it's LTS (done 2026-12-25). Recorded in [[First-commit decisions]].
 
 ## Check yourself
 - Why does `biome.json` ban `Date` only in `packages/core`, while the global `Temporal` is banned everywhere?

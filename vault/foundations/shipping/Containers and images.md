@@ -6,7 +6,7 @@ Why the app ships as a "Docker image", and what actually runs on the box. Where 
 
 ## The problem they solve
 
-The API needs Node 24, exact versions of about forty packages, and our source files laid out a certain way. Your laptop runs Arch, the box will run Ubuntu, and GitHub's CI machines run something else again. Installing everything by hand on each one is how "works on my machine" bugs are born.
+The API needs Node 26, exact versions of about forty packages, and our source files laid out a certain way. Your laptop runs Arch, the box will run Ubuntu, and GitHub's CI machines run something else again. Installing everything by hand on each one is how "works on my machine" bugs are born.
 
 ## An image is an APK for a server
 
@@ -19,7 +19,7 @@ A **container** is one running copy of an image. It's a normal process on the ho
 | Image | `ghcr.io/signioratif/tasks:<commit SHA>`, built from the `Dockerfile` |
 | Container | `tasks-prod-api-1`, the API running on the box |
 | Registry | GHCR (GitHub Container Registry): the Play Store for images. CI uploads ("pushes"), the box downloads ("pulls") |
-| Base image | `node:24.21.0-alpine3.24`: someone else's image we build on top of |
+| Base image | `node:26.15.1-alpine3.24`: someone else's image we build on top of |
 
 ## How an image is built
 
@@ -90,7 +90,7 @@ That last point is why data needs a **volume**: a folder Docker manages on the h
 
 | Stage | Starts from | Does | Ends up in the image? |
 |---|---|---|---|
-| `web-build` | `node:24…-alpine`, on the build machine's own CPU | `pnpm fetch` (download every package from the lockfile), copy the source, install the web app's dependencies, `vite build` | Only `apps/web/dist` |
+| `web-build` | `node:26…-alpine`, on the build machine's own CPU | `pnpm fetch` (download every package from the lockfile), copy the source, install the web app's dependencies, `vite build` | Only `apps/web/dist` |
 | `prod-deps` | the same base, on the image's CPU (amd64 or arm64) | Install only the API's runtime dependencies (`--prod --filter @tasks/api...`) | Its `node_modules` |
 | `runtime` | the same base | Copy `prod-deps`' files, the API source, `packages/core/src`, the migrations and the built PWA; set the env, `USER node`, `CMD node apps/api/src/main.ts` | This *is* the image |
 
@@ -98,10 +98,10 @@ That last point is why data needs a **volume**: a folder Docker manages on the h
 
 ## Tags and digests
 
-- A **tag** is a name, like `node:24-alpine`. Its owner can point it at a new image tomorrow.
-- A **digest** is a fingerprint of the exact content: `@sha256:ebfe2f90…`. Change one byte and the digest changes, so it can't be moved.
+- A **tag** is a name, like `node:26-alpine`. Its owner can point it at a new image tomorrow.
+- A **digest** is a fingerprint of the exact content: `@sha256:dd6f241b…`. Change one byte and the digest changes, so it can't be moved.
 
-We write both (`node:24.21.0-alpine3.24@sha256:…`): the tag for humans, the digest so a rebuild next month uses the identical base.
+We write both (`node:26.15.1-alpine3.24@sha256:…`): the tag for humans, the digest so a rebuild next month uses the identical base.
 
 ## CPU types
 

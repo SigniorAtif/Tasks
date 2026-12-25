@@ -6,7 +6,7 @@ The choices behind the image, the box's stack, the deploy script and CI (v0.0, t
 
 | Thing | Version | Pinned as |
 |---|---|---|
-| Base image | Node 24.21.0 on Alpine 3.24 | `node:24.21.0-alpine3.24@sha256:ebfe2f90…` |
+| Base image | Node 26.15.1 on Alpine 3.24 (24.21.0 until 2026-12-25) | `node:26.15.1-alpine3.24@sha256:dd6f241b…` |
 | pnpm in the image | 12.10.1 | same as `packageManager` |
 | Caddy | 2.11.7 | `caddy:2.11.7@sha256:f2a1290d…` |
 | Postgres (box and CI) | 18.6 | `postgres:18.6@sha256:74935e72…` |
@@ -26,8 +26,8 @@ What lost: a platform plus managed Postgres (an always-on process burns through 
 
 ## The image
 
-- **Alpine base.** It's small, and it's the official Node image. A test build with stub apps measured 243 MB unpacked (the Node base alone is 242 MB) and 62 MB to download; the real API's packages add to that. The alternatives: `node:24-slim`, which is Debian (bigger, but glibc, which some native packages prefer; switch if a dependency misbehaves on Alpine's musl), and distroless (a smaller attack surface, but no shell for debugging).
-- **No build step for the API.** Node 24 runs `.ts` files directly. Compiling to JavaScript with `tsc` or esbuild would be one more step and source maps to manage, for no gain here.
+- **Alpine base.** It's small, and it's the official Node image. A test build with stub apps measured 243 MB unpacked (the Node base alone is 242 MB) and 62 MB to download; the real API's packages add to that. The alternatives: `node:26-slim`, which is Debian (bigger, but glibc, which some native packages prefer; switch if a dependency misbehaves on Alpine's musl), and distroless (a smaller attack surface, but no shell for debugging).
+- **No build step for the API.** Node 26 runs `.ts` files directly. Compiling to JavaScript with `tsc` or esbuild would be one more step and source maps to manage, for no gain here.
 - **The trap:** Node won't strip types from files under `node_modules`. pnpm links `@tasks/core` as a symlink to `packages/core`, and Node follows symlinks to the real path, so it works. That's why the image doesn't use `pnpm deploy`, which copies packages *into* `node_modules`. Verified in a test build: `@tasks/core` resolved to `/app/packages/core/src/index.ts`.
 - **Three stages.** `web-build` runs on the build machine's own CPU even when targeting arm64, because the PWA is the same HTML/JS for every CPU. `prod-deps` runs per CPU type, so a package with a native binary would get the right one. `runtime` copies only the results. Building everything under emulation for each CPU would be correct too, but several times slower.
 - **`pnpm fetch` first.** It downloads every package from the lockfile alone, so that layer is reused until dependencies change. The store lives in the layer, not in a BuildKit cache mount: a cache mount is empty on a fresh CI machine, while a layer can come back from GitHub's cache.
