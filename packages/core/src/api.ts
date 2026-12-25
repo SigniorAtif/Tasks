@@ -10,7 +10,7 @@
 // ADR v0.3b let `groupId` be `null` and gave the rule a kind with no `interval`.
 
 import type { Clash } from './recurrence/clash.ts';
-import type { Project, Task } from './tasks.ts';
+import type { DeletedProject, DeletedTask, Project, Task } from './tasks.ts';
 import type {
   DayException,
   IanaZone,
@@ -53,10 +53,15 @@ export const paths = {
    * answers with its `OccurrenceNote`; `DELETE /api/v1/extras/:id` removes it.
    */
   extras: '/api/v1/extras',
-  /** `GET` lists (`TaskList`), `POST` creates; `PATCH /api/v1/tasks/:id` changes one. */
+  /**
+   * `GET` lists (`TaskList`), `POST` creates; `/api/v1/tasks/:id` for `PATCH` and `DELETE`;
+   * `POST /api/v1/tasks/:id/restore` brings a deleted one back and answers with it.
+   */
   tasks: '/api/v1/tasks',
-  /** Same shape as `tasks`: `GET` lists (`ProjectList`), `POST` creates, `PATCH …/:id` changes. */
+  /** Same shape as `tasks` (`ProjectList`). A project takes its tasks along, and brings them back. */
   projects: '/api/v1/projects',
+  /** `GET`: what was deleted in the last 30 days (`Trash`). */
+  trash: '/api/v1/trash',
   /** `POST` records that the app was opened, or that a class looks wrong. */
   events: '/api/v1/events',
   /**
@@ -132,6 +137,13 @@ export interface TaskList {
 /** `GET /api/v1/projects`: every project, archived ones too, in the user's own order. */
 export interface ProjectList {
   projects: Project[];
+}
+
+/** `GET /api/v1/trash`: the newest first. */
+export interface Trash {
+  projects: DeletedProject[];
+  /** Those deleted on their own. The ones that went with a project are in its `taskCount`. */
+  tasks: DeletedTask[];
 }
 
 /** `GET /api/v1/series`: every series, in every group and in none, by title. */

@@ -13,10 +13,11 @@
 
 import { Temporal } from 'temporal-polyfill';
 import { z } from 'zod';
+import { MAX_ESTIMATE_MINUTES } from './estimate.ts';
 import { countWords, MAX_NOTE_CHARS, MAX_NOTE_WORDS } from './note.ts';
 import { COLOR_TOKENS, DEFAULT_COLOR_TOKEN } from './palette.ts';
 import { MAX_INTERVAL } from './recurrence/dates.ts';
-import { MAX_TASK_TITLE, TASK_STATUSES } from './tasks.ts';
+import { MAX_TASK_NOTES, MAX_TASK_TITLE, TASK_STATUSES } from './tasks.ts';
 import type { CancelReason, Rule, Weekday } from './types.ts';
 
 /** The widest window `GET /api/v1/calendar` answers, counting both ends (B7). */
@@ -375,15 +376,22 @@ const placementFields = {
   durationMin: z.number().int().min(1).max(1440),
 };
 
+/**
+ * Free text as it's stored: `null` when blank. Postgres can't store the NUL character, which
+ * a paste can bring along.
+ */
+function storedText(text: string): string | null {
+  const stored = text.replaceAll('\0', '');
+  return stored.trim() === '' ? null : stored;
+}
+
 const noteSchema = z
   .string()
   .max(MAX_NOTE_CHARS, `must be ${MAX_NOTE_CHARS.toLocaleString('en')} characters or fewer`)
   .refine((note) => countWords(note) <= MAX_NOTE_WORDS, {
     message: `must be ${MAX_NOTE_WORDS.toLocaleString('en')} words or fewer`,
   })
-  // Postgres can't store the NUL character, which a paste can bring along.
-  .transform((note) => note.replaceAll('\0', ''))
-  .transform((note) => (note.trim() === '' ? null : note))
+  .transform(storedText)
   .nullable();
 
 const changeFields = {
@@ -519,6 +527,14 @@ export const updateTaskSchema = z.object({
   title: text(MAX_TASK_TITLE).optional(),
   /** Another project, or `null` for Misc. The task goes to the end of its new list. */
   projectId: idSchema.nullable().optional(),
+  notes: z
+    .string()
+    .max(MAX_TASK_NOTES, `must be ${MAX_TASK_NOTES.toLocaleString('en')} characters or fewer`)
+    .transform(storedText)
+    .nullable()
+    .optional(),
+  dueDate: isoDateSchema.nullable().optional(),
+  estimateMinutes: z.int().min(1).max(MAX_ESTIMATE_MINUTES).nullable().optional(),
   /** Setting the status it already has changes nothing, the closing time included. */
   status: z.enum(TASK_STATUSES).optional(),
 });

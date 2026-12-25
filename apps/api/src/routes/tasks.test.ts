@@ -37,6 +37,9 @@ describe('POST /api/v1/tasks', () => {
       id,
       ref: 1,
       projectId: null,
+      notes: null,
+      dueDate: null,
+      estimateMinutes: null,
       title: 'Buy a notebook',
       status: 'open',
       closedAt: null,
@@ -153,6 +156,32 @@ describe('GET /api/v1/tasks', () => {
     await closed('Dropped long ago', 'dropped', '2026-09-01T09:00:00Z');
     await add(client, 'Still open');
     expect((await list(client)).map((t) => t.title)).toEqual(['Just inside', 'Still open']);
+  });
+});
+
+describe('the details of a task', () => {
+  it('can each be set and cleared', async () => {
+    const client = await signedIn();
+    const created = await add(client, 'Buy a notebook');
+    const path = `${TASKS}/${created.id}`;
+    const details = { notes: 'Squared paper\n\nA5', dueDate: '2026-11-06', estimateMinutes: 90 };
+    expect(await json<Task>(await client.patch(path, details))).toEqual({ ...created, ...details });
+    const cleared = { notes: '  ', dueDate: null, estimateMinutes: null };
+    expect(await json<Task>(await client.patch(path, cleared))).toEqual(created);
+  });
+
+  it.each([
+    ['notes', 'x'.repeat(5_001)],
+    ['dueDate', '2026-02-30'],
+    ['estimateMinutes', 0],
+    ['estimateMinutes', 10_001],
+    ['estimateMinutes', 1.5],
+  ])('refuses a %s of %j', async (field, value) => {
+    const client = await signedIn();
+    const { id } = await add(client, 'Buy a notebook');
+    const response = await client.patch(`${TASKS}/${id}`, { [field]: value });
+    expect(response.status).toBe(422);
+    expect((await json<Problem>(response)).errors?.[0]?.path).toBe(field);
   });
 });
 

@@ -14,6 +14,8 @@ import {
   DEFAULT_COLOR_TOKEN,
   DEFAULT_PROFILE,
   EVENT_NAMES,
+  MAX_ESTIMATE_MINUTES,
+  MAX_TASK_NOTES,
   MAX_TASK_TITLE,
   type Rule,
   TASK_STATUSES,
@@ -434,16 +436,17 @@ export const project = pgTable(
     colorToken: text('color_token').$type<ColorToken>().notNull().default(DEFAULT_COLOR_TOKEN),
     sortKey: sortKey('sort_key').notNull(),
     archivedAt: instant('archived_at'),
+    deletedAt: instant('deleted_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt().$onUpdate(() => new Date()),
   },
   (table) => [
     // The target of the composite foreign key from `task`.
     unique('project_user_id_id_unique').on(table.userId, table.id),
-    // Only among active ones: an old project keeps its name without blocking it.
+    // Only among active ones: an archived or deleted project doesn't block its name.
     uniqueIndex('project_active_name_unique')
       .on(table.userId, sql`lower(${table.name})`)
-      .where(sql`${table.archivedAt} is null`),
+      .where(sql`${table.archivedAt} is null and ${table.deletedAt} is null`),
     check('project_name_length', sql`char_length(${table.name}) between 1 and 80`),
     check('project_color_token', sql`${table.colorToken} in (${sqlList(COLOR_TOKENS)})`),
   ],
@@ -462,6 +465,11 @@ export const task = pgTable(
     title: text('title').notNull(),
     status: text('status', { enum: TASK_STATUSES }).notNull().default('open'),
     closedAt: instant('closed_at'),
+    notes: text('notes'),
+    dueDate: day('due_date'),
+    estimateMinutes: integer('estimate_minutes'),
+    /** In the trash since then. Deleted with its project, it has the project's own time. */
+    deletedAt: instant('deleted_at'),
     sortKey: sortKey('sort_key').notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt().$onUpdate(() => new Date()),
@@ -480,6 +488,14 @@ export const task = pgTable(
       foreignColumns: [project.userId, project.id],
     }).onDelete('cascade'),
     index('task_user_id_project_id_idx').on(table.userId, table.projectId),
+    check(
+      'task_notes_length',
+      sql`char_length(${table.notes}) between 1 and ${sql.raw(String(MAX_TASK_NOTES))}`,
+    ),
+    check(
+      'task_estimate_minutes',
+      sql`${table.estimateMinutes} between 1 and ${sql.raw(String(MAX_ESTIMATE_MINUTES))}`,
+    ),
     check('task_status', sql`${table.status} in (${sqlList(TASK_STATUSES)})`),
     // Closed exactly when there's a time it was closed at.
     check('task_closed_at', sql`(${table.status} = 'open') = (${table.closedAt} is null)`),

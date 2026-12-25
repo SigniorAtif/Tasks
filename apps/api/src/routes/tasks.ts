@@ -1,4 +1,4 @@
-// `/api/v1/tasks`: list, add and change tasks. Behind `requireSession` and `userScope`
+// `/api/v1/tasks`: list, add, change, delete and restore tasks. Behind `requireSession` and `userScope`
 // (see app.ts). The status codes are described once, in `packages/core/src/api.ts`.
 
 import {
@@ -18,6 +18,7 @@ import { jsonBody } from '../http/json-body.ts';
 import { noSuchRow, rowId } from '../http/row-id.ts';
 import { getProfile } from '../profile/profile.ts';
 import { createTask, listTasks, updateTask } from '../tasks/tasks.ts';
+import { deleteTask, restoreTask } from '../tasks/trash.ts';
 
 export function tasksRoutes(app: Hono<AppEnv>, deps: { db: Database; now: () => Date }): void {
   const one = `${paths.tasks}/:id` as const;
@@ -42,6 +43,20 @@ export function tasksRoutes(app: Hono<AppEnv>, deps: { db: Database; now: () => 
     const id = rowId(c.req.param('id'), 'task');
     const changes = await jsonBody(c, updateTaskSchema);
     const task = await c.var.asUser((scope) => updateTask(scope, id, changes, deps.now()));
+    if (!task) throw noSuchRow('task');
+    return c.json(task);
+  });
+
+  app.delete(one, async (c) => {
+    const id = rowId(c.req.param('id'), 'task');
+    const found = await c.var.asUser((scope) => deleteTask(scope, id, deps.now()));
+    if (!found) throw noSuchRow('task');
+    return c.body(null, 204);
+  });
+
+  app.post(`${one}/restore`, async (c) => {
+    const id = rowId(c.req.param('id'), 'task');
+    const task = await c.var.asUser((scope) => restoreTask(scope, id));
     if (!task) throw noSuchRow('task');
     return c.json(task);
   });
