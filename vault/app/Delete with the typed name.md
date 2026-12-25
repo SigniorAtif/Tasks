@@ -113,6 +113,7 @@ The series form had its own two-step Delete. The group form had none. Both now u
 ```
 
 What to notice:
+- **A change still waiting on the phone counts too.** You skip Physics with no signal, then find a connection and delete it before the skip is sent. The server knows nothing of the skip, so it answers "no history". `useHasHistory` also looks in the phone's own queue ([[Offline cancels]]), and asks for the name if a waiting change is about this class or one in this group. It keeps asking after that change is sent, because the server's answer on this screen is from before it arrived.
 - **Not known yet asks for the name.** `hasHistory` is `undefined` while the read is on its way, or if it never comes (offline, an error). `!== false` is then true. The form errs toward the question that protects you, and drops it only when the server said `false`.
 - **The Delete button is off until `allowed`**, and Enter in the name box deletes once the name is right instead of saving the form (Enter in a form's text box would submit it). The Enter that picks a word while composing Japanese or Chinese is ignored (`isComposing`), so a half-written name never triggers a delete.
 - **The name is the saved one** (`series.title`, `group.name`), not what is typed in the form's own field above. Someone who renames the class half way through and then deletes it is still asked for the name they know it by.

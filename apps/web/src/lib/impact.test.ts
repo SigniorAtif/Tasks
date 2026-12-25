@@ -1,9 +1,28 @@
 import { QueryClient, skipToken } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hiddenChangesWarning, impactQuery, seriesChangeWarnings } from './impact.ts';
+import {
+  hasWaitingChange,
+  hiddenChangesWarning,
+  impactQuery,
+  seriesChangeWarnings,
+} from './impact.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('hasWaitingChange', () => {
+  const queued = [{ seriesId: 'physics' }];
+
+  it('finds a change to one of the classes, whichever piece it names', () => {
+    expect(hasWaitingChange(queued, ['old-physics', 'physics'])).toBe(true);
+    expect(hasWaitingChange(queued, ['run'])).toBe(false);
+    expect(hasWaitingChange([], undefined)).toBe(false);
+  });
+
+  it('is careful while the classes are unknown', () => {
+    expect(hasWaitingChange(queued, undefined)).toBe(true);
+  });
 });
 
 describe('hiddenChangesWarning', () => {

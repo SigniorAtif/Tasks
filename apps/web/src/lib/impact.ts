@@ -5,8 +5,11 @@
 
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import type { Impact, ISODate, SeriesImpact, SeriesImpactQuery } from '@tasks/core';
+import { useState } from 'react';
 import { dateLabel, halfTyped } from '../calendar/model/format.ts';
 import { apiGet } from './api.ts';
+import { newLastDay } from './last-day.ts';
+import { useQueuedChanges } from './use-queued-changes.ts';
 
 /**
  * What the change in `ask` would hide in the row at `rowPath` (`/api/v1/groups/<id>`,
@@ -33,6 +36,15 @@ export function impactQuery<T extends Impact = Impact>(
           },
   });
 }
+
+/**
+ * Whether a change to one of these classes still waits on the phone, where the server
+ * can't count it. Without the ids, any waiting change might be one.
+ */
+export const hasWaitingChange = (
+  queued: readonly { seriesId: string }[],
+  seriesIds: readonly string[] | undefined,
+): boolean => queued.some((q) => seriesIds === undefined || seriesIds.includes(q.seriesId));
 
 /** "3 changes after 27 Nov 2026 will stop showing. A later date brings them back." */
 function warning(count: number, where: string, undo: string): string | undefined {
@@ -116,7 +128,7 @@ export function useHiddenChangesWarning(
   lastDay: string | undefined,
   saved: string,
 ): string | undefined {
-  const asking = lastDay !== undefined && lastDay !== '' && lastDay !== saved ? lastDay : undefined;
+  const asking = newLastDay(lastDay, saved);
   const { data } = useQuery(
     impactQuery(rowPath, asking === undefined ? undefined : { lastDay: asking }),
   );
@@ -125,11 +137,20 @@ export function useHiddenChangesWarning(
 }
 
 /**
- * Whether deleting the saved row at `rowPath` would lose anything (`Impact.hasHistory`).
- * `undefined` until the answer is in, and if it never comes.
+ * Whether deleting the saved row at `rowPath` would lose anything: what the server knows
+ * (`Impact.hasHistory`), or a change to one of its classes, `seriesIds`, that still waits
+ * here. `undefined` until the answer is in, and if it never comes.
  */
-export function useHasHistory(rowPath: string | null): boolean | undefined {
-  return useQuery(impactQuery(rowPath, {})).data?.hasHistory;
+export function useHasHistory(
+  rowPath: string | null,
+  seriesIds: readonly string[] | undefined,
+): boolean | undefined {
+  const waiting = hasWaitingChange(useQueuedChanges(), seriesIds);
+  // Once sent, it leaves the queue, but the server's answer here is from before it arrived.
+  const [waited, setWaited] = useState(false);
+  if (waiting && seriesIds !== undefined && !waited) setWaited(true);
+  const { data } = useQuery(impactQuery(rowPath, {}));
+  return waiting || waited || data?.hasHistory;
 }
 
 /** The series form's warnings for `ask`, what its edit would change (`undefined`: nothing). */
