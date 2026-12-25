@@ -56,6 +56,8 @@ export const paths = {
   /**
    * `GET` lists (`TaskList`), `POST` creates; `/api/v1/tasks/:id` for `PATCH` and `DELETE`;
    * `POST /api/v1/tasks/:id/restore` brings a deleted one back and answers with it.
+   * `POST …/:id/checklist` adds an item; `PATCH` and `DELETE …/:id/checklist/:itemId` change
+   * and remove one. All three answer with the whole `Task`.
    */
   tasks: '/api/v1/tasks',
   /** Same shape as `tasks` (`ProjectList`). A project takes its tasks along, and brings them back. */

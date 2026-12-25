@@ -18,9 +18,9 @@ export function Sheet({
   onClose: () => void;
   /**
    * Asked when the user closes it by its button, Escape or a tap outside. `false` keeps it
-   * open: a form with something unsaved in it says so instead.
+   * open: a form with something unsaved in it says so instead. It may call `close` later.
    */
-  mayClose?: () => boolean;
+  mayClose?: (close: () => void) => boolean;
   /** The body. It gets `close`, which closes the sheet without asking `mayClose`. */
   children: (close: () => void) => ReactNode;
 }) {
@@ -28,7 +28,7 @@ export function Sheet({
   const titleId = useId();
   const close = () => dialog.current?.close();
   const leave = () => {
-    if (mayClose()) close();
+    if (mayClose(close)) close();
   };
   useModal(dialog);
 
@@ -45,7 +45,7 @@ export function Sheet({
         leave();
       }}
       onCancel={(event) => {
-        if (!mayClose()) event.preventDefault();
+        if (!mayClose(close)) event.preventDefault();
       }}
       // A tap on the dimmed backdrop lands on the <dialog> itself; its content covers the rest.
       onClick={(event) => {

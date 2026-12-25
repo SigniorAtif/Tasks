@@ -2,6 +2,7 @@ import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import type { Task, TaskList } from '@tasks/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tasksQuery } from '../lib/queries.ts';
+import type { ChecklistChange } from './checklist.ts';
 import { changedTask, moveOptions, putTask, updateTaskOptions } from './task-changes.ts';
 
 const NOW = Date.parse('2026-10-12T10:00:00Z');
@@ -12,6 +13,7 @@ const open: Task = {
   notes: null,
   dueDate: null,
   estimateMinutes: null,
+  checklist: [],
   title: 'Buy a notebook',
   status: 'open',
   closedAt: null,
@@ -193,4 +195,53 @@ describe('moveOptions', () => {
     const list = queryClient.getQueryData<TaskList>(tasksQuery.queryKey);
     expect(list?.tasks.map(({ id }) => id).join('')).toBe('cxab');
   });
+});
+
+it('shows two items ticked in a row, though both came from the same old task', async () => {
+  const queryClient = new QueryClient();
+  const checklist = ['a', 'b'].map((id) => ({ id, text: id, done: false }));
+  const task = { ...open, checklist };
+  queryClient.setQueryData<TaskList>(tasksQuery.queryKey, { tasks: [task] });
+  const done = () =>
+    queryClient
+      .getQueryData<TaskList>(tasksQuery.queryKey)
+      ?.tasks[0]?.checklist.map((item) => item.done);
+  vi.stubGlobal('fetch', async () => {
+    await tick(20);
+    return offline();
+  });
+  const tickItem = (id: string) =>
+    new MutationObserver(queryClient, {
+      ...updateTaskOptions(queryClient),
+      networkMode: 'always',
+    }).mutate({ task, changes: {}, checklist: { type: 'edit', id, done: true } });
+
+  const first = tickItem('a');
+  await tick(1);
+  const both = Promise.allSettled([first, tickItem('b')]);
+  await tick(1);
+  expect(done()).toEqual([true, true]);
+  await both;
+  expect(done()).toEqual([false, false]);
+});
+
+it('goes back to what the server said when two changes made at the same moment both fail', async () => {
+  const queryClient = new QueryClient();
+  const item = { id: 'i', text: 'Load it', done: false };
+  const task: Task = { ...open, checklist: [item] };
+  queryClient.setQueryData<TaskList>(tasksQuery.queryKey, { tasks: [task] });
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('no connection')));
+
+  // One Enter sends both, so the second starts before the first has drawn anything.
+  const send = (checklist: ChecklistChange) =>
+    new MutationObserver(queryClient, updateTaskOptions(queryClient))
+      .mutate({ task, changes: {}, checklist })
+      .catch(() => undefined);
+  await Promise.all([
+    send({ type: 'edit', id: 'i', text: 'Load the kiln' }),
+    send({ type: 'add', id: 'j', text: 'Open it' }),
+  ]);
+  vi.unstubAllGlobals();
+
+  expect(queryClient.getQueryData(tasksQuery.queryKey)?.tasks[0]?.checklist).toEqual([item]);
 });

@@ -68,7 +68,7 @@ Ticking changes the list on the screen straight away and sends the request after
 
 *From `apps/web/src/tasks/task-changes.ts` (shortened):*
 ```ts
-      putTask(queryClient, changedTask(change, Date.now()));
+      putTask(queryClient, changedTask({ ...change, task: inList() }, Date.now()));
       return confirmed;
 ```
 

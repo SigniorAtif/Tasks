@@ -49,6 +49,9 @@ const CHECKS: Record<string, FieldProblem[]> = {
   task_estimate_minutes: [
     { path: 'estimateMinutes', message: `must be from 1 to ${MAX_ESTIMATE_MINUTES}` },
   ],
+  checklist_item_text_length: [
+    { path: 'text', message: `must be 1 to ${MAX_TASK_TITLE} characters` },
+  ],
   project_name_length: [{ path: 'name', message: 'must be 1 to 80 characters' }],
   project_color_token: [{ path: 'colorToken', message: 'must be one of the palette colours' }],
   series_duration_min: [{ path: 'durationMin', message: 'must be from 1 to 1440 minutes' }],

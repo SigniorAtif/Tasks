@@ -13,11 +13,21 @@ export const MAX_TASK_TITLE = 300;
 /** The most characters a task's notes can have. */
 export const MAX_TASK_NOTES = 5_000;
 
+/** The most items a task's checklist can have. */
+export const MAX_CHECKLIST_ITEMS = 100;
+
 /** How many days a deleted task or project can still be restored. */
 export const TRASH_DAYS = 30;
 
 /** How many of the user's days a closed task stays in the list, after the day it was closed. */
 export const CLOSED_TASK_DAYS = 7;
+
+/** One line of a task's checklist. Only a text and a tick: anything more is a task. */
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
 
 export interface Task {
   id: string;
@@ -33,6 +43,8 @@ export interface Task {
   status: TaskStatus;
   /** When it was finished or dropped, by the server's clock. `null` while it's open. */
   closedAt: Instant | null;
+  /** In the order they were added. Ticking them all doesn't finish the task. */
+  checklist: ChecklistItem[];
 }
 
 /** A named, coloured set of tasks. */

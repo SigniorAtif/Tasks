@@ -3,13 +3,15 @@
 import { formatEstimate, type Profile, type Task } from '@tasks/core';
 import { dayLabel } from '../calendar/model/format.ts';
 import { todayFor } from '../lib/time.ts';
+import { checklistProgress } from './checklist.ts';
 
-/** The line under a title: "Due Fri 8 Jan · 1h30m". It says the same once the day has passed. */
-export const taskSummary = ({ status, dueDate, estimateMinutes }: Task): string =>
+/** The line under a title: "Due Fri 8 Jan · 1h30m · 2 of 5 ticked". It says the same once the day has passed. */
+export const taskSummary = ({ status, dueDate, estimateMinutes, checklist }: Task): string =>
   [
     status === 'dropped' && 'Dropped',
     dueDate !== null && `Due ${dayLabel(dueDate)}`,
     estimateMinutes !== null && formatEstimate(estimateMinutes),
+    checklistProgress(checklist),
   ]
     .filter(Boolean)
     .join(' · ');

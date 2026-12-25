@@ -37,6 +37,7 @@ describe('the first migration', () => {
       'auth_session',
       'auth_user',
       'auth_verification',
+      'checklist_item',
       'day_exception',
       'occurrence_override',
       'profile',
@@ -250,6 +251,7 @@ describe('row-level security on the calendar tables', () => {
     );
     expect(rows).toEqual([
       { relname: 'app_events', on: true, forced: true },
+      { relname: 'checklist_item', on: true, forced: true },
       { relname: 'day_exception', on: true, forced: true },
       { relname: 'occurrence_override', on: true, forced: true },
       { relname: 'project', on: true, forced: true },

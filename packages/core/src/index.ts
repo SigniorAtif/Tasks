@@ -58,6 +58,7 @@ export {
 export {
   type CalendarQuery,
   type CancelChange,
+  type CreateChecklistItem,
   type CreateDaysOff,
   type CreateEvent,
   type CreateExtra,
@@ -67,6 +68,7 @@ export {
   type CreateTask,
   calendarQuerySchema,
   colorTokenSchema,
+  createChecklistItemSchema,
   createDaysOffSchema,
   createEventSchema,
   createExtraSchema,
@@ -89,11 +91,13 @@ export {
   seriesImpactQuerySchema,
   swapGroupSchema,
   swapPreviewQuerySchema,
+  type UpdateChecklistItem,
   type UpdateGroup,
   type UpdateOccurrence,
   type UpdateProject,
   type UpdateSeries,
   type UpdateTask,
+  updateChecklistItemSchema,
   updateExtraSchema,
   updateGroupSchema,
   updateOccurrenceSchema,
@@ -104,9 +108,11 @@ export {
 } from './schemas.ts';
 export { copiedSeries, nextGroupName, seriesToCopy } from './swap.ts';
 export {
+  type ChecklistItem,
   CLOSED_TASK_DAYS,
   type DeletedProject,
   type DeletedTask,
+  MAX_CHECKLIST_ITEMS,
   MAX_TASK_NOTES,
   MAX_TASK_TITLE,
   type Project,
