@@ -32,6 +32,7 @@ describe('the first migration', () => {
       `select tablename from pg_tables where schemaname = 'public' order by tablename`,
     );
     expect(rows.map((row) => row.tablename)).toEqual([
+      'app_events',
       'auth_account',
       'auth_session',
       'auth_user',
@@ -245,6 +246,7 @@ describe('row-level security on the calendar tables', () => {
         order by relname`,
     );
     expect(rows).toEqual([
+      { relname: 'app_events', on: true, forced: true },
       { relname: 'day_exception', on: true, forced: true },
       { relname: 'occurrence_override', on: true, forced: true },
       { relname: 'schedule_group', on: true, forced: true },

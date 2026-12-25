@@ -19,6 +19,7 @@ import { userScope } from './http/user-scope.ts';
 import type { Logger } from './logger.ts';
 import { calendarRoute } from './routes/calendar.ts';
 import { daysOffRoutes } from './routes/days-off.ts';
+import { eventRoutes } from './routes/events.ts';
 import { extrasRoutes } from './routes/extras.ts';
 import { groupsRoutes } from './routes/groups.ts';
 import { healthzRoute } from './routes/healthz.ts';
@@ -71,8 +72,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   // `c.var.asUser` (one transaction as the signed-in user) from `userScope`.
   // `/x/*` covers `/x` itself too.
   const scoped = userScope(db);
-  const { groups, series, calendar, occurrences, extras, daysOff } = paths;
-  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff]) {
+  const { groups, series, calendar, occurrences, extras, daysOff, events } = paths;
+  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff, events]) {
     app.use(`${prefix}/*`, scoped);
   }
   groupsRoutes(app, { db, now });
@@ -81,6 +82,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   occurrenceRoutes(app);
   extrasRoutes(app);
   daysOffRoutes(app);
+  eventRoutes(app);
 
   // The built PWA, in production (STATIC_DIR). Last, so it never shadows the API.
   if (env.STATIC_DIR) staticSite(app, env.STATIC_DIR, logger);

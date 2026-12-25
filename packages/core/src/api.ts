@@ -52,6 +52,8 @@ export const paths = {
    * answers with its `OccurrenceNote`; `DELETE /api/v1/extras/:id` removes it.
    */
   extras: '/api/v1/extras',
+  /** `POST` records that the app was opened, or that a class looks wrong. */
+  events: '/api/v1/events',
   /**
    * `GET` lists every day off, `POST` saves a batch of them; `DELETE /:batchId` and
    * `/:batchId/:day` remove a batch or one day of it. `GET /preview?from=&to=&effect=`

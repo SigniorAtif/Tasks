@@ -448,6 +448,28 @@ export const createExtraSchema = z.object({
   location: z.string().trim().max(80).nullable().default(null),
 });
 
+/** What `app_events` counts. The server records all but `open` and `report` by itself. */
+export const EVENT_NAMES = ['open', 'cancel', 'restore', 'swap', 'days_off', 'report'] as const;
+export type EventName = (typeof EVENT_NAMES)[number];
+
+/**
+ * `POST /api/v1/events`: what only the phone knows. The app was opened, or a class on the
+ * calendar is wrong. The same `id` again changes nothing.
+ */
+export const createEventSchema = z.discriminatedUnion('name', [
+  z.object({ id: newIdSchema, name: z.literal('open') }),
+  z.object({
+    id: newIdSchema,
+    name: z.literal('report'),
+    /** The occurrence's `key`: which class, and which of its days. */
+    occurrence: z.string().min(1).max(80),
+    /** The day it shows on. */
+    day: isoDateSchema,
+    /** What's wrong, if anything was typed. */
+    text: optionalText(500).default(null),
+  }),
+]);
+
 /** The body that cancels one occurrence, restores it or changes its reason. */
 export interface CancelChange {
   status: 'cancelled' | null;
@@ -468,6 +490,7 @@ export type UpdateSeries = z.input<typeof updateSeriesSchema>;
 export type CalendarQuery = z.input<typeof calendarQuerySchema>;
 export type UpdateOccurrence = z.input<typeof updateOccurrenceSchema>;
 export type CreateExtra = z.input<typeof createExtraSchema>;
+export type CreateEvent = z.input<typeof createEventSchema>;
 export type CreateDaysOff = z.input<typeof createDaysOffSchema>;
 
 /**

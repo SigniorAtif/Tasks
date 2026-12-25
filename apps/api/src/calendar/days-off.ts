@@ -15,6 +15,7 @@ import { and, asc, between, eq, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { dayException } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
+import { recordEvent } from '../events/events.ts';
 import { listGroups } from './groups.ts';
 import { listOverridesIn } from './overrides.ts';
 import { toDayOff } from './rows.ts';
@@ -74,13 +75,19 @@ export async function saveDaysOff(
   // One save of a batch at a time: a second Save while the first is under way waits here,
   // so its delete sees the first one's rows.
   await scope.tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${batchId}, 0))`);
-  await scope.tx.delete(dayException).where(inBatch(scope, batchId));
+  const replaced = await scope.tx
+    .delete(dayException)
+    .where(inBatch(scope, batchId))
+    .returning({ id: dayException.id });
   const rows = await scope.tx
     .insert(dayException)
     .values(
       daysOf({ from, to }).map((day) => ({ userId: scope.userId, batchId, day, effect, label })),
     )
     .returning();
+  if (replaced.length === 0) {
+    await recordEvent(scope, 'days_off', { effect, days: rows.length });
+  }
   return rows.map(toDayOff);
 }
 

@@ -120,6 +120,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | erasableSyntaxOnly | Our setting that allows only TypeScript that can be deleted to get JavaScript, because Node runs `.ts` by stripping types | [[TypeScript essentials]], [[TypeScript checking vs running]] |
 | eviction | The browser deleting a site's stored data to free space, without asking | [[IndexedDB and offline storage]] |
 | `excluded` | Inside `on conflict … do update`, the row the insert tried to write | [[Upserts and row locks]] |
+| event (usage) | One row saying that something happened: an open, a cancel, a swap. Only ever added, never changed | [[Usage counts]] |
 | expand / contract | Migration style: add new things first, remove old ones later, so rollbacks stay safe | [[Database migrations]] |
 | expansion (layout) | After columns are assigned, a block stretches right over columns that are free for its whole time | [[Interval partitioning]] |
 | extra (override) | An override that adds a class on a date the rule doesn't make, like a make-up class; only its group's last day hides it | [[Extra classes]], [[Recurrence engine]], [[Archive and last days]] |
