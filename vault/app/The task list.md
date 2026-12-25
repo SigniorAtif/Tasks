@@ -28,7 +28,7 @@ The obvious way is "highest number plus one". Two requests at once both read 7, 
 
 So each user has a row in `task_counter` that holds the last number given out, and adding a task starts by **locking** that row:
 
-*From `apps/api/src/tasks/tasks.ts` (shortened):*
+*From `apps/api/src/tasks/lock.ts`:*
 ```ts
     .insert(taskCounter)
     .values({ userId: scope.userId })
