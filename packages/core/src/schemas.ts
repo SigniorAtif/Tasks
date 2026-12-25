@@ -16,7 +16,7 @@ import { z } from 'zod';
 import { countWords, MAX_NOTE_CHARS, MAX_NOTE_WORDS } from './note.ts';
 import { COLOR_TOKENS, DEFAULT_COLOR_TOKEN } from './palette.ts';
 import { MAX_INTERVAL } from './recurrence/dates.ts';
-import { TASK_STATUSES } from './tasks.ts';
+import { MAX_TASK_TITLE, TASK_STATUSES } from './tasks.ts';
 import type { CancelReason, Rule, Weekday } from './types.ts';
 
 /** The widest window `GET /api/v1/calendar` answers, counting both ends (B7). */
@@ -508,13 +508,13 @@ export type SeriesImpactQuery = z.output<typeof seriesImpactQuerySchema>;
 /** `POST /api/v1/tasks`. The task is open, and goes to the end of the list. */
 export const createTaskSchema = z.object({
   id: newIdSchema,
-  title: text(300),
+  title: text(MAX_TASK_TITLE),
 });
 export type CreateTask = z.input<typeof createTaskSchema>;
 
 /** `PATCH /api/v1/tasks/:id`: only the fields that change. */
 export const updateTaskSchema = z.object({
-  title: text(300).optional(),
+  title: text(MAX_TASK_TITLE).optional(),
   /** Setting the status it already has changes nothing, the closing time included. */
   status: z.enum(TASK_STATUSES).optional(),
 });

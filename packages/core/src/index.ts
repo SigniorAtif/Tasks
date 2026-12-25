@@ -96,7 +96,14 @@ export {
   wallTimeSchema,
 } from './schemas.ts';
 export { copiedSeries, nextGroupName, seriesToCopy } from './swap.ts';
-export { CLOSED_TASK_DAYS, TASK_STATUSES, type Task, type TaskStatus, taskRef } from './tasks.ts';
+export {
+  CLOSED_TASK_DAYS,
+  MAX_TASK_TITLE,
+  TASK_STATUSES,
+  type Task,
+  type TaskStatus,
+  taskRef,
+} from './tasks.ts';
 export {
   TIMETABLE_FORMAT,
   type TimetableFile,

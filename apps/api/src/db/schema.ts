@@ -14,6 +14,7 @@ import {
   DEFAULT_COLOR_TOKEN,
   DEFAULT_PROFILE,
   EVENT_NAMES,
+  MAX_TASK_TITLE,
   type Rule,
   TASK_STATUSES,
 } from '@tasks/core';
@@ -58,8 +59,7 @@ const day = (name: string) => date(name, { mode: 'string' });
 
 /**
  * A row's place in a list the user orders by hand: a short text that sorts between its
- * neighbours' (lists/sort-key.ts). Compared byte by byte (`collate "C"`): a language's own rules
- * would put `a` before `B`, and the keys count on `B` before `a`.
+ * neighbours' (tasks/tasks.ts). Compared byte by byte (`collate "C"`): a language's own rules would put `a` before `B`, and the keys count on `B` before `a`.
  */
 const sortKey = customType<{ data: string }>({ dataType: () => 'text collate "C"' });
 
@@ -441,7 +441,10 @@ export const task = pgTable(
   (table) => [
     unique('task_user_id_id_unique').on(table.userId, table.id),
     unique('task_user_id_ref_unique').on(table.userId, table.ref),
-    check('task_title_length', sql`char_length(${table.title}) between 1 and 300`),
+    check(
+      'task_title_length',
+      sql`char_length(${table.title}) between 1 and ${sql.raw(String(MAX_TASK_TITLE))}`,
+    ),
     check('task_status', sql`${table.status} in (${sqlList(TASK_STATUSES)})`),
     // Closed exactly when there's a time it was closed at.
     check('task_closed_at', sql`(${table.status} = 'open') = (${table.closedAt} is null)`),

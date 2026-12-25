@@ -6,9 +6,9 @@ import { and, asc, eq, gte, max, or, sql } from 'drizzle-orm';
 import { generateKeyBetween } from 'fractional-indexing';
 import type { z } from 'zod';
 import { toInstant } from '../calendar/rows.ts';
-import { alreadyCreated, type Created, guardedWrite } from '../calendar/writes.ts';
 import { task, taskCounter } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
+import { alreadyCreated, type Created, guardedWrite } from '../db/writes.ts';
 
 export type NewTask = z.output<typeof createTaskSchema>;
 export type TaskChanges = z.output<typeof updateTaskSchema>;

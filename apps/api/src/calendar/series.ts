@@ -26,10 +26,10 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import { series } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
+import { alreadyCreated, type Created, guardedWrite, idTaken, refused } from '../db/writes.ts';
 import { groupOfSeries } from './groups.ts';
 import { forgetMoves, moveOverrides } from './overrides.ts';
 import { toSeries } from './rows.ts';
-import { alreadyCreated, type Created, guardedWrite, idTaken, refused } from './writes.ts';
 
 /**
  * A validated `POST` body with its zone decided: the route fills in the

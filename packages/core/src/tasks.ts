@@ -6,6 +6,9 @@ import type { Instant } from './types.ts';
 export const TASK_STATUSES = ['open', 'done', 'dropped'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
+/** The most characters a task's title can have. */
+export const MAX_TASK_TITLE = 300;
+
 /** How many of the user's days a closed task stays in the list, after the day it was closed. */
 export const CLOSED_TASK_DAYS = 7;
 

@@ -145,7 +145,7 @@ The first two, as they're written in the schema:
 What to notice:
 - `columns: [userId, groupId]` must match `foreignColumns: [scheduleGroup.userId, scheduleGroup.id]` *as a pair*. Your `user_id` with Bob's group id is a pair that doesn't exist, so Postgres refuses it.
 - ``sql`…` `` is Drizzle's way of writing raw SQL, and `${table.rule}` becomes the column's name. `->>'freq'` is Postgres for "the `freq` field of this JSON, as text".
-- Every constraint has a name (`'series_duration_min'`). When Postgres refuses a write, its error names the constraint, and `calendar/constraints.ts` turns that name into a 422 for the right field (`durationMin`).
+- Every constraint has a name (`'series_duration_min'`). When Postgres refuses a write, its error names the constraint, and `db/constraints.ts` turns that name into a 422 for the right field (`durationMin`).
 
 Deleting a group deletes its series, and deleting a series deletes its overrides (`on delete cascade`).
 

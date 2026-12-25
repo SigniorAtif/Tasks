@@ -1,11 +1,12 @@
-// When Postgres refuses a write to a calendar table, which field should the
+// When Postgres refuses a write to one of the app's tables, which field should the
 // client fix? zod catches nearly everything first, but some rules need data
 // the request doesn't carry: a PATCH that sends only a series' `untilDate` is
 // checked against the `startDate` already stored, and only the database has both.
 // The constraint names come from the migrations in `apps/api/drizzle/`.
 
-import { pgErrorOf, SQLSTATE } from '../db/pg-errors.ts';
+import { MAX_TASK_TITLE } from '@tasks/core';
 import { AppError } from '../http/errors.ts';
+import { pgErrorOf, SQLSTATE } from './pg-errors.ts';
 
 interface FieldProblem {
   path: string;
@@ -43,7 +44,7 @@ const CHECKS: Record<string, FieldProblem[]> = {
     { path: 'colorToken', message: 'is needed for a class in no group' },
     { path: 'groupId', message: 'can only be empty together with a colour' },
   ],
-  task_title_length: [{ path: 'title', message: 'must be 1 to 300 characters' }],
+  task_title_length: [{ path: 'title', message: `must be 1 to ${MAX_TASK_TITLE} characters` }],
   series_duration_min: [{ path: 'durationMin', message: 'must be from 1 to 1440 minutes' }],
 };
 
