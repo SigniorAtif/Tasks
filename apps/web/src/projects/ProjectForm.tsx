@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import {
   belowSaveRow,
   ColorSwatches,
+  dangerTone,
   describedBy,
   Field,
   FormBanner,
@@ -14,12 +15,19 @@ import {
   SaveRow,
 } from '../components/form-controls.tsx';
 import { type BackTo, backTarget } from '../components/ScreenFrame.tsx';
+import { useToast } from '../components/toast-context.ts';
 import { ApiError, describeSaveError } from '../lib/api.ts';
 import { hasProblems } from '../lib/form-problems.ts';
 import { newId } from '../lib/mutations.ts';
 import { useFormProblems } from '../lib/use-form-problems.ts';
 import { useSyncStatus } from '../lib/use-sync-status.ts';
-import { useCreateProject, useUpdateProject } from './project-changes.ts';
+import { restoreProblem } from '../tasks/trash.ts';
+import {
+  useCreateProject,
+  useDeleteProject,
+  useRestoreProject,
+  useUpdateProject,
+} from './project-changes.ts';
 import {
   checkProjectForm,
   firstProjectProblem,
@@ -46,7 +54,10 @@ export function ProjectForm({ project }: { project: Project | null }) {
   const pendingId = useRef<string | undefined>(undefined);
   const createProject = useCreateProject();
   const updateProject = useUpdateProject();
-  const busy = createProject.isPending || updateProject.isPending;
+  const deleteProject = useDeleteProject();
+  const restoreProject = useRestoreProject();
+  const toast = useToast();
+  const busy = createProject.isPending || updateProject.isPending || deleteProject.isPending;
   const errors = problems.fields;
   const archived = project !== null && project.archivedAt !== null;
 
@@ -82,6 +93,26 @@ export function ProjectForm({ project }: { project: Project | null }) {
     // An archived one is out of the way: back to the ones that aren't.
     const next: BackTo = extra.archived ? 'tasks' : { projectId: id };
     await router.navigate({ ...backTarget(next), replace: true });
+  }
+
+  async function remove({ id, name }: Project) {
+    if (busy || !online) return;
+    reset();
+    try {
+      await deleteProject.mutateAsync(id);
+    } catch (error) {
+      return showFailure(error);
+    }
+    await router.navigate({ ...backTarget('tasks'), replace: true });
+    deleteProject.forget(id);
+    const undo = () =>
+      restoreProject
+        .mutateAsync(id)
+        .catch((error: unknown) => toast({ text: restoreProblem(name, error) }));
+    toast({
+      text: `Deleted: ${name} and its tasks`,
+      action: { label: 'Undo', onClick: () => void undo() },
+    });
   }
 
   return (
@@ -122,13 +153,16 @@ export function ProjectForm({ project }: { project: Project | null }) {
         checkedRef={register('colorToken')}
       />
       <SaveRow
-        saving={busy}
+        saving={createProject.isPending || updateProject.isPending}
         disabled={busy || !online}
         offline={!online}
         cancelTo={project === null ? 'tasks' : { projectId: project.id }}
       />
       {project !== null && (
-        <section aria-label={archived ? 'Bring back' : 'Archive'} className={belowSaveRow}>
+        <section
+          aria-label={archived ? 'Bring back or delete' : 'Archive or delete'}
+          className={belowSaveRow}
+        >
           <button
             type="button"
             onClick={() => void submit({ archived: !archived })}
@@ -145,6 +179,15 @@ export function ProjectForm({ project }: { project: Project | null }) {
               ? 'It goes back among your projects, with its tasks as they are.'
               : 'It moves out of sight with its tasks as they are. You can bring it back.'}
           </p>
+          <button
+            type="button"
+            onClick={() => void remove(project)}
+            disabled={busy || !online}
+            aria-describedby={online ? undefined : OFFLINE_NOTE_ID}
+            className={`${quietButton} ${dangerTone} mt-4 w-full`}
+          >
+            {deleteProject.isPending ? 'Deleting…' : 'Delete this project and its tasks'}
+          </button>
         </section>
       )}
     </form>

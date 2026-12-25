@@ -22,6 +22,7 @@ import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projec
 import { Route as ProjectsNewRouteImport } from './routes/projects.new.tsx'
 import { Route as SeriesSeriesIdRouteImport } from './routes/series.$seriesId.tsx'
 import { Route as SeriesNewRouteImport } from './routes/series.new.tsx'
+import { Route as TasksDeletedRouteImport } from './routes/tasks_.deleted.tsx'
 import { Route as GroupsGroupIdNextRouteImport } from './routes/groups.$groupId_.next.tsx'
 import { Route as ProjectsProjectIdEditRouteImport } from './routes/projects.$projectId_.edit.tsx'
 
@@ -90,6 +91,11 @@ const SeriesNewRoute = SeriesNewRouteImport.update({
   path: '/series/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TasksDeletedRoute = TasksDeletedRouteImport.update({
+  id: '/tasks_/deleted',
+  path: '/tasks/deleted',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GroupsGroupIdNextRoute = GroupsGroupIdNextRouteImport.update({
   id: '/groups/$groupId_/next',
   path: '/groups/$groupId/next',
@@ -113,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/projects/new': typeof ProjectsNewRoute
   '/series/$seriesId': typeof SeriesSeriesIdRoute
   '/series/new': typeof SeriesNewRoute
+  '/tasks/deleted': typeof TasksDeletedRoute
   '/days-off/': typeof DaysOffIndexRoute
   '/groups/': typeof GroupsIndexRoute
   '/groups/$groupId/next': typeof GroupsGroupIdNextRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByTo {
   '/projects/new': typeof ProjectsNewRoute
   '/series/$seriesId': typeof SeriesSeriesIdRoute
   '/series/new': typeof SeriesNewRoute
+  '/tasks/deleted': typeof TasksDeletedRoute
   '/days-off': typeof DaysOffIndexRoute
   '/groups': typeof GroupsIndexRoute
   '/groups/$groupId/next': typeof GroupsGroupIdNextRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/projects/new': typeof ProjectsNewRoute
   '/series/$seriesId': typeof SeriesSeriesIdRoute
   '/series/new': typeof SeriesNewRoute
+  '/tasks_/deleted': typeof TasksDeletedRoute
   '/days-off/': typeof DaysOffIndexRoute
   '/groups/': typeof GroupsIndexRoute
   '/groups/$groupId_/next': typeof GroupsGroupIdNextRoute
@@ -167,6 +176,7 @@ export interface FileRouteTypes {
     | '/projects/new'
     | '/series/$seriesId'
     | '/series/new'
+    | '/tasks/deleted'
     | '/days-off/'
     | '/groups/'
     | '/groups/$groupId/next'
@@ -184,6 +194,7 @@ export interface FileRouteTypes {
     | '/projects/new'
     | '/series/$seriesId'
     | '/series/new'
+    | '/tasks/deleted'
     | '/days-off'
     | '/groups'
     | '/groups/$groupId/next'
@@ -201,6 +212,7 @@ export interface FileRouteTypes {
     | '/projects/new'
     | '/series/$seriesId'
     | '/series/new'
+    | '/tasks_/deleted'
     | '/days-off/'
     | '/groups/'
     | '/groups/$groupId_/next'
@@ -219,6 +231,7 @@ export interface RootRouteChildren {
   ProjectsNewRoute: typeof ProjectsNewRoute
   SeriesSeriesIdRoute: typeof SeriesSeriesIdRoute
   SeriesNewRoute: typeof SeriesNewRoute
+  TasksDeletedRoute: typeof TasksDeletedRoute
   DaysOffIndexRoute: typeof DaysOffIndexRoute
   GroupsIndexRoute: typeof GroupsIndexRoute
   GroupsGroupIdNextRoute: typeof GroupsGroupIdNextRoute
@@ -318,6 +331,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SeriesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tasks_/deleted': {
+      id: '/tasks_/deleted'
+      path: '/tasks/deleted'
+      fullPath: '/tasks/deleted'
+      preLoaderRoute: typeof TasksDeletedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/groups/$groupId_/next': {
       id: '/groups/$groupId_/next'
       path: '/groups/$groupId/next'
@@ -347,6 +367,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsNewRoute: ProjectsNewRoute,
   SeriesSeriesIdRoute: SeriesSeriesIdRoute,
   SeriesNewRoute: SeriesNewRoute,
+  TasksDeletedRoute: TasksDeletedRoute,
   DaysOffIndexRoute: DaysOffIndexRoute,
   GroupsIndexRoute: GroupsIndexRoute,
   GroupsGroupIdNextRoute: GroupsGroupIdNextRoute,

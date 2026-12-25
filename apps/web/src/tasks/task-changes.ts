@@ -11,7 +11,7 @@ import {
 } from '@tanstack/react-query';
 import { type CreateTask, paths, type Task, type TaskList, type UpdateTask } from '@tasks/core';
 import { apiSend } from '../lib/api.ts';
-import { projectsQuery, tasksQuery } from '../lib/queries.ts';
+import { projectsQuery, tasksQuery, trashQuery } from '../lib/queries.ts';
 
 /** Every write to tasks has this key, so the last one to finish can be told apart. */
 const TASK_WRITE = ['task-write'];
@@ -52,6 +52,7 @@ function refetchAfterLast(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: tasksQuery.queryKey });
   // They count their tasks.
   void queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey });
+  void queryClient.invalidateQueries({ queryKey: trashQuery.queryKey });
 }
 
 // The options apart from the hooks, so tests can run them without React.
@@ -123,6 +124,33 @@ export function updateTaskOptions(queryClient: QueryClient) {
       }
       refetchAfterLast(queryClient);
     },
+  });
+}
+
+/** Deletes a task. It leaves the list once the server agrees: a failure has nothing to undo. */
+export function useDeleteTask() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: TASK_WRITE,
+    scope: IN_ORDER,
+    mutationFn: ({ id }: Task) => apiSend<void>('DELETE', `${paths.tasks}/${id}`),
+    onSuccess: (_nothing, { id }) =>
+      queryClient.setQueryData<TaskList>(
+        tasksQuery.queryKey,
+        (list) => list && { tasks: list.tasks.filter((task) => task.id !== id) },
+      ),
+    onSettled: () => refetchAfterLast(queryClient),
+  });
+}
+
+/** Brings a deleted task back, by its id. The list says where it belongs. */
+export function useRestoreTask() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: TASK_WRITE,
+    scope: IN_ORDER,
+    mutationFn: (id: string) => apiSend<Task>('POST', `${paths.tasks}/${id}/restore`),
+    onSettled: () => refetchAfterLast(queryClient),
   });
 }
 
