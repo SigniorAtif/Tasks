@@ -23,7 +23,7 @@ A reader like this can be wrong in two ways. It can miss something you meant, an
 
 - The symbol has to start a word. That leaves `me@example.com` alone.
 - A name that fits no project, or two, stays.
-- An estimate needs its unit. In "Buy ~5 brushes" the `~` means "about".
+- An estimate needs its unit. In "Buy ~5 brushes" the `~` means "about". `~1h 30m` with a space is read whole: taking only the `~1h` would leave a stray "30m" in the title.
 
 *From `apps/web/src/tasks/quick-add.ts`:*
 ```ts
@@ -46,7 +46,7 @@ So nothing is moved when you remove a chip. The app only remembers "leave `@pott
 
 ## A task that goes somewhere else
 
-On the Misc list, a task for Pottery doesn't show up after Enter. So a toast says "Added to Pottery". And if it can't be saved, it stays above the box where you typed it, and not only on the project's own screen.
+On the Misc list, a task for Pottery doesn't show up after Enter. So a toast says "Added to Pottery". And if it can't be saved, it stays above the box where you typed it for as long as you're on that screen. After that it waits on the project's own screen, and the project's row says "1 not saved".
 
 ## Check yourself
 
