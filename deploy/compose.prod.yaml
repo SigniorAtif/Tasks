@@ -46,7 +46,15 @@ services:
     # A tiny init process runs as PID 1 and passes signals on to Node, so `docker stop`
     # reaches the API's SIGTERM handler and it shuts down cleanly.
     init: true
-    env_file: .env
+    # Listed one by one, never `env_file`: that would hand the API the owner's password too.
+    environment:
+      DATABASE_URL: &api-database-url "postgres://tasks_api:${API_DB_PASSWORD:?set API_DB_PASSWORD in .env}@db:5432/tasks"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      AUTH_ALLOWED_EMAILS: ${AUTH_ALLOWED_EMAILS:-}
     depends_on:
       db:
         condition: service_healthy
@@ -74,7 +82,11 @@ services:
     image: *app-image
     profiles: [tools]
     command: [node, apps/api/src/db/migrate.ts]
-    env_file: .env
+    environment:
+      # The owner's login, for the schema. The API's too: this sets its password.
+      MIGRATION_DATABASE_URL: "postgres://tasks:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/tasks"
+      DATABASE_URL: *api-database-url
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       db:
         condition: service_healthy

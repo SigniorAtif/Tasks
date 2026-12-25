@@ -15,7 +15,7 @@ export const DEV_AUTH_SECRET = 'dev-only-secret-not-for-production-0123456789';
 
 /** What development and test use when a variable is unset. Matches `.env.example`. */
 const DEV_DEFAULTS = {
-  DATABASE_URL: 'postgres://tasks:tasks@localhost:5432/tasks',
+  DATABASE_URL: 'postgres://tasks_api:tasks_api@localhost:5432/tasks',
   BETTER_AUTH_URL: 'http://localhost:5173',
   BETTER_AUTH_SECRET: DEV_AUTH_SECRET,
   AUTH_ALLOWED_EMAILS: ['you@example.com'],
@@ -55,14 +55,17 @@ const emailList = z
   )
   .pipe(z.array(z.email({ error: 'must be a comma-separated list of emails' })).min(1));
 
+const nodeEnv = z.enum(['development', 'test', 'production']).default('development');
+const logLevel = z
+  .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+  .default('info');
+
 const schema = z
   .object({
-    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    NODE_ENV: nodeEnv,
     HOST: z.string().default('127.0.0.1'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    LOG_LEVEL: z
-      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-      .default('info'),
+    LOG_LEVEL: logLevel,
     DATABASE_URL: postgresUrl.optional(),
     TEST_DATABASE_URL: postgresUrl.default('postgres://tasks:tasks@localhost:5432/tasks_test'),
     BETTER_AUTH_URL: origin.optional(),
@@ -109,7 +112,47 @@ const schema = z
 
 export type Env = z.output<typeof schema>;
 
-export type EnvResult = { ok: true; env: Env } | { ok: false; problems: string[] };
+/**
+ * What the migrate script needs, and nothing else: it never sees the sign-in secrets, and
+ * the API never sees MIGRATION_DATABASE_URL, the login that owns the database.
+ */
+const migrationSchema = z
+  .object({
+    NODE_ENV: nodeEnv,
+    LOG_LEVEL: logLevel,
+    DATABASE_URL: postgresUrl.optional(),
+    MIGRATION_DATABASE_URL: postgresUrl.optional(),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    for (const name of ['DATABASE_URL', 'MIGRATION_DATABASE_URL'] as const) {
+      if (env[name] === undefined) {
+        ctx.addIssue({ code: 'custom', path: [name], message: 'is required in production' });
+      }
+    }
+  })
+  .transform((env) => {
+    const DATABASE_URL = env.DATABASE_URL ?? DEV_DEFAULTS.DATABASE_URL;
+    return {
+      ...env,
+      DATABASE_URL,
+      // Unset in development: the same database, as the owner compose.yaml makes.
+      MIGRATION_DATABASE_URL:
+        env.MIGRATION_DATABASE_URL ?? withLogin(DATABASE_URL, 'tasks', 'tasks'),
+    };
+  });
+
+export type MigrationEnv = z.output<typeof migrationSchema>;
+
+/** The same database, logging in as someone else. */
+export function withLogin(url: string, username: string, password: string): string {
+  const other = new URL(url);
+  other.username = username;
+  other.password = password;
+  return other.toString();
+}
+
+export type EnvResult<T = Env> = { ok: true; env: T } | { ok: false; problems: string[] };
 
 /**
  * Checks a set of variables. Pure, so tests can pass any object. Empty or
@@ -117,7 +160,15 @@ export type EnvResult = { ok: true; env: Env } | { ok: false; problems: string[]
  * The problems name the variable and the rule, never the value: a value
  * might be a secret, and these messages end up in logs.
  */
-export function parseEnv(source: Record<string, string | undefined>): EnvResult {
+export const parseEnv = (source: Record<string, string | undefined>): EnvResult =>
+  parse(schema, source);
+
+/** `parseEnv`, for the migrate script's variables. */
+export const parseMigrationEnv = (
+  source: Record<string, string | undefined>,
+): EnvResult<MigrationEnv> => parse(migrationSchema, source);
+
+function parse<T>(schema: z.ZodType<T>, source: Record<string, string | undefined>): EnvResult<T> {
   const present = Object.fromEntries(
     Object.entries(source).filter(([, value]) => value !== undefined && value.trim() !== ''),
   );
@@ -132,11 +183,16 @@ export function parseEnv(source: Record<string, string | undefined>): EnvResult 
 }
 
 /** Reads `process.env`, or prints what's wrong and stops the process. */
-export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
-  const result = parseEnv(source);
+export const loadEnv = (): Env => envOrExit(parseEnv(process.env), "The API can't start");
+
+/** `loadEnv`, for the migrate script. */
+export const loadMigrationEnv = (): MigrationEnv =>
+  envOrExit(parseMigrationEnv(process.env), "The migrations can't run");
+
+function envOrExit<T>(result: EnvResult<T>, failure: string): T {
   if (!result.ok) {
     console.error(
-      `The API can't start: some environment variables are wrong (see .env.example).\n${result.problems
+      `${failure}: some environment variables are wrong (see .env.example).\n${result.problems
         .map((problem) => `  - ${problem}`)
         .join('\n')}`,
     );

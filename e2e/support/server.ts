@@ -16,8 +16,12 @@ export const API_MAIN = path.join(API_DIR, 'src/main.ts');
 const PORT = 3100;
 export const ORIGIN = `http://localhost:${PORT}`;
 
-/** Emptied at every start (prepare.ts). CI's Postgres service creates it; locally prepare.ts does. */
+/**
+ * The owner's login, for prepare.ts and the migrations; the server gets the API's own. The
+ * database is emptied at every start. CI's Postgres service creates it; locally prepare.ts does.
+ */
 export const DATABASE_URL = 'postgres://tasks:tasks@localhost:5432/tasks_e2e';
+const API_DATABASE_URL = 'postgres://tasks_api:tasks_api@localhost:5432/tasks_e2e';
 
 /** The user the test signs in as: the API only lets allowlisted emails in. */
 export const TEST_EMAIL = 'you@example.com';
@@ -32,7 +36,7 @@ export const SERVER_ENV = {
   HOST: '127.0.0.1',
   PORT: String(PORT),
   LOG_LEVEL: 'warn',
-  DATABASE_URL,
+  DATABASE_URL: API_DATABASE_URL,
   BETTER_AUTH_URL: ORIGIN,
   AUTH_ALLOWED_EMAILS: TEST_EMAIL,
   STATIC_DIR,

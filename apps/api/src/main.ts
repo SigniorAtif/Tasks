@@ -5,6 +5,7 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { createAuth } from './auth/auth.ts';
+import { loginProblem } from './db/api-login.ts';
 import { createDb } from './db/client.ts';
 import { createPool } from './db/pool.ts';
 import { loadEnv } from './env.ts';
@@ -17,6 +18,19 @@ const pool = createPool(env.DATABASE_URL);
 // An idle pooled connection can break (say, Postgres restarts). pg reports it
 // here; without a listener Node would treat it as a crash.
 pool.on('error', (error) => logger.error({ err: error }, 'idle database connection failed'));
+
+// Real data is never served through a login that can skip row-level security. A database
+// that doesn't answer stops the start too: Docker tries again.
+if (env.NODE_ENV === 'production') {
+  const problem = await loginProblem(pool).catch((error: unknown) => {
+    logger.error({ err: error }, "can't check the database login");
+    return "The API can't start: the database didn't answer.";
+  });
+  if (problem !== undefined) {
+    logger.fatal(problem);
+    process.exit(1);
+  }
+}
 
 const db = createDb(pool);
 const auth = createAuth({ env, db, logger });

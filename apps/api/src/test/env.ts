@@ -1,4 +1,4 @@
-import { type Env, parseEnv } from '../env.ts';
+import { type Env, parseEnv, withLogin } from '../env.ts';
 
 /** The database the tests may wipe: `TEST_DATABASE_URL`, or its default. Never `DATABASE_URL`. */
 export function testDatabaseUrl(): string {
@@ -6,6 +6,10 @@ export function testDatabaseUrl(): string {
   if (!parsed.ok) throw new Error(`TEST_DATABASE_URL is invalid: ${parsed.problems.join('; ')}`);
   return parsed.env.TEST_DATABASE_URL;
 }
+
+/** The same database, through the API's own login. */
+export const testApiDatabaseUrl = (): string =>
+  withLogin(testDatabaseUrl(), 'tasks_api', 'tasks_api');
 
 /**
  * A complete test environment, independent of the developer's shell and `.env`
@@ -16,7 +20,7 @@ export function testEnv(overrides: Record<string, string | undefined> = {}): Env
   const parsed = parseEnv({
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
-    DATABASE_URL: testDatabaseUrl(),
+    DATABASE_URL: testApiDatabaseUrl(),
     TEST_DATABASE_URL: testDatabaseUrl(),
     ...overrides,
   });

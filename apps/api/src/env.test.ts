@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEV_AUTH_SECRET, parseEnv } from './env.ts';
+import { DEV_AUTH_SECRET, parseEnv, parseMigrationEnv } from './env.ts';
 
 /** A complete, valid production environment. Tests remove or break one variable at a time. */
 const production = {
   NODE_ENV: 'production',
-  DATABASE_URL: 'postgres://tasks:pw@db:5432/tasks',
+  DATABASE_URL: 'postgres://tasks_api:pw@db:5432/tasks',
   BETTER_AUTH_URL: 'https://tasks.example.com',
   BETTER_AUTH_SECRET: 'a'.repeat(32),
   GOOGLE_CLIENT_ID: 'client-id.apps.googleusercontent.com',
@@ -28,7 +28,7 @@ describe('parseEnv in development', () => {
       HOST: '127.0.0.1',
       PORT: 3000,
       LOG_LEVEL: 'info',
-      DATABASE_URL: 'postgres://tasks:tasks@localhost:5432/tasks',
+      DATABASE_URL: 'postgres://tasks_api:tasks_api@localhost:5432/tasks',
       TEST_DATABASE_URL: 'postgres://tasks:tasks@localhost:5432/tasks_test',
       BETTER_AUTH_URL: 'http://localhost:5173',
       BETTER_AUTH_SECRET: DEV_AUTH_SECRET,
@@ -118,5 +118,33 @@ describe('parseEnv in production', () => {
     const problems = problemsOf({ ...production, BETTER_AUTH_SECRET: secret, PORT: 'x9y8z7' });
     expect(problems.join('\n')).not.toContain(secret);
     expect(problems.join('\n')).not.toContain('x9y8z7');
+  });
+});
+
+describe('parseMigrationEnv', () => {
+  it("uses the same database as the API, with the owner's login, when nothing is set", () => {
+    const urlFor = (source: Record<string, string>) => {
+      const result = parseMigrationEnv(source);
+      return result.ok && result.env.MIGRATION_DATABASE_URL;
+    };
+    expect(urlFor({})).toBe('postgres://tasks:tasks@localhost:5432/tasks');
+    expect(urlFor({ DATABASE_URL: 'postgres://tasks_api:pw@localhost:5432/tasks_e2e' })).toBe(
+      'postgres://tasks:tasks@localhost:5432/tasks_e2e',
+    );
+  });
+
+  it('needs both logins in production, and none of the sign-in secrets', () => {
+    const { DATABASE_URL } = production;
+    const both = { DATABASE_URL, MIGRATION_DATABASE_URL: 'postgres://tasks:pw@db:5432/tasks' };
+    expect(parseMigrationEnv({ NODE_ENV: 'production', ...both }).ok).toBe(true);
+    expect(parseMigrationEnv({ NODE_ENV: 'production', DATABASE_URL })).toEqual({
+      ok: false,
+      problems: ['MIGRATION_DATABASE_URL: is required in production'],
+    });
+  });
+
+  it("isn't something the API is given", () => {
+    const result = parseEnv({ ...production, MIGRATION_DATABASE_URL: 'postgres://o:pw@db/tasks' });
+    expect(result.ok && Object.keys(result.env)).not.toContain('MIGRATION_DATABASE_URL');
   });
 });

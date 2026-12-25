@@ -115,10 +115,15 @@ Then on the box:
 sudo -iu deploy
 cd ~/tasks
 cp env.example .env && chmod 600 .env
-openssl rand -hex 32      # → POSTGRES_PASSWORD, and the same value inside DATABASE_URL
+openssl rand -hex 32      # → POSTGRES_PASSWORD, the owner's: migrations and dumps
+openssl rand -hex 32      # → API_DB_PASSWORD, the API's own login
 openssl rand -base64 32   # → BETTER_AUTH_SECRET
 nano .env                 # fill in those, the Google client and AUTH_ALLOWED_EMAILS
 ```
+
+The two database passwords must differ. The API's login can read and write rows and nothing
+else, so a bug in the API can't drop a table or switch off row-level security. The API never
+receives the owner's password, and refuses to start if it's given the owner's login.
 
 Leave `TAG` empty; `deploy.sh` fills it in. Keep a copy of `.env` in your password manager:
 it's the only thing on the box that isn't in git.
