@@ -22,7 +22,7 @@ export function AddTask({
   const input = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const createTask = useCreateTask();
-  const unsaved = useUnsavedTasks(projectId);
+  const unsaved = useUnsavedTasks().filter(({ input: task }) => task.projectId === projectId);
 
   const add = (event: FormEvent) => {
     event.preventDefault();

@@ -1,5 +1,8 @@
+import { QueryClient } from '@tanstack/react-query';
 import type { Project } from '@tasks/core';
 import { describe, expect, it } from 'vitest';
+import { projectsQuery } from '../lib/queries.ts';
+import { putProject } from './project-changes.ts';
 import {
   checkProjectForm,
   projectChanges,
@@ -39,6 +42,19 @@ describe('the project form', () => {
   });
 });
 
+describe('a saved project', () => {
+  it('is in the list at once, though no screen is showing the list', () => {
+    const queryClient = new QueryClient();
+    const names = () =>
+      queryClient.getQueryData(projectsQuery.queryKey)?.projects.map((project) => project.name);
+    queryClient.setQueryData(projectsQuery.queryKey, { projects: [pottery] });
+    putProject(queryClient, { ...pottery, id: 'p2', name: 'Bike' });
+    expect(names()).toEqual(['Pottery', 'Bike']);
+    putProject(queryClient, { ...pottery, name: 'Clay' });
+    expect(names()).toEqual(['Clay', 'Bike']);
+  });
+});
+
 describe('the list of projects', () => {
   it('keeps the archived ones apart, both in the order they came', () => {
     const old = { ...pottery, id: 'p2', archivedAt: '2026-10-01T00:00:00Z' };
@@ -51,6 +67,7 @@ describe('the list of projects', () => {
 
   it('says how far a project is', () => {
     expect(progressLabel(pottery)).toBe('2 of 5 done');
+    expect(progressLabel(pottery, 1)).toBe('2 of 5 done · 1 not saved');
     expect(progressLabel({ ...pottery, taskCounts: { open: 0, done: 0 } })).toBe('No tasks yet');
   });
 });

@@ -65,7 +65,7 @@ export function TaskList({
         rows(shown, label)
       ) : (
         <p className="rounded-xl p-5 text-center text-slate-600 ring-1 ring-slate-200 dark:text-slate-400 dark:ring-slate-800">
-          Nothing to do here. Add a task below.
+          Nothing to do here.
         </p>
       )}
       {folded.length > 0 && (

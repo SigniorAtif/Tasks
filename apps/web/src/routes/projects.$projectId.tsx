@@ -80,7 +80,10 @@ function ProjectScreen() {
           now={now}
           offline={offline}
         />
-        <AddTask key={projectId} projectId={projectId} offline={offline} />
+        {/* An archived project is there to look at: a new task in it would be out of sight. */}
+        {project.archivedAt === null && (
+          <AddTask key={projectId} projectId={projectId} offline={offline} />
+        )}
       </div>
     </main>
   );

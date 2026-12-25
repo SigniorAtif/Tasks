@@ -9,6 +9,7 @@ import {
   FormBanner,
   inputClass,
   neutralTone,
+  OFFLINE_NOTE_ID,
   quietButton,
   SaveRow,
 } from '../components/form-controls.tsx';
@@ -132,7 +133,9 @@ export function ProjectForm({ project }: { project: Project | null }) {
             type="button"
             onClick={() => void submit({ archived: !archived })}
             disabled={busy || !online}
-            aria-describedby="project-archive-note"
+            aria-describedby={
+              online ? 'project-archive-note' : `project-archive-note ${OFFLINE_NOTE_ID}`
+            }
             className={`${quietButton} ${neutralTone} w-full`}
           >
             {archived ? 'Bring this project back' : 'Archive this project'}

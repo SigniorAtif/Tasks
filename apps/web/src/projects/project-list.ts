@@ -8,8 +8,9 @@ export const projectSections = (projects: readonly Project[]) => ({
   archived: projects.filter((project) => project.archivedAt !== null),
 });
 
-/** How far a project is: "2 of 5 done". Dropped tasks aren't counted. */
-export function progressLabel({ taskCounts: { open, done } }: Project): string {
+/** How far a project is: "2 of 5 done", "2 of 5 done · 1 not saved". Dropped tasks aren't counted. */
+export function progressLabel({ taskCounts: { open, done } }: Project, notSaved = 0): string {
   const all = open + done;
-  return all === 0 ? 'No tasks yet' : `${done} of ${all} done`;
+  const progress = all === 0 ? 'No tasks yet' : `${done} of ${all} done`;
+  return notSaved === 0 ? progress : `${progress} · ${notSaved} not saved`;
 }

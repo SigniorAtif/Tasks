@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { Project } from '@tasks/core';
 import { groupColor } from '../calendar/model/palette.ts';
 import { RowBody, rowLinkClass, rowsClass } from '../components/rows.tsx';
+import { useUnsavedTasks } from '../tasks/task-changes.ts';
 import { progressLabel, projectSections } from './project-list.ts';
 
 /** The projects under the Misc list: each opens its own tasks. Archived ones are folded away. */
@@ -39,6 +40,11 @@ function Rows({
   label: string;
   muted?: boolean;
 }) {
+  // A failed add waits on the project's own screen. Said here too, for whoever left it early.
+  const unsaved = useUnsavedTasks();
+  const notSaved = ({ id }: Project) =>
+    unsaved.filter(({ input, error }) => error !== null && input.projectId === id).length;
+
   return (
     <ul aria-label={label} className={rowsClass}>
       {projects.map((project) => (
@@ -51,7 +57,7 @@ function Rows({
             <RowBody
               color={groupColor(project.colorToken)}
               title={project.name}
-              summary={progressLabel(project)}
+              summary={progressLabel(project, notSaved(project))}
               muted={muted}
             />
           </Link>

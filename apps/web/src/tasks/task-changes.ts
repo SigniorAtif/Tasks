@@ -132,14 +132,12 @@ export interface UnsavedTask {
   error: Error | null;
 }
 
-/** The unsaved ones of one list, oldest first. */
-export function useUnsavedTasks(projectId: string | null): UnsavedTask[] {
+/** The unsaved ones, oldest first, whichever screen they were typed on. */
+export function useUnsavedTasks(): UnsavedTask[] {
   return useMutationState({
     filters: {
       mutationKey: TASK_CREATE,
-      predicate: ({ state }) =>
-        (state.status === 'pending' || state.status === 'error') &&
-        ((state.variables as CreateTask).projectId ?? null) === projectId,
+      predicate: ({ state }) => state.status === 'pending' || state.status === 'error',
     },
     select: ({ state }) => ({ input: state.variables as CreateTask, error: state.error }),
   });
