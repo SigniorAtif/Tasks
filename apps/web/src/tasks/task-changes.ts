@@ -6,6 +6,7 @@ import {
   mutationOptions,
   type QueryClient,
   useMutation,
+  useMutationState,
   useQueryClient,
 } from '@tanstack/react-query';
 import { type CreateTask, paths, type Task, type TaskList, type UpdateTask } from '@tasks/core';
@@ -14,6 +15,8 @@ import { tasksQuery } from '../lib/queries.ts';
 
 /** Every write to tasks has this key, so the last one to finish can be told apart. */
 const TASK_WRITE = ['task-write'];
+const TASK_CREATE = [...TASK_WRITE, 'create'];
+const TASK_UPDATE = [...TASK_WRITE, 'update'];
 
 /**
  * Writes with one scope are sent one at a time, in the order they were made. Side by side, a
@@ -53,8 +56,11 @@ function refetchAfterLast(queryClient: QueryClient) {
 
 export function createTaskOptions(queryClient: QueryClient) {
   return mutationOptions({
-    mutationKey: TASK_WRITE,
+    mutationKey: TASK_CREATE,
     mutationFn: (input: CreateTask) => apiSend<Task>('POST', paths.tasks, input),
+    // Kept until it's saved or discarded, so a failed one is still there after a visit to the
+    // calendar (`useUnsavedTasks`).
+    gcTime: Number.POSITIVE_INFINITY,
     scope: IN_ORDER,
     onSuccess: (task) => putTask(queryClient, task),
     onSettled: () => refetchAfterLast(queryClient),
@@ -66,6 +72,19 @@ export interface TaskChange {
   changes: UpdateTask;
 }
 
+/** The task as the server last had it, shared by the changes to it that are under way. */
+interface Confirmed {
+  task: Task;
+}
+
+/** The changes to one task that are running or waiting. */
+const changesUnderWay = (queryClient: QueryClient, id: string) =>
+  queryClient.getMutationCache().findAll({
+    mutationKey: TASK_UPDATE,
+    status: 'pending',
+    predicate: ({ state }) => (state.variables as TaskChange).task.id === id,
+  });
+
 /** The task as the server will most likely answer, to show until it does. */
 export function changedTask({ task, changes }: TaskChange, now: number): Task {
   const { status = task.status } = changes;
@@ -76,22 +95,58 @@ export function changedTask({ task, changes }: TaskChange, now: number): Task {
 
 export function updateTaskOptions(queryClient: QueryClient) {
   return mutationOptions({
-    mutationKey: TASK_WRITE,
+    mutationKey: TASK_UPDATE,
     scope: IN_ORDER,
     mutationFn: ({ task, changes }: TaskChange) =>
       apiSend<Task>('PATCH', `${paths.tasks}/${task.id}`, changes),
     onMutate: async (change) => {
       // A list already on its way was read before this change.
       await queryClient.cancelQueries({ queryKey: tasksQuery.queryKey });
+      const [earlier] = changesUnderWay(queryClient, change.task.id);
+      const inList = queryClient
+        .getQueryData(tasksQuery.queryKey)
+        ?.tasks.find((task) => task.id === change.task.id);
+      const confirmed: Confirmed = (earlier?.state.context as Confirmed | undefined) ?? {
+        task: inList ?? change.task,
+      };
       putTask(queryClient, changedTask(change, Date.now()));
+      return confirmed;
     },
-    onSuccess: (task) => {
-      // With an Undo waiting, this answer is already old news.
-      if (isLastWrite(queryClient)) putTask(queryClient, task);
+    onSettled: (saved, _error, { task }, confirmed) => {
+      if (saved && confirmed) confirmed.task = saved;
+      // With an Undo waiting, this answer is old news. After the last change, saved or not,
+      // the task is what the server last said, never a guess an earlier change made.
+      if (confirmed && changesUnderWay(queryClient, task.id).length <= 1) {
+        putTask(queryClient, confirmed.task);
+      }
+      refetchAfterLast(queryClient);
     },
-    onError: (_error, { task }) => putTask(queryClient, task),
-    onSettled: () => refetchAfterLast(queryClient),
   });
+}
+
+/** A new task the server doesn't have yet: on its way, or refused or unanswered (`error`). */
+export interface UnsavedTask {
+  input: CreateTask;
+  error: Error | null;
+}
+
+/** The unsaved ones, oldest first, whichever screen they were typed on. */
+export function useUnsavedTasks(): UnsavedTask[] {
+  return useMutationState({
+    filters: {
+      mutationKey: TASK_CREATE,
+      predicate: ({ state }) => state.status === 'pending' || state.status === 'error',
+    },
+    select: ({ state }) => ({ input: state.variables as CreateTask, error: state.error }),
+  });
+}
+
+/** Forgets a failed one: discarded, or about to be sent again. */
+export function forgetUnsaved(queryClient: QueryClient, id: string): void {
+  const cache = queryClient.getMutationCache();
+  for (const mutation of cache.findAll({ mutationKey: TASK_CREATE, status: 'error' })) {
+    if ((mutation.state.variables as CreateTask).id === id) cache.remove(mutation);
+  }
 }
 
 export const useCreateTask = () => useMutation(createTaskOptions(useQueryClient()));

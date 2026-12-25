@@ -37,4 +37,13 @@ describe('taskSections', () => {
     );
     expect(titles(shown)).toEqual(['Buy a notebook']);
   });
+
+  it('still works in a browser that does not know the zone', () => {
+    const { shown } = taskSections(
+      [task('Buy a notebook')],
+      { ...profile, tzid: 'Moon/Base' },
+      NOW,
+    );
+    expect(titles(shown)).toEqual(['Buy a notebook']);
+  });
 });

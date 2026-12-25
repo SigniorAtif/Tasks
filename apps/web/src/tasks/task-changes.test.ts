@@ -97,4 +97,23 @@ describe('a tick and its Undo', () => {
     await undo;
     expect(shown()).toBe('open');
   });
+
+  it('goes back to what the server last said when both fail', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData<TaskList>(tasksQuery.queryKey, { tasks: [open] });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    const change = (task: Task, status: Task['status']) =>
+      new MutationObserver(queryClient, {
+        ...updateTaskOptions(queryClient),
+        networkMode: 'always',
+      }).mutate({ task, changes: { status } });
+
+    // The Undo is made from a guess: done, with no closing time yet.
+    const results = await Promise.allSettled([
+      change(open, 'done'),
+      Promise.resolve().then(() => change({ ...open, status: 'done' }, 'open')),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(queryClient.getQueryData(tasksQuery.queryKey)).toEqual({ tasks: [open] });
+  });
 });

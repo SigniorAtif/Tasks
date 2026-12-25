@@ -14,17 +14,20 @@ export function TaskList({
   tasks,
   label,
   profile,
+  now,
   offline,
 }: {
   tasks: readonly Task[];
   /** What a screen reader calls the list. */
   label: string;
   profile: Profile;
+  /** The server's clock, in ms: decides what was closed today. */
+  now: number;
   offline: boolean;
 }) {
   const toast = useToast();
   const updateTask = useUpdateTask();
-  const { shown, folded } = taskSections(tasks, profile, Date.now());
+  const { shown, folded } = taskSections(tasks, profile, now);
 
   const save = (change: TaskChange) =>
     // `mutateAsync`: the row may be gone from the screen by the time the answer comes, and

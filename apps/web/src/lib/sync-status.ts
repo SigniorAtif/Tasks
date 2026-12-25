@@ -44,8 +44,8 @@ export interface SyncStatus {
 /** Questions 1 and 2, the ones the query cache answers. */
 export type Connection = Pick<SyncStatus, 'state' | 'lastSyncedAt'>;
 
-/** The reads that show whether the calendar on screen is current. */
-const WATCHED_KEYS: ReadonlySet<unknown> = new Set(['calendar', 'me']);
+/** The reads that show whether what's on screen, a week or the tasks, is current. */
+const WATCHED_KEYS: ReadonlySet<unknown> = new Set(['calendar', 'me', 'tasks']);
 
 type Outcome = { at: number; result: 'ok' | 'no-answer' | 'error' };
 

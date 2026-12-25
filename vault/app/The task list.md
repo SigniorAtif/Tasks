@@ -70,13 +70,13 @@ Ticking changes the list on the screen straight away and sends the request after
 
 *From `apps/web/src/tasks/task-changes.ts` (shortened):*
 ```ts
-    onMutate: async (change) => {
-      // …
       putTask(queryClient, changedTask(change, Date.now()));
-    },
-    // …
-    onError: (_error, { task }) => putTask(queryClient, task),
+      return confirmed;
 ```
+
+`confirmed` is the task as the server last had it. If the change fails, that's what goes back on the screen. It would be simpler to put back what was there before the change, but that can be a guess too: tick with no signal, then Undo, and both fail. "Before the Undo" was "done", which the server never agreed to. So changes to one task share a single `confirmed`, and only the server's answers update it.
+
+A new task that fails keeps its text, above the box, with "Try again". It's kept in TanStack Query's list of writes and not in the add box itself, because the box is gone the moment you switch to the calendar.
 
 After a change the app also fetches the list again, in case something changed on another device. The danger is *when*. You tick A, B and C. If the list is fetched as soon as A is saved, the server may answer with "A done, B open, C open", and B and C jump back for a moment. So the fetch waits for the last change:
 

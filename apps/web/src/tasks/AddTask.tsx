@@ -1,16 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { type CreateTask, MAX_TASK_TITLE } from '@tasks/core';
 import { type FormEvent, useRef, useState } from 'react';
 import { inputClass, OFFLINE_NOTE_ID } from '../components/form-controls.tsx';
 import { describeError } from '../lib/api.ts';
 import { newId } from '../lib/mutations.ts';
-import { useCreateTask } from './task-changes.ts';
-
-/** A task on its way to the server, or one that didn't make it. */
-interface Adding {
-  /** Made once and sent again by "Try again", so a lost answer never makes a second task. */
-  id: string;
-  title: string;
-  problem?: string;
-}
+import { forgetUnsaved, useCreateTask, useUnsavedTasks } from './task-changes.ts';
 
 /**
  * One line of text and Enter. The box empties at once and stays ready for the next task; what
@@ -18,52 +12,57 @@ interface Adding {
  */
 export function AddTask({ offline }: { offline: boolean }) {
   const [title, setTitle] = useState('');
-  const [adding, setAdding] = useState<readonly Adding[]>([]);
   const input = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
   const createTask = useCreateTask();
-
-  const send = ({ id, title }: Adding) => {
-    setAdding((all) => [...all.filter((a) => a.id !== id), { id, title }]);
-    createTask.mutateAsync({ id, title }).then(
-      () => setAdding((all) => all.filter((a) => a.id !== id)),
-      (error: unknown) =>
-        setAdding((all) =>
-          all.map((a) => (a.id === id ? { ...a, problem: describeError(error).message } : a)),
-        ),
-    );
-  };
+  const unsaved = useUnsavedTasks();
 
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (title.trim() === '' || offline) return;
-    send({ id: newId(), title: title.trim() });
+    createTask.mutate({ id: newId(), title: title.trim() });
     setTitle('');
     input.current?.focus();
   };
 
+  // The button pressed goes away with its row, so the focus needs somewhere to go.
+  const discard = (id: string) => {
+    forgetUnsaved(queryClient, id);
+    input.current?.focus();
+  };
+  const tryAgain = (task: CreateTask) => {
+    discard(task.id);
+    // The same id: if the first try did arrive, this finds its task.
+    createTask.mutate(task);
+  };
+
   return (
     <div className="flex flex-col gap-2">
-      {/* Always in the page, so a failure is read out when it appears. */}
-      <ul role="status" className="flex flex-col gap-1 empty:hidden">
-        {adding.map((a) => (
-          <li key={a.id} className="flex items-center gap-3 px-1 text-sm">
-            <span className="min-w-0 flex-1 text-slate-600 dark:text-slate-400">
-              <span className="break-words">{a.title}</span>
-              {a.problem !== undefined && (
-                <span className="block text-red-700 dark:text-red-400">Not saved. {a.problem}</span>
-              )}
-            </span>
-            {a.problem !== undefined && (
-              <>
-                <SmallButton onClick={() => send(a)}>Try again</SmallButton>
-                <SmallButton onClick={() => setAdding((all) => all.filter((b) => b.id !== a.id))}>
-                  Discard
-                </SmallButton>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
+      {/* Always in the page, also when empty, so a failure is read out when it appears. */}
+      <div role="status">
+        {unsaved.length > 0 && (
+          <ul className="flex flex-col gap-1">
+            {unsaved.map(({ input: task, error }) => (
+              <li key={task.id} className="flex items-center gap-3 px-1 text-sm">
+                <span className="min-w-0 flex-1 text-slate-600 dark:text-slate-400">
+                  <span className="break-words">{task.title}</span>
+                  {error !== null && (
+                    <span className="block text-red-700 dark:text-red-400">
+                      Not saved. {describeError(error).message}
+                    </span>
+                  )}
+                </span>
+                {error !== null && (
+                  <>
+                    <SmallButton onClick={() => tryAgain(task)}>Try again</SmallButton>
+                    <SmallButton onClick={() => discard(task.id)}>Discard</SmallButton>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <form onSubmit={add} className="flex gap-2">
         <input
           ref={input}
@@ -72,7 +71,7 @@ export function AddTask({ offline }: { offline: boolean }) {
           aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          maxLength={300}
+          maxLength={MAX_TASK_TITLE}
           autoComplete="off"
           enterKeyHint="done"
           className={inputClass}
