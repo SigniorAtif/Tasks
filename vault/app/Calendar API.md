@@ -70,8 +70,8 @@ Step by step, with the files open:
    ```ts
    // apps/api/src/app.ts
      const scoped = userScope(db);
-     const { groups, series, calendar, occurrences, extras, daysOff, events } = paths;
-  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff, events]) {
+     const { groups, series, calendar, occurrences, extras, daysOff, events, tasks } = paths;
+  for (const prefix of [groups, series, calendar, occurrences, extras, daysOff, events, tasks]) {
        app.use(`${prefix}/*`, scoped);
      }
    // apps/api/src/http/user-scope.ts
