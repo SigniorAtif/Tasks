@@ -15,6 +15,7 @@ import {
   paths,
   type SeriesList,
   type TaskList,
+  type Trash,
 } from '@tasks/core';
 import { apiGet } from './api.ts';
 import { type OccurrenceName, occurrencePath } from './occurrence-name.ts';
@@ -66,6 +67,12 @@ export const tasksQuery = queryOptions({
 export const projectsQuery = queryOptions({
   queryKey: ['projects'],
   queryFn: ({ signal }) => apiGet<ProjectList>(paths.projects, { signal }),
+});
+
+/** "Recently deleted". Not in the offline copy: restoring needs a connection anyway. */
+export const trashQuery = queryOptions({
+  queryKey: ['trash'],
+  queryFn: ({ signal }) => apiGet<Trash>(paths.trash, { signal }),
 });
 
 /** The whole note of one occurrence, for its sheet. The calendar only carries the start of it. */

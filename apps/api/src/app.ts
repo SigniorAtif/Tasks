@@ -28,6 +28,7 @@ import { occurrenceRoutes } from './routes/occurrences.ts';
 import { projectsRoutes } from './routes/projects.ts';
 import { seriesRoutes } from './routes/series.ts';
 import { tasksRoutes } from './routes/tasks.ts';
+import { trashRoute } from './routes/trash.ts';
 import { staticSite } from './static-site.ts';
 
 export interface AppDeps {
@@ -75,9 +76,10 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   // signed-in user) from `userScope`.
   // `/x/*` covers `/x` itself too.
   const scoped = userScope(db);
-  const { groups, series, calendar, occurrences, extras, daysOff, events, tasks, projects } = paths;
+  const { groups, series, calendar, occurrences, extras, daysOff, events, tasks, projects, trash } =
+    paths;
   const calendarPaths = [groups, series, calendar, occurrences, extras, daysOff, events];
-  for (const prefix of [...calendarPaths, tasks, projects]) {
+  for (const prefix of [...calendarPaths, tasks, projects, trash]) {
     app.use(`${prefix}/*`, scoped);
   }
   groupsRoutes(app, { db, now });
@@ -89,6 +91,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   eventRoutes(app);
   tasksRoutes(app, { db, now });
   projectsRoutes(app, { now });
+  trashRoute(app, { now });
 
   // The built PWA, in production (STATIC_DIR). Last, so it never shadows the API.
   if (env.STATIC_DIR) staticSite(app, env.STATIC_DIR, logger);

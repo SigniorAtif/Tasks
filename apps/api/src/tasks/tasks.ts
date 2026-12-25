@@ -2,20 +2,23 @@
 // takes a `UserScope`, so row-level security applies, and still filters by user itself.
 
 import type { createTaskSchema, Task, updateTaskSchema } from '@tasks/core';
-import { and, asc, eq, gte, max, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, max, or, sql } from 'drizzle-orm';
 import { generateKeyBetween } from 'fractional-indexing';
 import type { z } from 'zod';
 import { toInstant } from '../calendar/rows.ts';
 import { task, taskCounter } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
-import { alreadyCreated, type Created, guardedWrite } from '../db/writes.ts';
+import { alreadyCreated, type Created, guardedWrite, refused } from '../db/writes.ts';
 import { lockLists } from './lock.ts';
+import { findProject } from './projects.ts';
 
 export type NewTask = z.output<typeof createTaskSchema>;
 export type TaskChanges = z.output<typeof updateTaskSchema>;
 type TaskRow = typeof task.$inferSelect;
 
-const mine = (scope: UserScope, id: string) => and(eq(task.userId, scope.userId), eq(task.id, id));
+/** This task, unless it's deleted: to everything but the trash, a deleted one isn't there. */
+const mine = (scope: UserScope, id: string) =>
+  and(eq(task.userId, scope.userId), eq(task.id, id), isNull(task.deletedAt));
 
 function toTask(row: TaskRow): Task {
   return {
@@ -23,6 +26,9 @@ function toTask(row: TaskRow): Task {
     ref: row.ref,
     projectId: row.projectId,
     title: row.title,
+    notes: row.notes,
+    dueDate: row.dueDate,
+    estimateMinutes: row.estimateMinutes,
     status: row.status,
     closedAt: toInstant(row.closedAt),
   };
@@ -36,6 +42,7 @@ export async function listTasks(scope: UserScope, closedSince: Date): Promise<Ta
     .where(
       and(
         eq(task.userId, scope.userId),
+        isNull(task.deletedAt),
         or(eq(task.status, 'open'), gte(task.closedAt, closedSince)),
       ),
     )
@@ -49,10 +56,11 @@ export async function findTask(scope: UserScope, id: string): Promise<Task | und
 }
 
 /**
- * The sort key after every task of the user's, in any project, closed ones too. What comes
- * after everything also comes last in its own list, so the lists need no keys of their own.
+ * The sort key after every task of the user's: in any project, closed and deleted ones too.
+ * What comes after everything also comes last in its own list, so the lists need no keys of
+ * their own.
  */
-async function keyAtEnd(scope: UserScope): Promise<string> {
+export async function keyAtEnd(scope: UserScope): Promise<string> {
   const [row] = await scope.tx
     .select({ last: max(task.sortKey) })
     .from(task)
@@ -68,6 +76,7 @@ export async function createTask(scope: UserScope, input: NewTask): Promise<Crea
   const existing = await findTask(scope, input.id);
   if (existing) return alreadyCreated(existing);
 
+  await inUse(scope, input.projectId);
   const ref = lastRef + 1;
   const sortKey = await keyAtEnd(scope);
   const [row] = await guardedWrite(Object.keys(input), () =>
@@ -86,11 +95,21 @@ export async function createTask(scope: UserScope, input: NewTask): Promise<Crea
   return { row: toTask(row), created: true };
 }
 
+/**
+ * Refuses a deleted project. The foreign key doesn't: it only knows that the row exists. Needs
+ * the lock (`lockLists`), so the project can't be deleted in between.
+ */
+async function inUse(scope: UserScope, projectId: string | null): Promise<void> {
+  if (projectId === null || (await findProject(scope, projectId))) return;
+  throw refused('projectId', 'must be one of your projects');
+}
+
 /** The columns that put a task at the end of another list. Nothing for the list it's in. */
 async function placedIn(scope: UserScope, id: string, projectId: string | null) {
   await lockLists(scope);
   const current = await findTask(scope, id);
   if (!current || current.projectId === projectId) return {};
+  await inUse(scope, projectId);
   return { projectId, sortKey: await keyAtEnd(scope) };
 }
 

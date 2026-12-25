@@ -1,7 +1,7 @@
 // The `project` table: named, coloured sets of tasks (ADR v1.0).
 
 import type { createProjectSchema, Project, updateProjectSchema } from '@tasks/core';
-import { and, asc, eq, max, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, max, type SQL, sql } from 'drizzle-orm';
 import { generateKeyBetween } from 'fractional-indexing';
 import type { z } from 'zod';
 import { toInstant } from '../calendar/rows.ts';
@@ -13,8 +13,9 @@ import { lockLists } from './lock.ts';
 export type NewProject = z.output<typeof createProjectSchema>;
 export type ProjectChanges = z.output<typeof updateProjectSchema>;
 
+/** This project, unless it's deleted (see trash.ts). */
 const mine = (scope: UserScope, id: string) =>
-  and(eq(project.userId, scope.userId), eq(project.id, id));
+  and(eq(project.userId, scope.userId), eq(project.id, id), isNull(project.deletedAt));
 
 /** The user's projects that match, with their tasks counted, in the user's order. */
 async function select(scope: UserScope, where?: SQL): Promise<Project[]> {
@@ -23,8 +24,11 @@ async function select(scope: UserScope, where?: SQL): Promise<Project[]> {
   const rows = await scope.tx
     .select({ project, open: count('open'), done: count('done') })
     .from(project)
-    .leftJoin(task, and(eq(task.userId, project.userId), eq(task.projectId, project.id)))
-    .where(and(eq(project.userId, scope.userId), where))
+    .leftJoin(
+      task,
+      and(eq(task.userId, project.userId), eq(task.projectId, project.id), isNull(task.deletedAt)),
+    )
+    .where(and(eq(project.userId, scope.userId), isNull(project.deletedAt), where))
     .groupBy(project.id)
     .orderBy(asc(project.sortKey), asc(project.id));
   return rows.map(({ project: row, open, done }) => ({
@@ -36,7 +40,7 @@ async function select(scope: UserScope, where?: SQL): Promise<Project[]> {
   }));
 }
 
-/** Every project, archived ones too. */
+/** Every project, archived ones too, deleted ones not. */
 export const listProjects = (scope: UserScope): Promise<Project[]> => select(scope);
 
 export async function findProject(scope: UserScope, id: string): Promise<Project | undefined> {

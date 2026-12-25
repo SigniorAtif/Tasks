@@ -17,8 +17,10 @@ export {
   type SeriesList,
   type SwapPreview,
   type TaskList,
+  type Trash,
 } from './api.ts';
 export { archiveDay, dayBefore, daysBefore, isArchived, localDateOf, startOfDay } from './days.ts';
+export { formatEstimate, MAX_ESTIMATE_MINUTES, parseEstimate } from './estimate.ts';
 export { countWords, MAX_NOTE_CHARS, MAX_NOTE_WORDS, notePreview } from './note.ts';
 export { COLOR_TOKENS, type ColorToken, DEFAULT_COLOR_TOKEN } from './palette.ts';
 export { chainOf, chainsOf, lastPiece } from './recurrence/chain.ts';
@@ -103,11 +105,15 @@ export {
 export { copiedSeries, nextGroupName, seriesToCopy } from './swap.ts';
 export {
   CLOSED_TASK_DAYS,
+  type DeletedProject,
+  type DeletedTask,
+  MAX_TASK_NOTES,
   MAX_TASK_TITLE,
   type Project,
   TASK_STATUSES,
   type Task,
   type TaskStatus,
+  TRASH_DAYS,
   taskRef,
 } from './tasks.ts';
 export {

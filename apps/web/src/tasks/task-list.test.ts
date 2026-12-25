@@ -1,6 +1,6 @@
 import type { Profile, Task } from '@tasks/core';
 import { describe, expect, it } from 'vitest';
-import { taskSections } from './task-list.ts';
+import { taskSections, taskSummary } from './task-list.ts';
 
 const profile: Profile = { tzid: 'Asia/Kolkata', dayBoundary: '00:00' };
 const NOW = Date.parse('2026-10-12T10:00:00+05:30');
@@ -12,6 +12,9 @@ const task = (title: string, closedAt: string | null = null): Task => {
     id: `id-${ref}`,
     ref,
     projectId: null,
+    notes: null,
+    dueDate: null,
+    estimateMinutes: null,
     title,
     status: closedAt ? 'done' : 'open',
     closedAt,
@@ -52,5 +55,16 @@ describe('taskSections', () => {
       NOW,
     );
     expect(titles(shown)).toEqual(['Buy a notebook']);
+  });
+});
+
+describe('taskSummary', () => {
+  const base = task('Buy a notebook');
+  it('says when it is due and how long it takes, and nothing when there is nothing', () => {
+    expect(taskSummary(base)).toBe('');
+    expect(taskSummary({ ...base, dueDate: '2027-01-08', estimateMinutes: 90 })).toBe(
+      'Due Fri 8 Jan · 1h30m',
+    );
+    expect(taskSummary({ ...base, status: 'dropped' })).toBe('Dropped');
   });
 });

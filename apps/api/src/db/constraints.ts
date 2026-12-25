@@ -4,7 +4,7 @@
 // checked against the `startDate` already stored, and only the database has both.
 // The constraint names come from the migrations in `apps/api/drizzle/`.
 
-import { MAX_TASK_TITLE } from '@tasks/core';
+import { MAX_ESTIMATE_MINUTES, MAX_TASK_NOTES, MAX_TASK_TITLE } from '@tasks/core';
 import { AppError } from '../http/errors.ts';
 import { pgErrorOf, SQLSTATE } from './pg-errors.ts';
 
@@ -45,6 +45,10 @@ const CHECKS: Record<string, FieldProblem[]> = {
     { path: 'groupId', message: 'can only be empty together with a colour' },
   ],
   task_title_length: [{ path: 'title', message: `must be 1 to ${MAX_TASK_TITLE} characters` }],
+  task_notes_length: [{ path: 'notes', message: `must be 1 to ${MAX_TASK_NOTES} characters` }],
+  task_estimate_minutes: [
+    { path: 'estimateMinutes', message: `must be from 1 to ${MAX_ESTIMATE_MINUTES}` },
+  ],
   project_name_length: [{ path: 'name', message: 'must be 1 to 80 characters' }],
   project_color_token: [{ path: 'colorToken', message: 'must be one of the palette colours' }],
   series_duration_min: [{ path: 'durationMin', message: 'must be from 1 to 1440 minutes' }],

@@ -1,10 +1,13 @@
 import { type Profile, type Task, taskRef } from '@tasks/core';
+import { useRef, useState } from 'react';
 import { OFFLINE_NOTE_ID } from '../components/form-controls.tsx';
 import { rowsClass } from '../components/rows.tsx';
 import { useToast } from '../components/toast-context.ts';
 import { describeError } from '../lib/api.ts';
-import { type TaskChange, useUpdateTask } from './task-changes.ts';
-import { taskSections } from './task-list.ts';
+import { TaskSheet } from './TaskSheet.tsx';
+import { type TaskChange, useRestoreTask, useUpdateTask } from './task-changes.ts';
+import { taskSections, taskSummary } from './task-list.ts';
+import { restoreProblem } from './trash.ts';
 
 /**
  * One list of tasks in the user's order. Ticking works in place, with Undo in the toast; what
@@ -27,6 +30,11 @@ export function TaskList({
 }) {
   const toast = useToast();
   const updateTask = useUpdateTask();
+  const restoreTask = useRestoreTask();
+  // The task itself and not its id: after a move it's no longer in this list, and the sheet
+  // still has to show what happened to the save.
+  const [opened, setOpened] = useState<Task | null>(null);
+  const lists = useRef<HTMLDivElement>(null);
   const { shown, folded } = taskSections(tasks, profile, now);
 
   const save = (change: TaskChange) =>
@@ -39,28 +47,37 @@ export function TaskList({
       );
 
   const tick = (task: Task) => {
-    if (task.status !== 'open') return void save({ task, changes: { status: 'open' } });
+    if (task.status === 'done') return void save({ task, changes: { status: 'open' } });
     void save({ task, changes: { status: 'done' } });
-    toast({
-      text: `Done: ${task.title}`,
-      action: {
-        label: 'Undo',
-        onClick: () =>
-          void save({ task: { ...task, status: 'done' }, changes: { status: 'open' } }),
-      },
-    });
+    offerUndo(`Done: ${task.title}`, () =>
+      save({ task: { ...task, status: 'done' }, changes: { status: task.status } }),
+    );
   };
+
+  const offerUndo = (text: string, undo: () => Promise<unknown>) =>
+    toast({ text, action: { label: 'Undo', onClick: () => void undo() } });
+
+  const undoDelete = (task: Task) =>
+    restoreTask
+      .mutateAsync(task.id)
+      .catch((error: unknown) => toast({ text: restoreProblem(task.title, error) }));
 
   const rows = (list: readonly Task[], name: string) => (
     <ul aria-label={name} className={rowsClass}>
       {list.map((task) => (
-        <TaskRow key={task.id} task={task} offline={offline} onTick={() => tick(task)} />
+        <TaskRow
+          key={task.id}
+          task={task}
+          offline={offline}
+          onTick={() => tick(task)}
+          onOpen={() => setOpened(task)}
+        />
       ))}
     </ul>
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={lists} tabIndex={-1} className="flex flex-col gap-4 outline-none">
       {shown.length > 0 ? (
         rows(shown, label)
       ) : (
@@ -76,19 +93,49 @@ export function TaskList({
           <div className="mt-2">{rows(folded, `${label}, done`)}</div>
         </details>
       )}
+      {opened !== null && (
+        <TaskSheet
+          key={opened.id}
+          task={opened}
+          offline={offline}
+          onClose={() => {
+            setOpened(null);
+            // The row that opened it gets the focus back, unless it's gone from this list.
+            if (document.activeElement === document.body) lists.current?.focus();
+          }}
+          onDropped={(saved) =>
+            offerUndo(`Dropped: ${saved.title}`, () =>
+              save({ task: saved, changes: { status: 'open' } }),
+            )
+          }
+          onDeleted={() => offerUndo(`Deleted: ${opened.title}`, () => undoDelete(opened))}
+        />
+      )}
     </div>
   );
 }
 
-function TaskRow({ task, offline, onTick }: { task: Task; offline: boolean; onTick: () => void }) {
+function TaskRow({
+  task,
+  offline,
+  onTick,
+  onOpen,
+}: {
+  task: Task;
+  offline: boolean;
+  onTick: () => void;
+  onOpen: () => void;
+}) {
   const closed = task.status !== 'open';
+  const summary = taskSummary(task);
   return (
     <li className="flex min-h-12 items-center">
       {/* The label makes the whole left end tappable, not just the box. */}
       <label className="flex cursor-pointer items-center self-stretch px-4">
         <input
           type="checkbox"
-          checked={closed}
+          // A dropped task isn't done, so it isn't ticked. Its line says "Dropped".
+          checked={task.status === 'done'}
           disabled={offline}
           onChange={onTick}
           aria-label={task.title}
@@ -96,14 +143,25 @@ function TaskRow({ task, offline, onTick }: { task: Task; offline: boolean; onTi
           className="size-5 accent-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
         />
       </label>
-      <span
-        className={`min-w-0 flex-1 py-3 break-words ${closed ? 'text-slate-500 line-through dark:text-slate-400' : ''}`}
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center self-stretch py-2 text-left hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 dark:hover:bg-slate-800"
       >
-        {task.title}
-      </span>
-      <span className="shrink-0 px-4 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-        {taskRef(task)}
-      </span>
+        <span className="min-w-0 flex-1">
+          <span
+            className={`block break-words ${closed ? 'text-slate-500 line-through dark:text-slate-400' : ''}`}
+          >
+            {task.title}
+          </span>
+          {summary !== '' && (
+            <span className="block text-sm text-slate-600 dark:text-slate-400">{summary}</span>
+          )}
+        </span>
+        <span className="shrink-0 px-4 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+          {taskRef(task)}
+        </span>
+      </button>
     </li>
   );
 }

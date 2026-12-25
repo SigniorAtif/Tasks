@@ -69,6 +69,12 @@ function TasksScreen() {
           </div>
           <ProjectRows projects={projects.data.projects} />
         </section>
+        <Link
+          to="/tasks/deleted"
+          className="self-start rounded px-1 text-sm text-slate-600 underline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-slate-400"
+        >
+          Recently deleted
+        </Link>
       </div>
     </main>
   );
