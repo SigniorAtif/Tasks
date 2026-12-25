@@ -8,6 +8,7 @@ import {
   isMoved,
   type ModifiedOverride,
   type Occurrence,
+  type OccurrenceNote,
   occurrenceOn,
   occursOn,
   type ScheduleGroup,
@@ -18,13 +19,14 @@ import { AppError } from '../http/errors.ts';
 import { listDaysOffIn } from './days-off.ts';
 import { groupOfSeries } from './groups.ts';
 import { listOverridesOn, type OccurrenceChanges, setOverride } from './overrides.ts';
-import { lockChain } from './series.ts';
+import { findChain, lockChain } from './series.ts';
 import { refused } from './writes.ts';
 
 /**
- * Cancels, restores, moves or puts back one occurrence, or changes its cancel reason, and
- * returns it as the calendar now shows it. `undefined` when there's no such occurrence:
- * the series doesn't exist, isn't this user's, or has nothing for that date.
+ * Cancels, restores, moves or puts back one occurrence, changes its cancel reason or
+ * writes its note, and returns it as the calendar now shows it. `undefined` when there's
+ * no such occurrence: the series doesn't exist, isn't this user's, or has nothing for
+ * that date.
  */
 export async function changeOccurrence(
   scope: UserScope,
@@ -34,6 +36,55 @@ export async function changeOccurrence(
 ): Promise<Occurrence | undefined> {
   // Locked, so a split at the same moment can't take the date to another piece in between.
   const chain = await lockChain(scope, seriesId);
+  const found = await findOccurrence(scope, chain, seriesId, originalDate);
+  if (!found) return undefined;
+  const { series, group, before, on } = found;
+  const write = async (fields: Parameters<typeof setOverride>[3]) =>
+    on(await setOverride(scope, series.id, originalDate, fields));
+
+  if (change.move !== undefined) {
+    return write(placement(change.move, { series, group, originalDate, now: on(before) }));
+  }
+
+  // A move after the group's last day is hidden: nothing to cancel, or to write on.
+  if (on(before) === undefined) return undefined;
+  if (change.note !== undefined) return write({ note: change.note });
+
+  // Restore empties the fields, except on a day off: there it says "it's on", so the
+  // day off can't cancel it again. Decided here, since a phone that made the change
+  // offline may not know about the day off. (No day off reaches a moved one.)
+  const restored = on(before && { ...before, status: null, cancelReason: null });
+  const status = change.status ?? (restored?.cancelOrigin === 'holiday' ? 'scheduled' : null);
+  return write({ status, cancelReason: change.cancelReason ?? null });
+}
+
+/** The whole note of one occurrence. `undefined` when there's no such occurrence. */
+export async function noteOf(
+  scope: UserScope,
+  seriesId: string,
+  originalDate: ISODate,
+): Promise<OccurrenceNote | undefined> {
+  const chain = await findChain(scope, seriesId);
+  const found = await findOccurrence(scope, chain, seriesId, originalDate);
+  if (found?.on(found.before) === undefined) return undefined;
+  return { note: found.before?.note ?? null };
+}
+
+/** One occurrence: the series that has it, and what was said about it before. */
+interface Found {
+  series: Series;
+  group: ScheduleGroup | undefined;
+  before: ModifiedOverride | undefined;
+  /** The occurrence as the calendar shows it with this override. */
+  on: (override: ModifiedOverride | undefined) => Occurrence | undefined;
+}
+
+async function findOccurrence(
+  scope: UserScope,
+  chain: readonly [Series, ...Series[]] | undefined,
+  seriesId: string,
+  originalDate: ISODate,
+): Promise<Found | undefined> {
   if (!chain) return undefined;
   // Every piece is in the same group.
   const group = await groupOfSeries(scope, chain[0]);
@@ -54,24 +105,12 @@ export async function changeOccurrence(
   if (!series) return undefined;
 
   const dayExceptions = await listDaysOffIn(scope, { from: originalDate, to: originalDate });
-  const on = (override: ModifiedOverride | undefined) =>
-    occurrenceOn({ series, group, override, dayExceptions }, originalDate);
-  const before = saidOf(series);
-
-  if (change.move !== undefined) {
-    const placed = placement(change.move, { series, group, originalDate, now: on(before) });
-    return on(await setOverride(scope, series.id, originalDate, placed));
-  }
-
-  // A move after the group's last day is hidden: nothing to cancel.
-  if (on(before) === undefined) return undefined;
-  // Restore empties the fields, except on a day off: there it says "it's on", so the
-  // day off can't cancel it again. Decided here, since a phone that made the change
-  // offline may not know about the day off. (No day off reaches a moved one.)
-  const restored = on(before && { ...before, status: null, cancelReason: null });
-  const status = change.status ?? (restored?.cancelOrigin === 'holiday' ? 'scheduled' : null);
-  const cancelReason = change.cancelReason ?? null;
-  return on(await setOverride(scope, series.id, originalDate, { status, cancelReason }));
+  return {
+    series,
+    group,
+    before: saidOf(series),
+    on: (override) => occurrenceOn({ series, group, override, dayExceptions }, originalDate),
+  };
 }
 
 const NOT_PLACED = { newDate: null, newStartTime: null, durationMin: null };

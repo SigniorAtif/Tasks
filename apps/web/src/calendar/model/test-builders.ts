@@ -29,7 +29,7 @@ export function occurrence(fields: Partial<Occurrence> = {}): Occurrence {
     extra: false,
     dstShifted: false,
     confirmedAt: null,
-    note: null,
+    notePreview: null,
     ...fields,
   };
 }

@@ -118,6 +118,20 @@ describe('extra classes', () => {
     expect((await client.patch(path, { status: null, cancelReason: null })).status).toBe(404);
   });
 
+  it('have a note of their own', async () => {
+    const { client, ds } = await withClass();
+    const body = makeUp(ds.id);
+    await client.post(EXTRAS, body);
+    const path = `${EXTRAS}/${body.id}`;
+    const saved = await client.patch(path, { note: 'Bring the lab manual' });
+    expect(await json<Occurrence>(saved)).toMatchObject({ notePreview: 'Bring the lab manual' });
+    // Saving the extra again keeps it: that request says nothing about notes.
+    await client.post(EXTRAS, { ...body, startTime: '12:00' });
+    expect(await json(await client.get(`${path}/note`))).toEqual({ note: 'Bring the lab manual' });
+    const other = await signIn(calendarTestApp(), bob);
+    expect((await other.get(`${path}/note`)).status).toBe(404);
+  });
+
   it('stay through a new timing, first day or last day, and a day off', async () => {
     const { client, ds } = await withClass();
     await client.post(EXTRAS, makeUp(ds.id));

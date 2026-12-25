@@ -65,7 +65,10 @@ The phone's queue of offline changes needed the same. A waiting change now names
 
 *From `apps/web/src/calendar/model/queued.ts`:*
 ```ts
-const names = (q: ShownChange, occ: Occurrence): boolean =>
+export const isAbout = (
+  q: Omit<ShownChange, 'change' | 'waiting'>,
+  occ: Pick<Occurrence, 'key' | 'seriesId' | 'originalDate' | 'extra'>,
+): boolean =>
   q.extraId === undefined
     ? q.originalDate !== null && q.seriesId === occ.seriesId && q.originalDate === occ.originalDate
     : q.extraId === extraIdOf(occ);

@@ -6,6 +6,7 @@ import {
   type ExtraOverride,
   extraOccurrence,
   type Occurrence,
+  type OccurrenceNote,
   type updateExtraSchema,
 } from '@tasks/core';
 import { and, eq } from 'drizzle-orm';
@@ -53,14 +54,26 @@ export async function saveExtra(
   return occurrenceOf(scope, row);
 }
 
-/** Cancels or restores the extra. `undefined` if there's no such extra. */
+/** Cancels or restores the extra, or writes its note. `undefined` if there's no such extra. */
 export async function changeExtra(
   scope: UserScope,
   id: string,
-  { status, cancelReason }: ExtraChanges,
+  change: ExtraChanges,
 ): Promise<Occurrence | undefined> {
-  const row = await update(scope, id, { status, cancelReason });
+  const row = await update(scope, id, change);
   return row && occurrenceOf(scope, row);
+}
+
+/** The extra's whole note. `undefined` if there's no such extra. */
+export async function noteOfExtra(
+  scope: UserScope,
+  id: string,
+): Promise<OccurrenceNote | undefined> {
+  const [row] = await scope.tx
+    .select({ note: occurrenceOverride.note })
+    .from(occurrenceOverride)
+    .where(mine(scope, id));
+  return row;
 }
 
 /** Removes the extra for good. False when there was none. */

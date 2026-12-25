@@ -13,7 +13,7 @@ export function RemoveExtra({
 }: {
   title: string;
   offline: boolean;
-  /** A cancel or restore of it is on its way: removed first, that one would be refused. */
+  /** A change to it is on its way: removed first, that one would be refused. */
   waiting: boolean;
   onRemove: () => void;
 }) {

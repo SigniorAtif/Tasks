@@ -152,7 +152,7 @@ Then it sorts by real start time, with the key as a tie-breaker, so the order is
   - override says `scheduled` → scheduled, whatever else is true;
   - otherwise, if a day off covers the *original* date and the user hasn't placed this occurrence (no new date or time) → cancelled with the exception's effect, origin `holiday`, and its label.
   - which days off count depends on the kind (`dayOffFor`): a holiday only reaches groups that observe holidays, and "I'm away" reaches everything, a series in no group included. With both on one day the holiday wins, because nobody can skip a class that wasn't held ([[One-offs and no group]]).
-- **Carry-through:** `confirmedAt` and `note` are copied from the override as they are. A note never counts as "placed" and never touches the status, so a note-only override still lets a holiday cancel the class (test "a note alone still lets the holiday apply"; property "notes are inert").
+- **Carry-through:** `confirmedAt` is copied from the override as it is, and `note` as its first 100 characters (`notePreview`). A note never counts as "placed" and never touches the status, so a note-only override still lets a holiday cancel the class (test "a note alone still lets the holiday apply"; property "notes are inert").
 - **Zone** (`moments`): date + time + zone → `ZonedDateTime` with the `'compatible'` rule, `end = start + duration` in real minutes, and `dstShifted` if the clock time had to move. See [[Time zones and daylight saving]].
 
 "Place it" and "Status", in `resolve`:

@@ -221,8 +221,8 @@ export interface Occurrence {
   /** The wall-clock start fell into a daylight-saving gap and was pushed forward (D-025). */
   dstShifted: boolean;
   confirmedAt: Instant | null;
-  /** The override's note, if this occurrence has one. */
-  note: string | null;
+  /** The first words of its note, if it has one. The whole note is read by itself. */
+  notePreview: string | null;
 }
 
 // ---------------------------------------------------------------------------

@@ -85,7 +85,7 @@ What to notice:
 
 ### The options every queued change gets
 
-*From `apps/web/src/lib/occurrence-queue.ts`:*
+*From `apps/web/src/lib/occurrence-queue.ts` (shortened):*
 ```ts
 export function registerOccurrenceChanges(queryClient: QueryClient): void {
   queryClient.setMutationDefaults<Occurrence, Error, QueuedChange>(OCCURRENCE_CHANGE, {
@@ -94,8 +94,9 @@ export function registerOccurrenceChanges(queryClient: QueryClient): void {
     networkMode: 'online',
     scope: QUEUE_SCOPE,
     retry: (_failures, error) => shouldRetryChange(error),
-    onSuccess: (occurrence, { seriesId }) => {
+    onSuccess: (occurrence, { change, title: _title, ...name }) => {
       putOccurrence(queryClient, occurrence);
+      // …
       // A fetch of the weeks that set off before the server had this change
       // would land after it and draw the old state over it. Fetch those again,
       // which cancels them.
@@ -113,7 +114,7 @@ What to notice:
 - `networkMode: 'online'` overrides the app's `'always'` for these mutations only. Offline, they start paused instead of failing.
 - `scope: QUEUE_SCOPE` is `{ id: 'occurrence-changes' }`, so every change waits behind the one before it.
 - `retry` has no limit on the count: it says yes for as long as `shouldRetryChange` does. The wait between tries is TanStack's default backoff, 1 s, 2 s, 4 s and so on, at most 30 s apart.
-- `onSuccess` is ticket #8's `putOccurrence`, plus one guard explained below. It's registered on the client, so it also runs for a change restored after a reload, which no screen started.
+- `onSuccess` is ticket #8's `putOccurrence`, plus one guard explained below. It's registered on the client, so it also runs for a change restored after a reload, which no screen started. (The lines left out keep a saved note: [[Notes on one class]].)
 - `onError` runs when a change is dropped for good, and fetches the weeks again so the screen shows what the server really has.
 - `createQueryClient` calls this the moment the client exists, so the options are in place before `main.tsx` restores the saved queue. If they weren't, a restored change would have no `mutationFn`, fail with an app error, and be dropped.
 
@@ -241,7 +242,7 @@ export function withQueuedChanges(
   const shown = occurrences.map((occ) => {
     let result = occ;
     for (const q of queued) {
-      if (!names(q, occ)) continue;
+      if (!isAbout(q, occ)) continue;
       result = applyChange(result, q.change);
       if (q.waiting) waitingKeys.add(occ.key);
     }
@@ -252,7 +253,7 @@ export function withQueuedChanges(
 ```
 
 What to notice:
-- `names(q, occ)` asks whether the change is about this class: the same series and original date, or the same id for an extra class ([[Extra classes]]).
+- `isAbout(q, occ)` asks whether the change is about this class: the same series and original date, or the same id for an extra class ([[Extra classes]]).
 - The input is the cached week, exactly as the server sent it, and nothing is written back to the cache.
 - Changes are applied oldest first, so for one class the newest decides what you see, the same order the server will get them in.
 - `applyChange` is a local guess. A cancel sets the status, the reason and `cancelOrigin: 'user'`, and clears any holiday label, as the engine does for a cancel you made. A restore sets the class back to scheduled. The server's answer replaces the guess once it arrives.

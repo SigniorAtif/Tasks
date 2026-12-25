@@ -28,7 +28,7 @@ function describeOccurrence(o: Occurrence): string {
   if (o.moved) labels.push(`moved (originally ${o.originalDate})`);
   if (o.extra) labels.push('extra');
   if (o.dstShifted) labels.push('DST-shifted');
-  if (o.note) labels.push(`note: ${o.note}`);
+  if (o.notePreview) labels.push(`note: ${o.notePreview}`);
   const time = `${clock(o.start, o.tzid)}–${clock(o.end, o.tzid)}`;
   return `  ${time}  ${o.title.padEnd(22)}${(o.location ?? '').padEnd(8)}${labels.join('; ')}`.trimEnd();
 }

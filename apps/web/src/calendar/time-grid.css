@@ -278,6 +278,22 @@
   padding-right: 18px;
 }
 
+/* There's a note: a dot in the corner the "waiting" clock doesn't use. */
+.tg-note-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--grid-text);
+}
+
+.tg-note {
+  padding-right: 0.75rem;
+  font-style: italic;
+}
+
 .tg-waiting {
   position: absolute;
   top: 2px;
@@ -333,6 +349,10 @@
 
   .tg-waiting {
     border: 1px solid CanvasText;
+  }
+
+  .tg-note-dot {
+    background: CanvasText;
   }
 
   .tg-now,

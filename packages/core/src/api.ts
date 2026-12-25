@@ -42,12 +42,14 @@ export const paths = {
   calendar: '/api/v1/calendar',
   /**
    * `PATCH /api/v1/occurrences/:seriesId/:originalDate` cancels, restores, moves or puts
-   * back one occurrence, or changes its reason, and answers with the `Occurrence` as it is now.
+   * back one occurrence, changes its reason or writes its note, and answers with the
+   * `Occurrence` as it is now. `GET …/:originalDate/note` answers with its `OccurrenceNote`.
    */
   occurrences: '/api/v1/occurrences',
   /**
-   * `POST` adds an extra class; `PATCH /api/v1/extras/:id` cancels or restores it, and both
-   * answer with the `Occurrence`; `DELETE /api/v1/extras/:id` removes it.
+   * `POST` adds an extra class; `PATCH /api/v1/extras/:id` cancels or restores it, or
+   * writes its note, and both answer with the `Occurrence`; `GET /api/v1/extras/:id/note`
+   * answers with its `OccurrenceNote`; `DELETE /api/v1/extras/:id` removes it.
    */
   extras: '/api/v1/extras',
   /**
@@ -226,4 +228,9 @@ export interface Problem {
   requestId: string;
   /** One entry per invalid field, for `validation_failed` only. */
   errors?: { path: string; message: string }[];
+}
+
+/** The whole note of one occurrence. The calendar only carries its first words. */
+export interface OccurrenceNote {
+  note: string | null;
 }

@@ -1,8 +1,8 @@
-// `/api/v1/extras`: add, cancel, restore and remove extra classes.
+// `/api/v1/extras`: add, cancel, restore and remove extra classes, and their notes.
 
 import { createExtraSchema, paths, updateExtraSchema } from '@tasks/core';
 import type { Hono } from 'hono';
-import { changeExtra, deleteExtra, saveExtra } from '../calendar/extras.ts';
+import { changeExtra, deleteExtra, noteOfExtra, saveExtra } from '../calendar/extras.ts';
 import type { AppEnv } from '../http/context.ts';
 import { jsonBody } from '../http/json-body.ts';
 import { noSuchRow, rowId } from '../http/row-id.ts';
@@ -21,6 +21,13 @@ export function extrasRoutes(app: Hono<AppEnv>): void {
     const occurrence = await c.var.asUser((scope) => changeExtra(scope, id, change));
     if (!occurrence) throw noSuchRow('extra class');
     return c.json(occurrence);
+  });
+
+  app.get(`${one}/note`, async (c) => {
+    const id = rowId(c.req.param('id'), 'extra class');
+    const note = await c.var.asUser((scope) => noteOfExtra(scope, id));
+    if (!note) throw noSuchRow('extra class');
+    return c.json(note);
   });
 
   app.delete(one, async (c) => {

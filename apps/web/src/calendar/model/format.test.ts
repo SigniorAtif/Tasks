@@ -121,9 +121,9 @@ describe('statusLabel and blockDescription', () => {
   it('labels moved and extra classes, and reads out a note', () => {
     expect(statusLabel(occurrence({ moved: true }))).toBe('Moved');
     expect(statusLabel(occurrence({ extra: true, originalDate: null }))).toBe('Extra');
-    expect(blockDescription(occurrence({ extra: true, note: 'Bring the lab manual' }), ist)).toBe(
-      'Data Structures, 10:00–11:00 AM, extra class, note: Bring the lab manual',
-    );
+    expect(
+      blockDescription(occurrence({ extra: true, notePreview: 'Bring the lab manual' }), ist),
+    ).toBe('Data Structures, 10:00–11:00 AM, extra class, note: Bring the lab manual');
   });
 });
 

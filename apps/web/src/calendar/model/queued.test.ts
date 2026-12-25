@@ -73,6 +73,20 @@ describe('withQueuedChanges', () => {
   });
 });
 
+describe('a queued note', () => {
+  it('shows its first words, and leaves a waiting cancel alone', () => {
+    const { occurrences } = withQueuedChanges(
+      [TUE],
+      [queued(SKIP), { ...queued(SKIP), change: { note: 'Bring the\nlab manual' } }],
+    );
+    expect(occurrences[0]).toMatchObject({
+      status: 'cancelled',
+      cancelReason: 'skipped',
+      notePreview: 'Bring the lab manual',
+    });
+  });
+});
+
 describe('an extra class', () => {
   it('takes only the change that names it, by its own id', () => {
     const other = occurrence({ key: 'x:e2', originalDate: null, extra: true });

@@ -13,6 +13,7 @@
 
 import { Temporal } from 'temporal-polyfill';
 import { z } from 'zod';
+import { countWords, MAX_NOTE_CHARS, MAX_NOTE_WORDS } from './note.ts';
 import { COLOR_TOKENS, DEFAULT_COLOR_TOKEN } from './palette.ts';
 import { MAX_INTERVAL } from './recurrence/dates.ts';
 import type { CancelReason, Rule, Weekday } from './types.ts';
@@ -373,6 +374,45 @@ const placementFields = {
   durationMin: z.number().int().min(1).max(1440),
 };
 
+const noteSchema = z
+  .string()
+  .max(MAX_NOTE_CHARS, `must be ${MAX_NOTE_CHARS.toLocaleString('en')} characters or fewer`)
+  .refine((note) => countWords(note) <= MAX_NOTE_WORDS, {
+    message: `must be ${MAX_NOTE_WORDS.toLocaleString('en')} words or fewer`,
+  })
+  // Postgres can't store the NUL character, which a paste can bring along.
+  .transform((note) => note.replaceAll('\0', ''))
+  .transform((note) => (note.trim() === '' ? null : note))
+  .nullable();
+
+const changeFields = {
+  /** `null` = inherit from the series: scheduled again. */
+  status: z.enum(['cancelled']).nullable().optional(),
+  cancelReason: z.enum(['not_held', 'skipped']).nullable().optional(),
+  note: noteSchema.optional(),
+};
+
+/** Refuses a body with no change in it, or more than one. */
+function oneChange(
+  change: { status?: unknown; cancelReason?: unknown; note?: unknown; move?: unknown },
+  ctx: z.RefinementCtx,
+): void {
+  const issue = (path: string, message: string) =>
+    ctx.addIssue({ code: 'custom', path: [path], message });
+  const { status, cancelReason, note, move } = change;
+  const alone = move !== undefined ? 'move' : note !== undefined ? 'note' : undefined;
+  if (alone !== undefined) {
+    const sent = Object.values(change).filter((value) => value !== undefined);
+    if (sent.length > 1) issue(alone, 'must come alone');
+    return;
+  }
+  if (status === undefined) issue('status', 'is needed');
+  if (cancelReason === undefined) issue('cancelReason', 'is needed');
+  else if (cancelReason !== null && status !== 'cancelled') {
+    issue('cancelReason', 'must be null unless status is cancelled');
+  }
+}
+
 /**
  * `PATCH /api/v1/occurrences/:seriesId/:originalDate`. Cancel with
  * `{ status: 'cancelled', cancelReason }`, where the reason is `not_held` (Prof),
@@ -381,39 +421,19 @@ const placementFields = {
  * setting only decides which buttons the sheet shows.
  *
  * Or place it with `{ move: { date, startTime, durationMin } }`, and put it back with
- * `{ move: null }`. One or the other: a cancelled class is restored before it moves.
+ * `{ move: null }`. Or write its note with `{ note }`; `null` or an empty text removes it.
+ * One of the three at a time: a cancelled class is restored before it moves, and a note
+ * waiting offline never carries an old cancel with it.
  */
 export const updateOccurrenceSchema = z
   .object({
-    /** `null` = inherit from the series: scheduled again. */
-    status: z.enum(['cancelled']).nullable().optional(),
-    cancelReason: z.enum(['not_held', 'skipped']).nullable().optional(),
+    ...changeFields,
     move: z.object(placementFields).nullable().optional(),
   })
-  .superRefine(({ status, cancelReason, move }, ctx) => {
-    const issue = (path: string, message: string) =>
-      ctx.addIssue({ code: 'custom', path: [path], message });
-    if (move !== undefined) {
-      if (status !== undefined || cancelReason !== undefined) issue('move', 'must come alone');
-      return;
-    }
-    if (status === undefined) issue('status', 'is needed');
-    if (cancelReason === undefined) issue('cancelReason', 'is needed');
-    else if (cancelReason !== null && status !== 'cancelled') {
-      issue('cancelReason', 'must be null unless status is cancelled');
-    }
-  });
+  .superRefine(oneChange);
 
-const cancelFields = z.object({
-  status: z.enum(['cancelled']).nullable(),
-  cancelReason: z.enum(['not_held', 'skipped']).nullable(),
-});
-
-/** `PATCH /api/v1/extras/:id`: cancel or restore an extra class, as in `updateOccurrenceSchema`. */
-export const updateExtraSchema = cancelFields.refine(
-  ({ status, cancelReason }) => cancelReason === null || status === 'cancelled',
-  { path: ['cancelReason'], message: 'must be null unless status is cancelled' },
-);
+/** `PATCH /api/v1/extras/:id`: as `updateOccurrenceSchema`, but an extra never moves. */
+export const updateExtraSchema = z.object(changeFields).superRefine(oneChange);
 
 /**
  * `POST /api/v1/extras`: one more class than the timetable has, such as a make-up lecture.
@@ -432,6 +452,11 @@ export const createExtraSchema = z.object({
 export interface CancelChange {
   status: 'cancelled' | null;
   cancelReason: CancelReason | null;
+}
+
+/** The body that writes one occurrence's note, or removes it with `null`. */
+export interface NoteChange {
+  note: string | null;
 }
 
 // What callers send (before defaults and normalising), for the PWA's forms and tests.

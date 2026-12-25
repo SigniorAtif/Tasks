@@ -116,8 +116,8 @@ describe('properties', () => {
         const withNotes = w.overrides.map((o) => ({ ...o, note: `note on ${o.id}` }));
         const before = expand({ ...w, window: SPAN });
         const after = expand({ ...w, overrides: withNotes, window: SPAN });
-        expect(after.map((o) => ({ ...o, note: null }))).toEqual(
-          before.map((o) => ({ ...o, note: null })),
+        expect(after.map((o) => ({ ...o, notePreview: null }))).toEqual(
+          before.map((o) => ({ ...o, notePreview: null })),
         );
       }),
     );
