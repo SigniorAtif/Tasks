@@ -171,4 +171,26 @@ describe('moveOptions', () => {
     ]);
     expect(order()).toBe('acb');
   });
+  it('knows a task that was added while an earlier move was under way', async () => {
+    const queryClient = new QueryClient();
+    const row = (id: string) => ({ ...open, id });
+    queryClient.setQueryData<TaskList>(tasksQuery.queryKey, { tasks: ['a', 'b', 'c'].map(row) });
+    vi.stubGlobal('fetch', async () => {
+      await tick(20);
+      return Response.json({});
+    });
+    const move = (id: string, after: string | null) =>
+      new MutationObserver(queryClient, {
+        ...moveOptions(queryClient, 'tasks'),
+        networkMode: 'always',
+      }).mutate({ id, after });
+
+    const first = move('c', null);
+    await tick(1);
+    putTask(queryClient, row('x'));
+    const second = move('x', 'c');
+    await Promise.all([first, second]);
+    const list = queryClient.getQueryData<TaskList>(tasksQuery.queryKey);
+    expect(list?.tasks.map(({ id }) => id).join('')).toBe('cxab');
+  });
 });

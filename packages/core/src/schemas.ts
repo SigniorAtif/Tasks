@@ -528,7 +528,7 @@ const afterSchema = idSchema.nullable().optional();
 /** `PATCH /api/v1/tasks/:id`: only the fields that change. */
 export const updateTaskSchema = z.object({
   title: text(MAX_TASK_TITLE).optional(),
-  /** Another project, or `null` for Misc. The task goes to the end of its new list. */
+  /** Another project, or `null` for Misc. The task goes to the end of its new list, unless `after` says where. */
   projectId: idSchema.nullable().optional(),
   after: afterSchema,
   notes: z

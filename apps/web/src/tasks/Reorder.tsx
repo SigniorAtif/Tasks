@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { OFFLINE_NOTE_ID } from '../components/form-controls.tsx';
 import { stepAfter } from './order.ts';
 
@@ -21,30 +21,23 @@ export function useReorder<R extends { id: string }>({
   onMove: (row: R, after: string | null) => void;
   offline: boolean;
 }): {
+  /** `null` when there's nothing to put in order. */
   toggle: ReactNode;
+  /** Says where a row went, for a screen reader. Always in the page. */
+  announcement: ReactNode;
   /** The two buttons for one row, or `null` when not reordering. */
   buttonsFor: (index: number) => ReactNode;
 } {
   const [on, setOn] = useState(false);
   const [said, setSaid] = useState('');
-  const pressed = useRef<HTMLButtonElement | null>(null);
-  const order = rows.map(({ id }) => id).join();
-
-  // When a row changes places, the browser may take it out of the page and put it back, and
-  // the button in it loses the focus. Give it back, so the row can be moved again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the order changed.
-  useLayoutEffect(() => {
-    if (document.activeElement === document.body) pressed.current?.focus();
-    pressed.current = null;
-  }, [order]);
 
   const active = on && rows.length > 1;
   const toggle = rows.length > 1 && (
     <button
       type="button"
-      aria-pressed={on}
       onClick={() => setOn(!on)}
-      disabled={offline}
+      // Offline it can still be left.
+      disabled={offline && !on}
       aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
       className="rounded-lg px-2 py-1 text-sm font-medium text-indigo-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60 dark:text-indigo-400 dark:hover:bg-slate-800"
     >
@@ -64,9 +57,9 @@ export function useReorder<R extends { id: string }>({
           aria-label={`Move ${nameOf(row)} ${step}`}
           // Not `disabled`: at the end of the list the button would lose the focus.
           aria-disabled={off}
-          onClick={(event) => {
+          aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
+          onClick={() => {
             if (off) return;
-            pressed.current = event.currentTarget;
             setSaid(`${nameOf(row)}: ${index + (step === 'up' ? 0 : 2)} of ${rows.length}`);
             onMove(row, after);
           }}
@@ -95,15 +88,10 @@ export function useReorder<R extends { id: string }>({
     );
   };
 
-  return {
-    toggle: (
-      <>
-        {toggle}
-        <span role="status" className="sr-only">
-          {said}
-        </span>
-      </>
-    ),
-    buttonsFor,
-  };
+  const announcement = (
+    <span role="status" className="sr-only">
+      {said}
+    </span>
+  );
+  return { toggle: toggle || null, announcement, buttonsFor };
 }

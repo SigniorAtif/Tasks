@@ -152,6 +152,10 @@ export function moveOptions(queryClient: QueryClient, kind: OrderedKind) {
       if (list === undefined) return undefined;
       return { [kind]: change((list as Record<OrderedKind, { id: string }[]>)[kind]) };
     });
+  const cached = () =>
+    queryClient.getQueryData<Record<OrderedKind, { id: string }[]>>(
+      query.queryKey as readonly string[],
+    )?.[kind] ?? [];
   const underWay = () => queryClient.getMutationCache().findAll({ mutationKey, status: 'pending' });
 
   return mutationOptions({
@@ -161,18 +165,19 @@ export function moveOptions(queryClient: QueryClient, kind: OrderedKind) {
     onMutate: async (move) => {
       await queryClient.cancelQueries({ queryKey: query.queryKey });
       const [earlier] = underWay();
-      const list = queryClient.getQueryData(query.queryKey as readonly string[]) as
-        | Record<OrderedKind, { id: string }[]>
-        | undefined;
       // The order the server last agreed to, shared by the moves that are under way.
       const confirmed = (earlier?.state.context as { rows: { id: string }[] } | undefined) ?? {
-        rows: (list?.[kind] ?? []).map(({ id }) => ({ id })),
+        rows: cached(),
       };
       reorder((rows) => placeAfter(rows, move.id, move.after));
       return confirmed;
     },
     onSettled: (_saved, error, { id, after }, confirmed) => {
-      if (confirmed && !error) confirmed.rows = placeAfter(confirmed.rows, id, after);
+      if (confirmed && !error) {
+        // From the list as it is now, so that a row added in the meantime is in it.
+        const order = confirmed.rows.map((row) => row.id);
+        confirmed.rows = placeAfter(inOrderOf(cached(), order), id, after);
+      }
       if (confirmed && underWay().length <= 1) {
         const order = confirmed.rows.map((row) => row.id);
         reorder((rows) => inOrderOf(rows, order));

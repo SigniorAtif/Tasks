@@ -20,7 +20,7 @@ export function ProjectRows({
   const { active, archived } = projectSections(projects);
   const toast = useToast();
   const moveProject = useMove('projects');
-  const { toggle, buttonsFor } = useReorder({
+  const { toggle, announcement, buttonsFor } = useReorder({
     rows: active,
     nameOf: (project) => project.name,
     onMove: ({ id, name }, after) =>
@@ -33,6 +33,8 @@ export function ProjectRows({
   });
   return (
     <div className="flex flex-col gap-4">
+      {toggle && <div className="-mb-2 self-end">{toggle}</div>}
+      {announcement}
       {active.length > 0 ? (
         <Rows projects={active} label="Projects" buttonsFor={buttonsFor} />
       ) : (
@@ -40,7 +42,6 @@ export function ProjectRows({
           No projects yet. A project keeps tasks that belong together.
         </p>
       )}
-      <div className="-mt-2 self-end empty:hidden">{toggle}</div>
       {archived.length > 0 && (
         <details>
           <summary className="cursor-pointer rounded px-1 text-sm font-semibold text-slate-600 focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-slate-400">

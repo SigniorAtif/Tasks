@@ -67,7 +67,7 @@ export function TaskList({
       .mutateAsync(task.id)
       .catch((error: unknown) => toast({ text: restoreProblem(task.title, error) }));
 
-  const { toggle, buttonsFor } = useReorder({
+  const { toggle, announcement, buttonsFor } = useReorder({
     rows: shown,
     nameOf: (task) => task.title,
     onMove: (task, after) =>
@@ -96,10 +96,13 @@ export function TaskList({
 
   return (
     <div ref={lists} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-      <div className="-mb-1 flex min-h-8 items-center justify-between empty:hidden">
-        <div>{heading}</div>
-        {toggle}
-      </div>
+      {(heading || toggle) && (
+        <div className="-mb-1 flex min-h-8 items-center justify-between">
+          <div>{heading}</div>
+          {toggle}
+        </div>
+      )}
+      {announcement}
       {shown.length > 0 ? (
         rows(shown, label, true)
       ) : (

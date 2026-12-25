@@ -98,10 +98,12 @@ describe('ordering tasks', () => {
   it('takes a place in the project it moves to', async () => {
     const client = await signedIn();
     const pottery = await make(client, 'Pottery');
-    const [a] = await addAll(client, 'abc');
+    const [a, b] = await addAll(client, 'abc');
     const [x] = await addAll(client, 'xyz', pottery.id);
     await client.patch(`${TASKS}/${a.id}`, { projectId: pottery.id, after: x.id });
     expect(await order(client, pottery.id)).toBe('xayz');
+    await client.patch(`${TASKS}/${b.id}`, { projectId: pottery.id, after: null });
+    expect(await order(client, pottery.id)).toBe('bxayz');
   });
 
   it("refuses itself, a task of another list, a deleted one and someone else's", async () => {
