@@ -2,13 +2,11 @@ import { type Profile, type Task, taskRef } from '@tasks/core';
 import { type ReactNode, useRef, useState } from 'react';
 import { OFFLINE_NOTE_ID } from '../components/form-controls.tsx';
 import { rowsClass } from '../components/rows.tsx';
-import { useToast } from '../components/toast-context.ts';
 import { describeError } from '../lib/api.ts';
+import { OpenedTask, useTaskActions } from './OpenedTask.tsx';
 import { useReorder } from './Reorder.tsx';
-import { TaskSheet } from './TaskSheet.tsx';
-import { type TaskChange, useMove, useRestoreTask, useUpdateTask } from './task-changes.ts';
+import { useMove } from './task-changes.ts';
 import { taskSections, taskSummary } from './task-list.ts';
-import { restoreProblem } from './trash.ts';
 
 /**
  * One list of tasks in the user's order. Ticking works in place, with Undo in the toast; what
@@ -21,6 +19,8 @@ export function TaskList({
   profile,
   now,
   offline,
+  fixedOrder = false,
+  onOpen,
 }: {
   tasks: readonly Task[];
   /** What a screen reader calls the list. */
@@ -31,25 +31,18 @@ export function TaskList({
   /** The server's clock, in ms: decides what was closed today. */
   now: number;
   offline: boolean;
+  /** No Reorder, for a place with little room. */
+  fixedOrder?: boolean;
+  /** For a list that may go away while a task is open: whoever draws it shows the sheet. */
+  onOpen?: (task: Task) => void;
 }) {
-  const toast = useToast();
-  const updateTask = useUpdateTask();
-  const restoreTask = useRestoreTask();
+  const { toast, save, offerUndo } = useTaskActions();
   const moveTask = useMove('tasks');
   // The task itself and not its id: after a move it's no longer in this list, and the sheet
   // still has to show what happened to the save.
   const [opened, setOpened] = useState<Task | null>(null);
   const lists = useRef<HTMLDivElement>(null);
   const { shown, folded } = taskSections(tasks, profile, now);
-
-  const save = (change: TaskChange) =>
-    // `mutateAsync`: the row may be gone from the screen by the time the answer comes, and
-    // `mutate`'s own callbacks go with it.
-    updateTask
-      .mutateAsync(change)
-      .catch((error: unknown) =>
-        toast({ text: `Couldn't save “${change.task.title}”. ${describeError(error).message}` }),
-      );
 
   const tick = (task: Task) => {
     if (task.status === 'done') return void save({ task, changes: { status: 'open' } });
@@ -58,14 +51,6 @@ export function TaskList({
       save({ task: { ...task, status: 'done' }, changes: { status: task.status } }),
     );
   };
-
-  const offerUndo = (text: string, undo: () => Promise<unknown>) =>
-    toast({ text, action: { label: 'Undo', onClick: () => void undo() } });
-
-  const undoDelete = (task: Task) =>
-    restoreTask
-      .mutateAsync(task.id)
-      .catch((error: unknown) => toast({ text: restoreProblem(task.title, error) }));
 
   const { toggle, announcement, buttonsFor } = useReorder({
     rows: shown,
@@ -87,7 +72,7 @@ export function TaskList({
           task={task}
           offline={offline}
           onTick={() => tick(task)}
-          onOpen={() => setOpened(task)}
+          onOpen={() => (onOpen ?? setOpened)(task)}
           moveButtons={ordered ? buttonsFor(index) : null}
         />
       ))}
@@ -96,13 +81,13 @@ export function TaskList({
 
   return (
     <div ref={lists} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-      {(heading || toggle) && (
+      {(heading || (toggle && !fixedOrder)) && (
         <div className="-mb-1 flex min-h-8 items-center justify-between">
-          <div>{heading}</div>
-          {toggle}
+          <div className="min-w-0">{heading}</div>
+          {!fixedOrder && toggle}
         </div>
       )}
-      {announcement}
+      {!fixedOrder && announcement}
       {shown.length > 0 ? (
         rows(shown, label, true)
       ) : (
@@ -119,8 +104,7 @@ export function TaskList({
         </details>
       )}
       {opened !== null && (
-        <TaskSheet
-          key={opened.id}
+        <OpenedTask
           task={opened}
           offline={offline}
           onClose={() => {
@@ -128,12 +112,6 @@ export function TaskList({
             // The row that opened it gets the focus back, unless it's gone from this list.
             if (document.activeElement === document.body) lists.current?.focus();
           }}
-          onDropped={(saved) =>
-            offerUndo(`Dropped: ${saved.title}`, () =>
-              save({ task: saved, changes: { status: 'open' } }),
-            )
-          }
-          onDeleted={() => offerUndo(`Deleted: ${opened.title}`, () => undoDelete(opened))}
         />
       )}
     </div>
