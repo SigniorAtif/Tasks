@@ -502,6 +502,32 @@ export const task = pgTable(
   ],
 );
 
+/** One line of a task's checklist. It goes for good with its task. */
+export const checklistItem = pgTable(
+  'checklist_item',
+  {
+    id: id(),
+    userId: ownerId(),
+    taskId: uuid('task_id').notNull(),
+    text: text('text').notNull(),
+    done: boolean('done').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt().$onUpdate(() => new Date()),
+  },
+  (table) => [
+    foreignKey({
+      name: 'checklist_item_task_fk',
+      columns: [table.userId, table.taskId],
+      foreignColumns: [task.userId, task.id],
+    }).onDelete('cascade'),
+    index('checklist_item_user_id_task_id_idx').on(table.userId, table.taskId),
+    check(
+      'checklist_item_text_length',
+      sql`char_length(${table.text}) between 1 and ${sql.raw(String(MAX_TASK_TITLE))}`,
+    ),
+  ],
+);
+
 /**
  * The last task number each user got. A row of its own, so numbers aren't reused when the
  * newest task goes, and so there's something to lock: adding or ordering tasks takes this

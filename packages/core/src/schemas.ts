@@ -544,6 +544,20 @@ export const updateTaskSchema = z.object({
 });
 export type UpdateTask = z.input<typeof updateTaskSchema>;
 
+/** `POST /api/v1/tasks/:id/checklist`. The item goes to the end, not ticked. */
+export const createChecklistItemSchema = z.object({
+  id: newIdSchema,
+  text: text(MAX_TASK_TITLE),
+});
+export type CreateChecklistItem = z.input<typeof createChecklistItemSchema>;
+
+/** `PATCH /api/v1/tasks/:id/checklist/:itemId`: only the fields that change. */
+export const updateChecklistItemSchema = z.object({
+  text: text(MAX_TASK_TITLE).optional(),
+  done: z.boolean().optional(),
+});
+export type UpdateChecklistItem = z.input<typeof updateChecklistItemSchema>;
+
 /** `POST /api/v1/projects`. The project goes to the end of the list. */
 export const createProjectSchema = z.object({
   id: newIdSchema,

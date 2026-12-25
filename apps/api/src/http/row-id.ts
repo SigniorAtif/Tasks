@@ -10,6 +10,7 @@ const uuid = z.uuid();
  * and original date.
  */
 type ResourceKind =
+  | 'item'
   | 'group'
   | 'series'
   | 'occurrence'

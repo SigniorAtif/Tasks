@@ -12,6 +12,7 @@ const open: Task = {
   notes: null,
   dueDate: null,
   estimateMinutes: null,
+  checklist: [],
   title: 'Buy a notebook',
   status: 'open',
   closedAt: null,
@@ -193,4 +194,32 @@ describe('moveOptions', () => {
     const list = queryClient.getQueryData<TaskList>(tasksQuery.queryKey);
     expect(list?.tasks.map(({ id }) => id).join('')).toBe('cxab');
   });
+});
+
+it('shows two items ticked in a row, though both came from the same old task', async () => {
+  const queryClient = new QueryClient();
+  const checklist = ['a', 'b'].map((id) => ({ id, text: id, done: false }));
+  const task = { ...open, checklist };
+  queryClient.setQueryData<TaskList>(tasksQuery.queryKey, { tasks: [task] });
+  const done = () =>
+    queryClient
+      .getQueryData<TaskList>(tasksQuery.queryKey)
+      ?.tasks[0]?.checklist.map((item) => item.done);
+  vi.stubGlobal('fetch', async () => {
+    await tick(20);
+    return offline();
+  });
+  const tickItem = (id: string) =>
+    new MutationObserver(queryClient, {
+      ...updateTaskOptions(queryClient),
+      networkMode: 'always',
+    }).mutate({ task, changes: {}, checklist: { type: 'edit', id, done: true } });
+
+  const first = tickItem('a');
+  await tick(1);
+  const both = Promise.allSettled([first, tickItem('b')]);
+  await tick(1);
+  expect(done()).toEqual([true, true]);
+  await both;
+  expect(done()).toEqual([false, false]);
 });

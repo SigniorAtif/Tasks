@@ -1,13 +1,14 @@
 // The `task` table: the things to do (ADR v1.0). As in the calendar's files, every function
 // takes a `UserScope`, so row-level security applies, and still filters by user itself.
 
-import type { createTaskSchema, Task, updateTaskSchema } from '@tasks/core';
+import type { ChecklistItem, createTaskSchema, Task, updateTaskSchema } from '@tasks/core';
 import { and, asc, eq, gte, isNull, ne, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { toInstant } from '../calendar/rows.ts';
 import { task, taskCounter } from '../db/schema.ts';
 import type { UserScope } from '../db/user-scope.ts';
 import { alreadyCreated, type Created, guardedWrite, refused } from '../db/writes.ts';
+import { checklistsOf } from './checklist.ts';
 import { lockLists } from './lock.ts';
 import { findProject } from './projects.ts';
 import { keyAfter, keyAtEnd, keyAtStart } from './sort-key.ts';
@@ -20,7 +21,7 @@ type TaskRow = typeof task.$inferSelect;
 const mine = (scope: UserScope, id: string) =>
   and(eq(task.userId, scope.userId), eq(task.id, id), isNull(task.deletedAt));
 
-function toTask(row: TaskRow): Task {
+function toTask(row: TaskRow, checklist: ChecklistItem[]): Task {
   return {
     id: row.id,
     ref: row.ref,
@@ -31,6 +32,7 @@ function toTask(row: TaskRow): Task {
     estimateMinutes: row.estimateMinutes,
     status: row.status,
     closedAt: toInstant(row.closedAt),
+    checklist,
   };
 }
 
@@ -47,12 +49,16 @@ export async function listTasks(scope: UserScope, closedSince: Date): Promise<Ta
       ),
     )
     .orderBy(asc(task.sortKey), asc(task.id));
-  return rows.map(toTask);
+  const checklists = await checklistsOf(
+    scope,
+    rows.map((row) => row.id),
+  );
+  return rows.map((row) => toTask(row, checklists.get(row.id) ?? []));
 }
 
 export async function findTask(scope: UserScope, id: string): Promise<Task | undefined> {
   const [row] = await scope.tx.select().from(task).where(mine(scope, id));
-  return row && toTask(row);
+  return row && toTask(row, (await checklistsOf(scope, [id])).get(id) ?? []);
 }
 
 /** Adds an open task at the end, or finds the one an earlier try with this id made. */
@@ -79,7 +85,7 @@ export async function createTask(scope: UserScope, input: NewTask): Promise<Crea
     .update(taskCounter)
     .set({ lastRef: ref })
     .where(eq(taskCounter.userId, scope.userId));
-  return { row: toTask(row), created: true };
+  return { row: toTask(row, []), created: true };
 }
 
 /**
@@ -140,8 +146,8 @@ export async function updateTask(
     }),
   };
   if (Object.keys(set).length === 0) return findTask(scope, id);
-  const [row] = await guardedWrite(['projectId', ...Object.keys(fields)], () =>
-    scope.tx.update(task).set(set).where(mine(scope, id)).returning(),
+  await guardedWrite(['projectId', ...Object.keys(fields)], () =>
+    scope.tx.update(task).set(set).where(mine(scope, id)),
   );
-  return row && toTask(row);
+  return findTask(scope, id);
 }

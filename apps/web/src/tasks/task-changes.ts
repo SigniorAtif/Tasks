@@ -12,6 +12,7 @@ import {
 import { type CreateTask, paths, type Task, type TaskList, type UpdateTask } from '@tasks/core';
 import { apiSend } from '../lib/api.ts';
 import { projectsQuery, tasksQuery, trashQuery } from '../lib/queries.ts';
+import { type ChecklistChange, changedChecklist } from './checklist.ts';
 import { inOrderOf, placeAfter } from './order.ts';
 
 /** Every write to tasks has this key, so the last one to finish can be told apart. */
@@ -77,6 +78,8 @@ type TaskFields = Omit<UpdateTask, 'after'>;
 export interface TaskChange {
   task: Task;
   changes: TaskFields;
+  /** A change to its checklist, which goes to the server instead of `changes`. */
+  checklist?: ChecklistChange;
 }
 
 /** The task as the server last had it, shared by the changes to it that are under way. */
@@ -93,19 +96,36 @@ const changesUnderWay = (queryClient: QueryClient, id: string) =>
   });
 
 /** The task as the server will most likely answer, to show until it does. */
-export function changedTask({ task, changes }: TaskChange, now: number): Task {
+export function changedTask({ task, changes, checklist }: TaskChange, now: number): Task {
   const { status = task.status } = changes;
   const closedAt =
     status === task.status ? task.closedAt : status === 'open' ? null : new Date(now).toISOString();
-  return { ...task, ...changes, status, closedAt };
+  const items = task.checklist;
+  return {
+    ...task,
+    ...changes,
+    status,
+    closedAt,
+    checklist: checklist ? changedChecklist(items, checklist) : items,
+  };
+}
+
+/** Sends one change. Whatever it was, the answer is the whole task. */
+function sendChange({ task, changes, checklist }: TaskChange): Promise<Task> {
+  const path = `${paths.tasks}/${task.id}`;
+  if (checklist === undefined) return apiSend('PATCH', path, changes);
+  if (checklist.type === 'remove') return apiSend('DELETE', `${path}/checklist/${checklist.id}`);
+  const { type, id, ...fields } = checklist;
+  return type === 'add'
+    ? apiSend('POST', `${path}/checklist`, { id, ...fields })
+    : apiSend('PATCH', `${path}/checklist/${id}`, fields);
 }
 
 export function updateTaskOptions(queryClient: QueryClient) {
   return mutationOptions({
     mutationKey: TASK_UPDATE,
     scope: IN_ORDER,
-    mutationFn: ({ task, changes }: TaskChange) =>
-      apiSend<Task>('PATCH', `${paths.tasks}/${task.id}`, changes),
+    mutationFn: sendChange,
     onMutate: async (change) => {
       // A list already on its way was read before this change.
       await queryClient.cancelQueries({ queryKey: tasksQuery.queryKey });
@@ -116,7 +136,9 @@ export function updateTaskOptions(queryClient: QueryClient) {
       const confirmed: Confirmed = (earlier?.state.context as Confirmed | undefined) ?? {
         task: inList ?? change.task,
       };
-      putTask(queryClient, changedTask(change, Date.now()));
+      // On top of the list and not of `change.task`, which may be older: two items ticked in
+      // a row are two changes.
+      putTask(queryClient, changedTask({ ...change, task: inList ?? change.task }, Date.now()));
       return confirmed;
     },
     onSettled: (saved, _error, { task }, confirmed) => {

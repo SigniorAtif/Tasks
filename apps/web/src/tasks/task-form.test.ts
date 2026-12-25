@@ -17,6 +17,7 @@ const task: Task = {
   notes: 'Blue or green',
   dueDate: '2027-01-08',
   estimateMinutes: 90,
+  checklist: [],
   status: 'open',
   closedAt: null,
 };

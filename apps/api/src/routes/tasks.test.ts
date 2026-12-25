@@ -40,6 +40,7 @@ describe('POST /api/v1/tasks', () => {
       notes: null,
       dueDate: null,
       estimateMinutes: null,
+      checklist: [],
       title: 'Buy a notebook',
       status: 'open',
       closedAt: null,

@@ -15,6 +15,7 @@ const task = (title: string, closedAt: string | null = null): Task => {
     notes: null,
     dueDate: null,
     estimateMinutes: null,
+    checklist: [],
     title,
     status: closedAt ? 'done' : 'open',
     closedAt,
@@ -65,6 +66,7 @@ describe('taskSummary', () => {
     expect(taskSummary({ ...base, dueDate: '2027-01-08', estimateMinutes: 90 })).toBe(
       'Due Fri 8 Jan · 1h30m',
     );
-    expect(taskSummary({ ...base, status: 'dropped' })).toBe('Dropped');
+    const checklist = [{ id: 'a', text: 'Squared or lined', done: true }];
+    expect(taskSummary({ ...base, status: 'dropped', checklist })).toBe('Dropped · 1 of 1 ticked');
   });
 });
