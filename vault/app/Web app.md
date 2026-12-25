@@ -216,7 +216,9 @@ async function send(path: string, init: RequestInit): Promise<Response> {
     });
   } catch (error) {
     // A cancelled request isn't a network problem; let the caller see the abort.
-    if (init.signal?.aborted) throw error;
+    // Except when it was given up on after WRITE_TIMEOUT_MS: that's no answer either.
+    const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
+    if (init.signal?.aborted && !timedOut) throw error;
     throw new NetworkError({ cause: error });
   }
 }

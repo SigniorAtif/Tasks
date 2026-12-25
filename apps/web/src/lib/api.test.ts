@@ -151,6 +151,33 @@ describe('apiGet', () => {
     await expect(apiGet('/api/v1/me', { signal: controller.signal })).rejects.toThrow('Aborted');
   });
 
+  it('gives up on a change after 30 seconds, as if there were no answer', async () => {
+    vi.useFakeTimers();
+    try {
+      // `AbortSignal.timeout` doesn't follow fake timers, so stand in for it.
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(new DOMException('Too slow', 'TimeoutError')), ms);
+        return controller.signal;
+      });
+      vi.stubGlobal(
+        'fetch',
+        (_path: string, { signal }: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason));
+          }),
+      );
+      const answer = expect(apiSend('PATCH', '/api/v1/tasks/x', {})).rejects.toBeInstanceOf(
+        NetworkError,
+      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      await answer;
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('rejects a 200 that is not JSON (the request missed the API)', async () => {
     nextFetch(new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } }));
     await expect(apiGet('/api/v1/me')).rejects.toThrow('Expected JSON from /api/v1/me');
@@ -168,6 +195,7 @@ describe('apiSend', () => {
       credentials: 'same-origin',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(group),
+      signal: expect.any(AbortSignal),
     });
   });
 
