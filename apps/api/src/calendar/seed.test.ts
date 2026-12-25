@@ -13,7 +13,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authUser, scheduleGroup, series } from '../db/schema.ts';
 import { alice, calendarTestApp, json, signIn } from '../test/calendar.ts';
-import { resetDatabase, testDb } from '../test/database.ts';
+import { apiDb, resetDatabase, testDb } from '../test/database.ts';
 import { testDatabaseUrl, testEnv } from '../test/env.ts';
 import { describeSeed, SeedError, seedRefusal, seedTimetable } from './seed.ts';
 
@@ -75,7 +75,7 @@ describe('seedRefusal', () => {
 describe('seedTimetable', () => {
   it('writes the sample for the first allowed email, and says so in counts', async () => {
     await insertUser('you@example.com');
-    const result = await seedTimetable({ env, db: testDb }, sample);
+    const result = await seedTimetable({ env, db: apiDb }, sample);
     expect(result).toEqual({ email: 'you@example.com', groups: 2, series: 20, replaced: 0 });
     expect(describeSeed(result)).toBe('Seeded 2 groups and 20 series for you@example.com.');
     expect(await count(scheduleGroup)).toBe(2);
@@ -91,10 +91,10 @@ describe('seedTimetable', () => {
       // Another user's group with a name from the file stays too.
       { userId: someone, name: 'Health' },
     ]);
-    await seedTimetable({ env, db: testDb }, sample, 'you@example.com');
+    await seedTimetable({ env, db: apiDb }, sample, 'you@example.com');
     const firstIds = (await testDb.select().from(series)).map((row) => row.id);
 
-    const again = await seedTimetable({ env, db: testDb }, sample, ' You@Example.com ');
+    const again = await seedTimetable({ env, db: apiDb }, sample, ' You@Example.com ');
     expect(again).toMatchObject({ groups: 2, series: 20, replaced: 2 });
     expect(describeSeed(again)).toBe(
       'Seeded 2 groups and 20 series for you@example.com, replacing 2 groups.',
@@ -123,14 +123,14 @@ describe('seedTimetable', () => {
       AUTH_ALLOWED_EMAILS: 'you@example.com',
     });
     // `db` is the real test database: a refusal must come before any write to it.
-    await expect(seedTimetable({ env: remote, db: testDb }, sample)).rejects.toThrow(
+    await expect(seedTimetable({ env: remote, db: apiDb }, sample)).rejects.toThrow(
       /seed refuses to run: DATABASE_URL/,
     );
     expect(await count(scheduleGroup)).toBe(0);
   });
 
   it('asks for a sign-in first when the user does not exist', async () => {
-    const failure = seedTimetable({ env, db: testDb }, sample, 'you@example.com');
+    const failure = seedTimetable({ env, db: apiDb }, sample, 'you@example.com');
     await expect(failure).rejects.toThrow(SeedError);
     await expect(failure).rejects.toThrow(
       'sign in once or run `pnpm --filter @tasks/api dev:session you@example.com` first',
@@ -144,14 +144,14 @@ describe('seedTimetable', () => {
     const line = broken.groups[0]?.classes[2];
     if (line) line.end = '13:00';
 
-    const failure = seedTimetable({ env, db: testDb }, withHolidays);
+    const failure = seedTimetable({ env, db: apiDb }, withHolidays);
     await expect(failure).rejects.toThrow(
       [
         'The timetable file has problems:',
         '  - (the whole file): Unrecognized key: "holidays"',
       ].join('\n'),
     );
-    await expect(seedTimetable({ env, db: testDb }, broken)).rejects.toThrow(
+    await expect(seedTimetable({ env, db: apiDb }, broken)).rejects.toThrow(
       '  - groups.0.classes.2.end: must be after start, on the same day',
     );
     expect(await count(scheduleGroup)).toBe(0);
@@ -161,7 +161,7 @@ describe('seedTimetable', () => {
 describe('the seeded sample in the calendar', () => {
   it("is exactly what expand() makes of alice's seeded rows", async () => {
     const client = await signIn(calendarTestApp(), alice);
-    await seedTimetable({ env, db: testDb }, sample, alice.email);
+    await seedTimetable({ env, db: apiDb }, sample, alice.email);
 
     const { groups } = await json<GroupList>(await client.get('/api/v1/groups'));
     const list = await json<SeriesList>(await client.get('/api/v1/series'));

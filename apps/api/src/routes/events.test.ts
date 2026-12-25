@@ -14,7 +14,7 @@ import {
   seriesBody,
   signIn,
 } from '../test/calendar.ts';
-import { resetDatabase, testDb } from '../test/database.ts';
+import { apiDb, resetDatabase, testDb } from '../test/database.ts';
 
 beforeEach(() => resetDatabase());
 
@@ -113,7 +113,7 @@ describe('what the server counts by itself', () => {
 
   it('is undone with the change it belongs to', async () => {
     const { client } = await withClass();
-    const failed = withUser(testDb, client.userId, async (scope) => {
+    const failed = withUser(apiDb, client.userId, async (scope) => {
       await recordEvent(scope, 'cancel');
       throw new Error('the change failed');
     });
@@ -161,16 +161,16 @@ it("one person's events are out of another's reach, and nobody's can be changed"
   await a.post(EVENTS, { id: newId(), name: 'open' });
 
   const seen = (userId: string) =>
-    withUser(testDb, userId, (scope) => scope.tx.select().from(appEvents));
+    withUser(apiDb, userId, (scope) => scope.tx.select().from(appEvents));
   expect(await seen(b.userId)).toEqual([]);
   expect(await seen(a.userId)).toHaveLength(1);
   await expect(
-    withUser(testDb, b.userId, (scope) =>
+    withUser(apiDb, b.userId, (scope) =>
       scope.tx.insert(appEvents).values({ userId: a.userId, name: 'open' }),
     ),
   ).rejects.toThrow();
-  await expect(withUser(testDb, a.userId, (scope) => scope.tx.delete(appEvents))).rejects.toThrow();
+  await expect(withUser(apiDb, a.userId, (scope) => scope.tx.delete(appEvents))).rejects.toThrow();
   await expect(
-    withUser(testDb, a.userId, (scope) => scope.tx.update(appEvents).set({ name: 'report' })),
+    withUser(apiDb, a.userId, (scope) => scope.tx.update(appEvents).set({ name: 'report' })),
   ).rejects.toThrow();
 });

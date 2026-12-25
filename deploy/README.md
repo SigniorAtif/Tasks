@@ -115,10 +115,15 @@ Then on the box:
 sudo -iu deploy
 cd ~/tasks
 cp env.example .env && chmod 600 .env
-openssl rand -hex 32      # → POSTGRES_PASSWORD, and the same value inside DATABASE_URL
+openssl rand -hex 32      # → POSTGRES_PASSWORD, the owner's: migrations and dumps
+openssl rand -hex 32      # → API_DB_PASSWORD, the API's own login
 openssl rand -base64 32   # → BETTER_AUTH_SECRET
 nano .env                 # fill in those, the Google client and AUTH_ALLOWED_EMAILS
 ```
+
+The two database passwords must differ. The API's login can read and write rows and nothing
+else, so a bug in the API can't drop a table or switch off row-level security. The API never
+receives the owner's password, and refuses to start if it's given the owner's login.
 
 Leave `TAG` empty; `deploy.sh` fills it in. Keep a copy of `.env` in your password manager:
 it's the only thing on the box that isn't in git.
@@ -200,6 +205,10 @@ back (the run is red and says so). To go back to an older commit by hand:
 `ssh deploy@BOX_IP ./tasks/deploy.sh <older-sha>` (past ones are in `deploy-history.log`).
 That's always safe because migrations only ever add to the schema; the usual way, though,
 is to revert the commit on `main` and let it deploy.
+
+One exception: `deploy.sh` can't go back by hand to a commit from before the API had its own
+database login (migration `0010`). That version's migrate step expects settings this
+`compose.prod.yaml` no longer gives it. Revert the commit instead.
 
 **Pre-deploy dumps:** every deploy first writes
 `~/tasks/backups/tasks-<UTC time>-before-<sha>.sql.gz`; the newest 10 are kept. They live

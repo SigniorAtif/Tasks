@@ -50,7 +50,7 @@ export const SERVER_ENV = {
   HOST: '127.0.0.1',
   PORT: String(PORT),
   LOG_LEVEL: 'warn',
-  DATABASE_URL,
+  DATABASE_URL: API_DATABASE_URL,
   BETTER_AUTH_URL: ORIGIN,
   AUTH_ALLOWED_EMAILS: TEST_EMAIL,
   STATIC_DIR,
@@ -58,7 +58,7 @@ export const SERVER_ENV = {
 ```
 
 What to notice:
-- `PORT` is 3100 and `DATABASE_URL` names `tasks_e2e`, so a run never touches the dev server (3000 and 5173) or your dev data in `tasks`.
+- `PORT` is 3100 and `API_DATABASE_URL` names `tasks_e2e`, with the limited login the API has in production too ([[The API's own login]]), so a run never touches the dev server (3000 and 5173) or your dev data in `tasks`.
 - `BETTER_AUTH_URL` is the origin the browser sees, `http://localhost:3100`. Better Auth names its cookie and checks requests against it ([[Cookies and sessions]]).
 - `NODE_ENV` is `test`, not `production`, so the API signs cookies with the public development secret. That matters below: the `dev:session` script signs with the same one.
 - No `BETTER_AUTH_SECRET` and no Google client: the development defaults in `apps/api/src/env.ts` fill them, as on your laptop.

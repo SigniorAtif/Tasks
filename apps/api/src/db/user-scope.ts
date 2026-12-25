@@ -1,13 +1,13 @@
 // Running queries as one user, so Postgres' row-level security applies (A10, D-034).
 //
-// The API's pool connects as the database owner, and the owner skips row-level
-// security. `withUser` opens a transaction, names the user, and switches to the
+// The API's pool connects as `tasks_api` (migration 0010), which has no rights at all
+// on the calendar tables. `withUser` opens a transaction, names the user, and switches to the
 // `tasks_app` role (migration 0002) before running anything else. From then on,
 // until the transaction ends, every query can only see and write that user's
 // rows in the calendar tables, even one that forgot its `where user_id = …`.
 //
 // Repository functions for those tables take a `UserScope`, which only
-// `withUser` can make, so they can't be handed the plain owner `db` by mistake.
+// `withUser` can make, so they can't be handed the plain `db` by mistake.
 // They still filter by `scope.userId` themselves: two locks, so one forgotten
 // filter is never a leak.
 
@@ -45,7 +45,7 @@ export function withUser<T>(
 ): Promise<T> {
   return db.transaction(async (tx) => {
     // `true` = local: both settings end with this transaction, so the pooled
-    // connection goes back to the pool as the owner again, naming nobody.
+    // connection goes back to the pool as the plain login, naming nobody.
     await tx.execute(sql`select set_config('app.user_id', ${userId}, true)`);
     await tx.execute(sql`set local role tasks_app`);
     return fn({ tx, userId } as UserScope);

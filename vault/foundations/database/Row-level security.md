@@ -91,7 +91,7 @@ flowchart TD
   skip -->|"no"| pol["only the rows<br/>the policy allows"]
 ```
 
-This is why the per-request role switch matters for us. The API logs in as `tasks`, which is a superuser *and* owns the tables ([[Roles and privileges]]). No table setting can hold back a superuser, so each request switches to `tasks_app`, which is neither. `FORCE` is still on, so if the API later logs in as an owner that isn't a superuser, the rule still holds.
+This is why who the API logs in as matters. The first version logged in as `tasks`, a superuser that also owns the tables ([[Roles and privileges]]). No table setting can hold back a superuser, so only the switch to `tasks_app` in each request did. Since v0.3b the API logs in as `tasks_api`, which is neither, and still switches: `tasks_api` has no rights on these tables of its own ([[The API's own login]]).
 
 ## "Who is asking": a setting, and the empty-string trap
 
@@ -181,7 +181,7 @@ ALTER TABLE "series" ADD CONSTRAINT "series_group_fk" FOREIGN KEY ("user_id","gr
 
 **5. Not every table.** The `auth_*` tables and `profile` stay without RLS in v0.2. Better Auth reads `auth_session` to find out who you are, before anyone could set `app.user_id`. Those tables stay protected by the app's code, and by never being reachable from the calendar routes.
 
-**6. It guards against mistakes, not against arbitrary SQL.** Code that can run any SQL on the connection can `reset role`, which hands the superuser back ([[Roles and privileges]], "The limit of this trick"). Parameters keep attackers' SQL out; RLS catches our own forgotten filters.
+**6. It guards against mistakes, not against arbitrary SQL.** Code that can run any SQL on the connection can also set `app.user_id` to someone else's id, and the policies believe it. Since v0.3b that's the most it can do: `reset role` leads back to a login with fewer rights, not to a superuser ([[Roles and privileges]], "The limit of this trick"). Parameters keep attackers' SQL out; RLS catches our own forgotten filters.
 
 ## Alternatives
 
