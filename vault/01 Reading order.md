@@ -77,6 +77,7 @@ The "why" behind this path: [[Calendar API choices]] · [[Calendar grid choices]
 2. The first slice: [[The task list]]: giving out numbers without giving one twice, an order that changes one row at a time, and a tick you see before the server has heard of it.
 3. [[Projects]]: a name rule that ignores archived projects, counting instead of storing, and moving a task to another list.
 4. [[One task in full and the trash]]: deleting without removing, bringing back exactly what went, and a form that doesn't lose what you typed.
+5. [[Order by hand]]: a place between two others, moves that can fail halfway, and keeping the focus.
 
 ## Foundations, in order (bottom-up)
 

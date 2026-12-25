@@ -26,6 +26,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | Archive | The button on the group and class forms that sets the last day to yesterday, so the day you archive doesn't count; shown only when it changes something | [[Archive and last days]], [[Archive choices]] |
 | archived | A group or series whose last day is before your day; worked out from the last day, never stored | [[The user's day]], [[Cancel and group choices]] |
 | `aria-describedby` / `aria-invalid` | Link an input to its hint and error text, and mark it as wrong, so a screen reader reads them when the input is focused | [[Series form]] |
+| `aria-disabled` | Says a button is off without switching it off, so it can keep the keyboard focus; the code has to ignore the click itself | [[Order by hand]] |
 | `aria-hidden` | An HTML attribute that hides an element from screen readers while it stays on screen | [[Quips]] |
 | `aria-live="polite"` | Makes an element a polite live region without giving it a role; ours: the Last day warning | [[Archive and last days]] |
 | arm64 / amd64 | The two CPU families: phones and Oracle Ampere vs most laptops and VPSs | [[Containers and images]] |
@@ -134,7 +135,7 @@ Every technical term used in this vault and the code: one line each, plus the no
 | flaky test | One that passes and fails on the same code, usually from timing or leftover state; worse than none | [[End-to-end tests and Playwright]] |
 | foreign key | "This column must match an id in that table" | [[Postgres and SQL basics]] |
 | `forgetCachedData` | Our sign-out helper: clears the cache in memory and deletes the saved copy in IndexedDB | [[Offline reads]] |
-| fractional indexing | Storing an order as short texts that sort like words, so moving one row changes one row: between `a1` and `a2` goes `a1V` | [[Task and project choices]] |
+| fractional indexing | Storing an order as short texts that sort like words, so moving one row changes one row: between `a1` and `a2` goes `a1V` | [[Task and project choices]] · [[Order by hand]] |
 | frozen tab | A background tab the browser has paused to save battery: no timers, no messages, but its locks stay held. A discarded tab is thrown out of memory and reloaded when you return | [[Web Locks and BroadcastChannel]] |
 | `gcTime` | How long TanStack Query keeps a query in memory once no screen shows it; ours is `Infinity` | [[Offline reads]], [[Offline and form choices]] |
 | generic (`<T>`) | A type with a blank the caller fills in: `apiGet<Me>`, `Promise<Profile>` | [[TypeScript essentials]] |

@@ -46,14 +46,12 @@ Under that lock, the code first looks for a task with the id it was sent. That c
 
 New tasks go to the end. The order is stored as a short text per task, the sort key ([[Task and project choices]] explains the trick):
 
-*From `apps/api/src/tasks/tasks.ts` (shortened):*
+*From `apps/api/src/tasks/sort-key.ts`:*
 ```ts
-    .select({ last: max(task.sortKey) })
-    // …
-  return generateKeyBetween(row?.last ?? null, null);
+  return generateKeyBetween(await nearest(scope, table, desc), null);
 ```
 
-`generateKeyBetween(last, null)` means "something after `last`, with nothing after it". It comes from a small library, `fractional-indexing`.
+`nearest(…, desc)` is the last key there is, and `generateKeyBetween(last, null)` means "something after `last`, with nothing after it". It comes from a small library, `fractional-indexing`.
 
 One trap: the keys use capitals and small letters, and count on `B` coming before `a`, as in the computer's own character table. Postgres normally sorts text the way a language does, where `a` comes before `B`. So the column says how to compare:
 
